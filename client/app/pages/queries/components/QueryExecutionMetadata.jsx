@@ -33,6 +33,7 @@ export default function QueryExecutionMetadata({
   onEditVisualization,
   extraActions,
   isStream,
+  showUsage,
 }) {
   // A stream query re-runs every couple of seconds for as long as somebody
   // watches, so it is nearly always "executing" -- and this corner said "Query
@@ -89,7 +90,7 @@ export default function QueryExecutionMetadata({
         {/* What the engine says the run used, and its price where one is set
             on the data source -- Trino's CPU and reads, or the bytes BigQuery
             and others scanned. */}
-        {!showRun && <QueryUsage metadata={queryResultData.metadata} />}
+        {!showRun && showUsage && <QueryUsage metadata={queryResultData.metadata} />}
       </span>
       {/* While a query runs, this corner reports what it is doing. It used to
           be an alert above the results, which appeared and disappeared on every
@@ -139,6 +140,8 @@ QueryExecutionMetadata.propTypes = {
   onEditVisualization: PropTypes.func,
   extraActions: PropTypes.node,
   isStream: PropTypes.bool,
+  // Off where an administrator turned it off on the data source.
+  showUsage: PropTypes.bool,
 };
 
 QueryExecutionMetadata.defaultProps = {
@@ -152,4 +155,5 @@ QueryExecutionMetadata.defaultProps = {
   onEditVisualization: () => {},
   extraActions: null,
   isStream: false,
+  showUsage: true,
 };

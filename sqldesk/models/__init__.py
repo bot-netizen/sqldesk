@@ -29,7 +29,7 @@ from sqlalchemy_utils.models import generic_repr
 from sqlalchemy_utils.types import TSVectorType
 from sqlalchemy_utils.types.encrypted.encrypted_type import FernetEngine
 
-from sqldesk import costs, redis_connection, settings, utils
+from sqldesk import costs, redis_connection, settings, usage, utils
 from sqldesk.destinations import (
     get_configuration_schema_for_destination_type,
     get_destination,
@@ -173,6 +173,9 @@ class DataSource(BelongsToOrgMixin, db.Model):
             # Whether the editor shows "Estimate cost first" here: only where
             # the engine estimates *and* an administrator has offered it.
             "estimate_cost": costs.offered(self),
+            # Whether the result line says what a run used -- for results kept
+            # from before an administrator turned it off, too.
+            "show_usage": usage.shown(self),
         }
 
         if all:
@@ -210,7 +213,8 @@ class DataSource(BelongsToOrgMixin, db.Model):
         "cost_per_slot",
         # Whether the editor offers "Estimate cost first" here (sqldesk.costs).
         "estimate_cost",
-        # What a run cost, at the administrator's prices (sqldesk.usage).
+        # Whether results say what a run used, and at what price (sqldesk.usage).
+        "show_usage",
         "price_per_cpu_hour",
         "price_per_tb_read",
         "price_currency",

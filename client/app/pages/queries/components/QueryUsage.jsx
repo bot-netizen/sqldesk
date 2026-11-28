@@ -26,17 +26,17 @@ export default function QueryUsage({ metadata }) {
     >
       <span className="query-usage" data-test="QueryUsage">
         {used.cpu && (
-          <span className="m-l-5">
+          <span>
             CPU <strong>{used.cpu}</strong>
           </span>
         )}
         {used.read && (
-          <span className="m-l-5 hidden-xs">
+          <span className="hidden-xs">
             Read <strong>{used.read}</strong>
           </span>
         )}
         {used.price && (
-          <span className="m-l-5">
+          <span>
             {used.approximate && <>&asymp; </>}
             <strong>{used.price}</strong>
           </span>

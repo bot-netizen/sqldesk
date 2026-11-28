@@ -93,3 +93,24 @@ class TestTheLineAModelReads(TestCase):
     def test_nothing_reported_nothing_said(self):
         self.assertIsNone(usage.describe({}))
         self.assertIsNone(usage.describe(None))
+
+
+class TestTheSwitch(TestCase):
+    def test_on_unless_turned_off(self):
+        self.assertTrue(usage.shown(source()))
+        self.assertTrue(usage.shown(source(show_usage=True)))
+        self.assertFalse(usage.shown(source(show_usage=False)))
+        self.assertFalse(usage.shown(source(show_usage="false")))
+
+    def test_on_a_result_is_priced(self):
+        data = usage.account(source(price_per_cpu_hour=0.5), result(usage=dict(TRINO)))
+        self.assertIn("price", data["metadata"])
+
+    def test_off_takes_every_figure_off_the_result_before_it_is_stored(self):
+        data = result(usage=dict(TRINO), data_scanned=5)
+        data = usage.account(source(show_usage=False, price_per_cpu_hour=0.5), data)
+        self.assertNotIn("metadata", data)
+
+    def test_off_leaves_what_a_runner_put_there_for_other_reasons(self):
+        data = usage.account(source(show_usage=False), result(usage=dict(TRINO), other="kept"))
+        self.assertEqual({"other": "kept"}, data["metadata"])

@@ -31,6 +31,9 @@ import math
 logger = logging.getLogger(__name__)
 
 #: Options on a data source, beside its pool and cost settings.
+#: Whether a run's usage is shown -- on unless an administrator turns it off,
+#: because it costs nothing: the engine sends it with the result.
+SHOW_OPTION = "show_usage"
 PRICE_PER_CPU_HOUR = "price_per_cpu_hour"
 PRICE_PER_TB = "price_per_tb_read"
 CURRENCY = "price_currency"
@@ -106,6 +109,39 @@ def bytes_read(metadata):
         if isinstance(value, (int, float)) and value >= 0:
             return value
     return None
+
+
+def shown(source):
+    """Whether this source's results say what they used. On until turned off."""
+    value = (source.options or {}).get(SHOW_OPTION)
+    if isinstance(value, str):
+        return value.strip().lower() not in ("0", "false", "no", "off")
+    return value is not False
+
+
+def account(source, data):
+    """
+    What the worker does with a result's usage before it is stored: priced
+    where the data source shows it, taken off entirely where it does not --
+    so a source an administrator turned it off on says nothing about it,
+    on the page or to an agent. Changes `data` in place and returns it.
+    """
+    if not isinstance(data, dict):
+        return data
+    try:
+        showing = shown(source)
+    except Exception:
+        logger.warning("could not read show_usage on %s", getattr(source, "name", "?"), exc_info=True)
+        showing = True
+    if not showing:
+        metadata = data.get("metadata")
+        if isinstance(metadata, dict):
+            for key in ("usage", "price", "data_scanned"):
+                metadata.pop(key, None)
+            if not metadata:
+                data.pop("metadata", None)
+        return data
+    return price(source, data)
 
 
 def price(source, data):

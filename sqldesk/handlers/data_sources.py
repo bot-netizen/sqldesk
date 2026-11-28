@@ -82,6 +82,11 @@ def _checked_limits(limits):
                 abort(400, message="estimate_cost is true or false.")
             # Off is the default, so off is kept as nothing at all.
             checked[key] = True if value else None
+        elif key == "show_usage":
+            if not isinstance(value, bool):
+                abort(400, message="show_usage is true or false.")
+            # On is the default, so on is kept as nothing at all.
+            checked[key] = None if value else False
         elif key == "price_currency":
             symbol = str(value).strip()
             if len(symbol) > 8:

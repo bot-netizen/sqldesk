@@ -229,6 +229,21 @@ class TestTheLimitsOnADataSource(BaseTestCase):
         self.assertEqual(400, self.save(limits={"price_per_tb_read": "cheap"}).status_code)
         self.assertEqual(400, self.save(limits={"price_currency": "Canadian dollars"}).status_code)
 
+    def test_an_administrator_hides_what_runs_used_and_shows_it_again(self):
+        self.assertTrue(self.source.to_dict()["show_usage"])
+
+        self.assertEqual(200, self.save(limits={"show_usage": False}).status_code)
+        source = models.DataSource.query.get(self.source.id)
+        self.assertFalse(source.to_dict()["show_usage"])
+        self.assertIs(False, source.limits["show_usage"])
+
+        self.save(limits={"show_usage": True})
+        source = models.DataSource.query.get(self.source.id)
+        self.assertTrue(source.to_dict()["show_usage"])
+        # On is the default, so it is kept as nothing.
+        self.assertIsNone(source.limits["show_usage"])
+        self.assertEqual(400, self.save(limits={"show_usage": "maybe"}).status_code)
+
     def test_the_form_is_told_what_the_engine_reports_a_run_used(self):
         rv = self.make_request("get", "/api/data_sources/{}".format(self.source.id), user=self.admin)
         # Postgres keeps no account a query can be priced by.

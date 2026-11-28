@@ -42,6 +42,11 @@ describe("offering estimates and pricing runs, on a data source's form", () => {
     expect(splitLimits({ cost_unit: "bytes" }, { estimate_cost: undefined }).limits.estimate_cost).toBe(false);
   });
 
+  it("keeps the usage switch as true or false", () => {
+    expect(splitLimits({ cost_unit: "bytes" }, { show_usage: false }).limits.show_usage).toBe(false);
+    expect(splitLimits({ cost_unit: "bytes" }, { show_usage: true }).limits.show_usage).toBe(true);
+  });
+
   it("keeps prices as numbers, an empty one as none, and the currency trimmed", () => {
     const { limits, connection } = splitLimits(
       { cost_unit: "bytes" },

@@ -676,6 +676,7 @@ function QuerySource(props) {
                 selectedVisualization={selectedVisualization}
                 isQueryExecuting={isQueryExecuting}
                 isStream={isStream}
+                showUsage={!dataSource || dataSource.show_usage !== false}
                 executionStatus={executionStatus}
                 executionStartedAt={updatedAt}
                 isCancelling={isExecutionCancelling}

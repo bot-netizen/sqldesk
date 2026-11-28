@@ -81,6 +81,7 @@ const LIMIT_FIELD_NAMES = [
   "query_slots",
   "query_pool",
   "estimate_cost",
+  "show_usage",
   "confirm_cost_above",
   "cost_per_slot",
   "price_per_cpu_hour",
@@ -184,6 +185,18 @@ const LIMIT_FIELDS = (dataSource) => {
 function priceFields(dataSource, limits) {
   const reported = dataSource.usage_reported || [];
   const fields = [];
+  if (reported.length) {
+    fields.push({
+      name: "show_usage",
+      title: "Show what each run used",
+      type: "checkbox",
+      required: false,
+      extra: true,
+      initialValue: limits.show_usage !== false,
+      helpText:
+        "Under each result, and to AI clients: the engine's own figures, like CPU time and data read, and the price below where one is set. On by default, because the engine sends them with the result at no cost.",
+    });
+  }
   if (reported.includes("cpu")) {
     fields.push({
       name: "price_per_cpu_hour",
@@ -239,7 +252,7 @@ export function splitLimits(dataSource, values) {
     delete connection[name];
     if (name === "query_pool") {
       limits[name] = value || null;
-    } else if (name === "estimate_cost") {
+    } else if (name === "estimate_cost" || name === "show_usage") {
       limits[name] = !!value;
     } else if (name === "price_currency") {
       limits[name] = (value || "").trim() || null;

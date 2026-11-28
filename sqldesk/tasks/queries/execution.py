@@ -345,10 +345,11 @@ class QueryExecutor:
                     self.query_model.skip_updated_at = True
                     models.db.session.add(self.query_model)
 
-                # What it cost, at this data source's own prices where an
-                # administrator set them -- before it is written out, so the
-                # price is the one in force when it ran. See sqldesk/usage.py.
-                usage.price(self.data_source, data)
+                # What it used and cost, at this data source's own prices --
+                # or nothing, where an administrator turned that off. Before
+                # it is written out, so the price is the one in force when it
+                # ran. See sqldesk/usage.py.
+                usage.account(self.data_source, data)
 
                 # Written out here, and the rows let go, before the insert:
                 # see SerializedJSON. Holding both is what ran workers out of

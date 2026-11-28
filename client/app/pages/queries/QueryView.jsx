@@ -197,6 +197,7 @@ function QueryView(props) {
                 queryResult={queryResult}
                 selectedVisualization={selectedVisualization}
                 isQueryExecuting={isExecuting}
+                showUsage={!dataSource || dataSource.show_usage !== false}
                 executionStatus={executionStatus}
                 executionStartedAt={updatedAt}
                 isCancelling={isExecutionCancelling}
