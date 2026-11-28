@@ -144,3 +144,12 @@ The generator reads these from its environment:
 
 It creates the topics and registers the schemas if they are missing, so it can
 point at a broker and registry of your own as well.
+
+## Publishing the image
+
+`.github/workflows/stream-demo-image.yml` builds the generator and checks it
+starts on every pull request that touches this folder, without publishing.
+It publishes `ghcr.io/bot-netizen/sqldesk-stream-demo` when a change here
+reaches main, tagged `latest`. To publish on demand, use **Run workflow** on
+the **Stream demo image** workflow in the Actions tab. From main that is
+`latest`; from another branch, the branch's name.
