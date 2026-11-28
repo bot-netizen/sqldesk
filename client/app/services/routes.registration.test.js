@@ -76,6 +76,7 @@ const EXPECTED = [
   ["Admin.MCP", "/admin/mcp"],
   ["Admin.Storage", "/admin/storage"],
   ["Admin.Streams", "/admin/streams"],
+  ["Admin.QueryPools", "/admin/query_pools"],
   ["Mcp.Mine", "/mcp/mine"],
   ["Dashboards.Streaming", "/dashboards/streaming"],
   ["Dashboards.StreamingFavorites", "/dashboards/streaming/favorites"],

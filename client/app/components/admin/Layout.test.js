@@ -37,6 +37,7 @@ describe("admin Layout", () => {
       "RQ Status",
       "Storage Status",
       "Running Queries",
+      "Query Pools",
       "Streaming Queries",
       "Audit",
       "Outdated Queries",

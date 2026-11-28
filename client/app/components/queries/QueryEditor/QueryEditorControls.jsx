@@ -9,6 +9,7 @@ import KeyboardShortcuts, { humanReadableShortcut } from "@/services/KeyboardSho
 import AutocompleteToggle from "./AutocompleteToggle";
 import "./QueryEditorControls.less";
 import AutoLimitCheckbox from "@/components/queries/QueryEditor/AutoLimitCheckbox";
+import EstimateCostCheckbox from "@/components/queries/QueryEditor/EstimateCostCheckbox";
 
 export function ButtonTooltip({ title, shortcut, ...props }) {
   shortcut = humanReadableShortcut(shortcut, 1); // show only primary shortcut
@@ -40,6 +41,7 @@ export default function EditorControl({
   executeButtonProps,
   autocompleteToggleProps,
   autoLimitCheckboxProps,
+  estimateCostCheckboxProps,
   dataSourceSelectorProps,
 }) {
   useEffect(() => {
@@ -89,6 +91,7 @@ export default function EditorControl({
         />
       )}
       {autoLimitCheckboxProps !== false && <AutoLimitCheckbox {...autoLimitCheckboxProps} />}
+      {estimateCostCheckboxProps !== false && <EstimateCostCheckbox {...estimateCostCheckboxProps} />}
       {dataSourceSelectorProps === false && <span className="query-editor-controls-spacer" />}
       {dataSourceSelectorProps !== false && (
         <Select
@@ -124,10 +127,11 @@ export default function EditorControl({
             className="query-editor-controls-button m-l-5"
             type="primary"
             disabled={executeButtonProps.disabled}
+            loading={executeButtonProps.loading}
             onClick={executeButtonProps.onClick}
             data-test="ExecuteButton"
           >
-            <span className="zmdi zmdi-play" />
+            {!executeButtonProps.loading && <span className="zmdi zmdi-play" />}
             {executeButtonProps.text}
           </Button>
         </ButtonTooltip>
@@ -165,6 +169,10 @@ EditorControl.propTypes = {
     PropTypes.bool, // `false` to hide
     PropTypes.shape(AutoLimitCheckbox.propTypes),
   ]),
+  estimateCostCheckboxProps: PropTypes.oneOfType([
+    PropTypes.bool, // `false` to hide
+    PropTypes.shape(EstimateCostCheckbox.propTypes),
+  ]),
   dataSourceSelectorProps: PropTypes.oneOfType([
     PropTypes.bool, // `false` to hide
     PropTypes.shape({
@@ -188,5 +196,6 @@ EditorControl.defaultProps = {
   executeButtonProps: false,
   autocompleteToggleProps: false,
   autoLimitCheckboxProps: false,
+  estimateCostCheckboxProps: false,
   dataSourceSelectorProps: false,
 };

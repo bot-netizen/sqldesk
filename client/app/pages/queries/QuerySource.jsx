@@ -29,6 +29,9 @@ import useQuery from "./hooks/useQuery";
 import useVisualizationTabHandler from "./hooks/useVisualizationTabHandler";
 import useAutocompleteFlags from "./hooks/useAutocompleteFlags";
 import useAutoLimitFlags from "./hooks/useAutoLimitFlags";
+import useEstimateCostFlag from "./hooks/useEstimateCostFlag";
+import confirmQueryCost from "./components/confirmQueryCost";
+import { estimateQueryCost } from "@/services/query-cost";
 import navigateTo from "@/components/ApplicationArea/navigateTo";
 import useQueryExecute from "./hooks/useQueryExecute";
 import runStreamQuery, { stopStreamQuery } from "@/services/stream-query";
@@ -143,6 +146,8 @@ function QuerySource(props) {
   const editorRef = useRef(null);
   const [autocompleteAvailable, autocompleteEnabled, toggleAutocomplete] = useAutocompleteFlags(schema);
   const [autoLimitAvailable, autoLimitChecked, setAutoLimit] = useAutoLimitFlags(dataSource, query, setQuery);
+  const [estimateAvailable, estimateFirst, setEstimateFirst] = useEstimateCostFlag(dataSource);
+  const [isEstimating, setIsEstimating] = useState(false);
 
   const [handleQueryEditorChange] = useDebouncedCallback((queryText) => {
     setQuery(extend(query.clone(), { query: queryText }));
@@ -241,13 +246,26 @@ function QuerySource(props) {
         executeQuery(runNow(), () => runStreamQuery(dataSource.id, selectedText || query.query), { quiet: tick });
         return;
       }
-      if (isDirty || !isEmpty(selectedText)) {
-        executeQuery(runNow(), () => {
-          return query.getQueryResultByText(runNow(), selectedText);
-        });
-      } else {
-        executeQuery();
+      const run = () => {
+        if (isDirty || !isEmpty(selectedText)) {
+          executeQuery(runNow(), () => {
+            return query.getQueryResultByText(runNow(), selectedText);
+          });
+        } else {
+          executeQuery();
+        }
+      };
+      // Only when the "Estimate cost" box is ticked: the engine's figure first,
+      // and the run only once the person has seen it and said so.
+      if (estimateFirst && !isEstimating) {
+        setIsEstimating(true);
+        estimateQueryCost(query, selectedText)
+          .catch(() => ({ estimate: null, reason: "The estimate failed." }))
+          .then((answer) => confirmQueryCost({ dataSourceName: dataSource.name, answer, onRun: run }))
+          .finally(() => setIsEstimating(false));
+        return;
       }
+      run();
     },
     [
       query,
@@ -259,6 +277,8 @@ function QuerySource(props) {
       executeQuery,
       isStream,
       dataSource,
+      estimateFirst,
+      isEstimating,
     ]
   );
 
@@ -369,6 +389,7 @@ function QuerySource(props) {
       }
     : {
         disabled: !queryFlags.canExecute || isQueryExecuting || areParametersDirty,
+        loading: isEstimating,
         shortcut: "mod+enter, alt+enter, ctrl+enter, shift+enter",
         onClick: doExecuteQuery,
         text: <span className="hidden-xs">{selectedText === null ? "Execute" : "Execute Selected"}</span>,
@@ -540,6 +561,9 @@ function QuerySource(props) {
                         checked: autoLimitChecked,
                         onChange: setAutoLimit,
                       }}
+                      estimateCostCheckboxProps={
+                        estimateAvailable && !isStream ? { checked: estimateFirst, onChange: setEstimateFirst } : false
+                      }
                       dataSourceSelectorProps={
                         dataSource
                           ? {

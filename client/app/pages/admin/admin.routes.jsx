@@ -25,6 +25,16 @@ const McpHome = lazyPage(() => import(/* webpackChunkName: "admin" */ "../mcp/Mc
 const Storage = lazyPage(() => import(/* webpackChunkName: "admin" */ "./Storage"));
 const Streams = lazyPage(() => import(/* webpackChunkName: "admin" */ "./Streams"));
 const Audit = lazyPage(() => import(/* webpackChunkName: "admin" */ "./Audit"));
+const QueryPools = lazyPage(() => import(/* webpackChunkName: "admin" */ "./QueryPools"));
+
+routes.register(
+  "Admin.QueryPools",
+  routeWithUserSession({
+    path: "/admin/query_pools",
+    title: "Query Pools",
+    render: (pageProps) => <QueryPools {...pageProps} />,
+  })
+);
 
 routes.register(
   "Admin.Streams",

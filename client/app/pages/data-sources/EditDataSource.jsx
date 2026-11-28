@@ -15,6 +15,7 @@ import DataSource, { IMG_ROOT } from "@/services/data-source";
 import TypeLogo from "@/components/TypeLogo";
 import notification from "@/services/notification";
 import UploadedFilesPanel from "./UploadedFilesPanel";
+import { DataSourcePoolUsage } from "@/components/data-sources/PoolUsage";
 
 const DESCRIPTION_FIELD = (dataSource) => ({
   name: "description",
@@ -67,11 +68,126 @@ const QUEUE_FIELDS = (dataSource) => [
   },
 ];
 
+/*
+  The pool this source draws from, and what an estimate is worth to it.
+
+  Set apart from the connection's own settings (`limits` on the API): saving
+  the connection form replaces those wholesale, which is how a pool's budget
+  set any other way used to vanish on the next save. A byte estimate is
+  entered in GB and kept in bytes.
+*/
+const GB = 1024 ** 3;
+const LIMIT_FIELD_NAMES = ["query_slots", "query_pool", "confirm_cost_above", "cost_per_slot"];
+
+function costUnitLabel(dataSource) {
+  return dataSource.cost_unit === "bytes" ? "GB scanned" : "plan cost";
+}
+
+function toShown(dataSource, value) {
+  if (value === null || value === undefined || value === "") {
+    return undefined;
+  }
+  return dataSource.cost_unit === "bytes" ? value / GB : value;
+}
+
+function toStored(dataSource, value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  return dataSource.cost_unit === "bytes" ? Number(value) * GB : Number(value);
+}
+
+const LIMIT_FIELDS = (dataSource) => {
+  const limits = dataSource.limits || {};
+  const fields = [
+    {
+      name: "query_slots",
+      title: "Query slots",
+      type: "number",
+      required: false,
+      extra: true,
+      initialValue: limits.query_slots === null ? undefined : limits.query_slots,
+      placeholder: "the install's default",
+      helpText:
+        "How many of this source's queries run at once, across every worker. 0 stops new work, like Pause. Empty is the install's default.",
+    },
+    {
+      name: "query_pool",
+      title: "Shared pool",
+      type: "text",
+      required: false,
+      extra: true,
+      initialValue: limits.query_pool || undefined,
+      placeholder: "this source's own",
+      helpText:
+        "Give two sources on the same warehouse the same name and they share one budget, set in SQLDESK_QUERY_POOLS.",
+    },
+  ];
+  if (dataSource.cost_unit) {
+    fields.push(
+      {
+        name: "confirm_cost_above",
+        title: `Ask AI clients first above (${costUnitLabel(dataSource)})`,
+        type: "number",
+        required: false,
+        extra: true,
+        initialValue: toShown(dataSource, limits.confirm_cost_above),
+        placeholder: "never ask",
+        helpText:
+          "An agent's query the engine estimates past this is put to its person before it runs. Empty: agents are not asked, and nothing is estimated for them.",
+      },
+      {
+        name: "cost_per_slot",
+        title: `One pool slot per (${costUnitLabel(dataSource)})`,
+        type: "number",
+        required: false,
+        extra: true,
+        initialValue: toShown(dataSource, limits.cost_per_slot),
+        placeholder: "every query is one slot",
+        contentAfter: React.createElement("hr"),
+        helpText:
+          "A query somebody estimated takes a slot for each of these, so a big one counts for more. A query nobody estimated is one slot; nothing is estimated just to weigh it.",
+      }
+    );
+  }
+  return fields;
+};
+
+/**
+ * The form's values, parted into the connection's own settings and the
+ * pool and cost ones -- which go to the API as `limits`, in stored units.
+ */
+export function splitLimits(dataSource, values) {
+  const limits = {};
+  const connection = { ...values };
+  LIMIT_FIELD_NAMES.forEach((name) => {
+    if (!(name in connection)) {
+      return;
+    }
+    const value = connection[name];
+    delete connection[name];
+    if (name === "query_pool") {
+      limits[name] = value || null;
+    } else if (name === "query_slots") {
+      limits[name] = value === null || value === undefined || value === "" ? null : Number(value);
+    } else {
+      limits[name] = toStored(dataSource, value);
+    }
+  });
+  return { connection, limits };
+}
+
 const DEFAULT_QUEUES = { queue_name: "queries", scheduled_queue_name: "scheduled_queries" };
 
 function hasOwnQueue(dataSource) {
   return Object.entries(DEFAULT_QUEUES).some(
     ([field, fallback]) => dataSource[field] && dataSource[field] !== fallback
+  );
+}
+
+function hasLimits(dataSource) {
+  return LIMIT_FIELD_NAMES.some(
+    (name) => get(dataSource, ["limits", name]) !== null && get(dataSource, ["limits", name]) !== undefined
   );
 }
 
@@ -103,7 +219,14 @@ class EditDataSource extends React.Component {
 
   saveDataSource = (values, successCallback, errorCallback) => {
     const { dataSource } = this.state;
-    helper.updateTargetWithValues(dataSource, values, ["name", "description", "queue_name", "scheduled_queue_name"]);
+    const { connection, limits } = splitLimits(dataSource, values);
+    helper.updateTargetWithValues(dataSource, connection, [
+      "name",
+      "description",
+      "queue_name",
+      "scheduled_queue_name",
+    ]);
+    dataSource.limits = { ...(dataSource.limits || {}), ...limits };
     DataSource.save(dataSource)
       .then(() => successCallback("Saved."))
       .catch((error) => {
@@ -158,8 +281,8 @@ class EditDataSource extends React.Component {
       content: (
         <div>
           <p>
-            Nothing will be sent to it until it is resumed — not queries, not scheduled refreshes, not live
-            dashboards, not AI clients. Nothing is deleted.
+            Nothing will be sent to it until it is resumed — not queries, not scheduled refreshes, not live dashboards,
+            not AI clients. Nothing is deleted.
           </p>
           <Input
             placeholder="Why, for whoever runs into it"
@@ -221,7 +344,11 @@ class EditDataSource extends React.Component {
     const { dataSource, type } = this.state;
     // Shown on the data source form and nowhere else: it is a column on this
     // row, while a destination of the same shape has no such thing.
-    const fields = helper.getFields(type, dataSource, [DESCRIPTION_FIELD(dataSource), ...QUEUE_FIELDS(dataSource)]);
+    const fields = helper.getFields(type, dataSource, [
+      DESCRIPTION_FIELD(dataSource),
+      ...QUEUE_FIELDS(dataSource),
+      ...LIMIT_FIELDS(dataSource),
+    ]);
     const helpTriggerType = `DS_${toUpper(type.type)}`;
     const formProps = {
       fields,
@@ -239,7 +366,8 @@ class EditDataSource extends React.Component {
       // section is already open when they come back to it. Compared against
       // the defaults rather than merely being set: every data source carries
       // "queries", so truthiness would open the section for all of them.
-      defaultShowExtraFields: helper.hasFilledExtraField(type, dataSource) || hasOwnQueue(dataSource),
+      defaultShowExtraFields:
+        helper.hasFilledExtraField(type, dataSource) || hasOwnQueue(dataSource) || hasLimits(dataSource),
     };
 
     return (
@@ -259,6 +387,7 @@ class EditDataSource extends React.Component {
         <div className="col-md-4 col-md-offset-4 m-b-10">
           <DynamicForm {...formProps} />
           {type.type === "duckdb" && <UploadedFilesPanel dataSourceId={dataSource.id} />}
+          <DataSourcePoolUsage dataSourceId={dataSource.id} />
         </div>
       </div>
     );

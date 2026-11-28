@@ -220,6 +220,7 @@ describe("DesktopNavbar", () => {
       "admin/queries/jobs",
       "admin/storage",
       "admin/queries/running",
+      "admin/query_pools",
       "admin/streams",
       "admin/audit",
       "admin/queries/outdated",

@@ -60,6 +60,14 @@ const TABS = [
       "Any of them can be stopped from here, and stopping one is recorded.",
   },
   {
+    key: "query_pools",
+    title: "Query Pools",
+    path: "admin/query_pools",
+    description:
+      "How many queries each warehouse may run at once, how many it is running now, and who holds them -- people, scheduled refreshes, notebooks, AI clients. " +
+      "Open it when a query says it is waiting for a slot.",
+  },
+  {
     key: "streams",
     title: "Streaming Queries",
     path: "admin/streams",
