@@ -1,9 +1,27 @@
 # Where the project is
 
-Last true on **2026-11-14**. Update this in the same commit as whatever
+Last true on **2026-11-28**. Update this in the same commit as whatever
 changed it.
 
-## Released
+## In flight (not released): after 0.8.7, on release/0.8
+
+Started 2026-11-28 from the 0.8 plan's leftovers (Cube stays deferred, by
+Iqbal's choice). Built and committed; verified against a real Trino on a test
+instance in minikube namespace `claude`:
+
+- **Query cost before it runs** (`sqldesk/costs.py`): the engine's own
+  estimate -- Trino bytes and rows read from `EXPLAIN (TYPE IO)`, Vertica plan
+  cost and rows, Postgres family, BigQuery. **Opt-in only** (Iqbal: no EXPLAIN
+  on every query): the editor's "Estimate cost" box shows it and asks.
+- **MCP asks before it spends**: past a data source's `confirm_cost_above`,
+  run_query returns the estimate and a signed token instead of running.
+- **Pools weighted by cost**: `cost_per_slot`, from an estimate the run
+  already carries (remembered 15 min); capped at what the kind of work may hold.
+- **Pools on screen**: data source page (limits + live use), Admin -> Query Pools.
+- **Scala cells** through Livy (`sqldesk/notebooks/livy.py`,
+  `SQLDESK_NOTEBOOK_LIVY_URL`): unit-tested against a stand-in Livy only.
+- Bar tooltip bolding the series above the hovered one (bug-164).
+
 
 | Version | Name | When | Notes |
 |---|---|---|---|
