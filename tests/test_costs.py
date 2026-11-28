@@ -56,6 +56,16 @@ class TestTrino(CostsTestCase):
 
         self.assertEqual(1.5e8, found.amount)
 
+    def test_zero_bytes_with_no_row_count_is_not_knowing_not_free(self):
+        # count(*) reads no columns, so Trino says 0 bytes whatever the table;
+        # with no row count beside it, that is not an estimate.
+        plan = (
+            '{"inputTableColumnInfos": [{"estimate": {"outputRowCount": "NaN", "outputSizeInBytes": 0.0}}],'
+            ' "estimate": {"outputRowCount": 1.0}}'
+        )
+        plan = plan.replace('"NaN"', "NaN")
+        self.assertIsNone(costs.estimate(self.source("trino"), "select 1", lambda sql: answer({"Query Plan": plan})))
+
     def test_no_statistics_anywhere_is_no_estimate(self):
         plan = self.PLAN.replace("1.5E8", "NaN").replace("2.5E7", "NaN")
         self.assertIsNone(costs.estimate(self.source("trino"), "select 1", lambda sql: answer({"Query Plan": plan})))

@@ -226,10 +226,19 @@ def _trino_io(source, sql, run):
     if not isinstance(plan, dict):
         return None
     tables = [(table or {}).get("estimate") or {} for table in plan.get("inputTableColumnInfos") or []]
-    known = [size for size in (_finite(t.get("outputSizeInBytes")) for t in tables) if size is not None]
+    known, read = [], []
+    for table in tables:
+        size, rows_in = _finite(table.get("outputSizeInBytes")), _finite(table.get("outputRowCount"))
+        # Zero bytes with no row count is Trino not knowing, not a free read:
+        # count(*) reads no column data, so its size is 0 whatever the table.
+        # Found against tpch sf100, where it said "0 bytes" for 600M rows.
+        if size is None or (size == 0 and rows_in is None):
+            continue
+        known.append(size)
+        if rows_in is not None:
+            read.append(rows_in)
     if not known:
         return None
-    read = [count for count in (_finite(t.get("outputRowCount")) for t in tables) if count is not None]
     rows = _finite((plan.get("estimate") or {}).get("outputRowCount"))
     return Estimate(
         sum(known),
