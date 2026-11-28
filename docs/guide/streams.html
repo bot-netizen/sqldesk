@@ -103,6 +103,31 @@ budget and the rate actually observed: a slow topic gets an hour, a fast one get
 ceiling the stream is <strong>sampled</strong>, and everything drawn from it says so &mdash; a count
 from a sampled stream is an estimate, and silence about that is the worst outcome.</p>
 
+<h2 id="demo">Trying it: the stream demo</h2>
+<p>To try streams without a producer of your own, run the demo: a Kafka broker with a schema registry, and a
+small shop&rsquo;s events on six topics, in <strong>every format a stream reads</strong>. The events refer to
+each other, so a query can join two topics.</p>
+<table>
+  <thead><tr><th>Topic</th><th>Format</th><th>Message format to choose</th></tr></thead>
+  <tbody>
+    <tr><td><code>orders</code></td><td>JSON</td><td>Automatic</td></tr>
+    <tr><td><code>payments</code></td><td>Avro, through the registry</td><td>Automatic</td></tr>
+    <tr><td><code>shipments</code></td><td>Protobuf, through the registry</td><td>Automatic</td></tr>
+    <tr><td><code>page_views</code></td><td>JSON Schema, through the registry</td><td>Automatic</td></tr>
+    <tr><td><code>inventory</code></td><td>Avro, no registry header</td><td>Avro, with <code>inventory.avsc</code></td></tr>
+    <tr><td><code>refunds</code></td><td>Protobuf, no registry header</td><td>Protobuf, with <code>refund.proto</code> and
+      <code>money.proto</code>, message <code>sqldesk.demo.Refund</code></td></tr>
+  </tbody>
+</table>
+<p>With Docker Compose:</p>
+<pre><code>docker compose -f examples/stream-demo/compose.yaml up -d</code></pre>
+<p>On Kubernetes, beside a SQLDesk installed with the chart:</p>
+<pre><code>kubectl apply -f examples/stream-demo/kubernetes.yaml</code></pre>
+<p>The broker is Redpanda&rsquo;s own image. The events come from <code>ghcr.io/bot-netizen/sqldesk-stream-demo</code>.
+<a href="https://github.com/bot-netizen/sqldesk/tree/main/examples/stream-demo">The demo&rsquo;s README</a> has
+the addresses to use, how to put a SQLDesk running in Docker on the demo&rsquo;s network, the schema files
+to upload, and queries to start from.</p>
+
 <h2 id="clusters">Clusters and topics</h2>
 <p>An administrator adds a <strong>cluster</strong> as a data source: brokers, and whatever the cluster
 needs to let us in. Its <strong>topics are its tables</strong>.</p>
@@ -292,6 +317,7 @@ streaming one is still until it is made live.</p>
   <nav class="doc-toc" aria-label="On this page">
     <h4>On this page</h4>
     <a href="#not-a-pipeline">What this is, and what it is not</a>
+    <a href="#demo">Trying it: the stream demo</a>
     <a href="#clusters">Clusters and topics</a>
     <a href="#querying">Querying one</a>
     <a href="#lifecycle">Running, paused, cold</a>

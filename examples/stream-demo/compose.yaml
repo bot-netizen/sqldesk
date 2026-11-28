@@ -1,0 +1,66 @@
+# SQLDesk stream demo: a Kafka broker with a schema registry, and a shop's
+# events on six topics, in every format SQLDesk streams read.
+#
+#   docker compose -f examples/stream-demo/compose.yaml up -d
+#
+# Inside this compose network (sqldesk-stream-demo):
+#   Kafka            redpanda:9092
+#   Schema registry  http://redpanda:8081
+#   Schema files     http://generator:8088/  (for the two topics with no registry)
+# From the host:
+#   Kafka            localhost:19092
+#   Schema registry  http://localhost:18081
+#   Schema files     http://localhost:18088/
+#
+# To point a SQLDesk running in Docker at it, put SQLDesk's server, worker and
+# stream-worker on this network -- see README.md.
+#
+# A toy: Redpanda runs with one core and 768 MB. Nothing here is a way to run Kafka.
+
+name: sqldesk-stream-demo
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=768M
+      - --overprovisioned
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      - --schema-registry-addr=0.0.0.0:8081
+      - --pandaproxy-addr=0.0.0.0:8082
+    ports:
+      - "19092:19092"
+      - "18081:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - redpanda:/var/lib/redpanda/data
+
+  generator:
+    image: ghcr.io/bot-netizen/sqldesk-stream-demo:latest
+    build: .
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      SCHEMA_REGISTRY_URL: http://redpanda:8081
+      DEMO_RATE: "1.0"
+    ports:
+      - "18088:8088"
+    restart: unless-stopped
+
+volumes:
+  redpanda:
+
+networks:
+  default:
+    name: sqldesk-stream-demo

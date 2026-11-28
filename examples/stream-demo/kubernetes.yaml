@@ -1,0 +1,150 @@
+# SQLDesk stream demo on Kubernetes: a Kafka broker with a schema registry,
+# and a shop's events on six topics in every format SQLDesk streams read.
+#
+#   kubectl apply -f examples/stream-demo/kubernetes.yaml
+#
+# Everything goes in its own namespace, sqldesk-stream-demo. From a SQLDesk in
+# the same cluster, whatever its namespace:
+#
+#   Bootstrap servers  redpanda.sqldesk-stream-demo.svc.cluster.local:9092
+#   Schema registry    http://redpanda.sqldesk-stream-demo.svc.cluster.local:8081
+#   Schema files       http://generator.sqldesk-stream-demo.svc.cluster.local:8088/
+#                      (kubectl -n sqldesk-stream-demo port-forward svc/generator 18088:8088
+#                       to download them to your machine)
+#
+# The broker advertises its fully qualified name, so a client in another
+# namespace is handed an address it can resolve. If SQLDesk runs with
+# networkPolicy.enabled, its stream worker needs egress to this namespace.
+#
+# Remove it all with: kubectl delete namespace sqldesk-stream-demo
+#
+# A toy: Redpanda runs with one core and 512 MB. Nothing here is a way to run Kafka.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sqldesk-stream-demo
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redpanda-data
+  namespace: sqldesk-stream-demo
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda
+  namespace: sqldesk-stream-demo
+spec:
+  selector:
+    app: redpanda
+  ports:
+    - name: kafka
+      port: 9092
+      targetPort: 9092
+    # Redpanda's built-in schema registry, which speaks Confluent's API.
+    - name: schema-registry
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redpanda
+  namespace: sqldesk-stream-demo
+spec:
+  replicas: 1
+  # One broker owns its volume: a second pod mid-rollout would fight it for it.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: redpanda
+  template:
+    metadata:
+      labels:
+        app: redpanda
+    spec:
+      containers:
+        - name: redpanda
+          image: redpandadata/redpanda:v24.2.7
+          args:
+            - redpanda
+            - start
+            - --smp=1
+            - --memory=512M
+            - --overprovisioned
+            - --node-id=0
+            - --check=false
+            - --kafka-addr=PLAINTEXT://0.0.0.0:9092
+            - --advertise-kafka-addr=PLAINTEXT://redpanda.sqldesk-stream-demo.svc.cluster.local:9092
+            - --schema-registry-addr=0.0.0.0:8081
+          ports:
+            - containerPort: 9092
+            - containerPort: 8081
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "rpk cluster health | grep -q 'Healthy:.*true'"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          # Bounded, on a cluster that may share a few gigabytes with SQLDesk.
+          # --memory above is Redpanda's own; this is the container's.
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          volumeMounts:
+            # Without this, a restart loses the topics, and consumers then run
+            # with no error and no rows -- which looks like a bug in SQLDesk.
+            - name: data
+              mountPath: /var/lib/redpanda/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: redpanda-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: generator
+  namespace: sqldesk-stream-demo
+spec:
+  selector:
+    app: generator
+  ports:
+    - name: schema-files
+      port: 8088
+      targetPort: 8088
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: generator
+  namespace: sqldesk-stream-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: generator
+  template:
+    metadata:
+      labels:
+        app: generator
+    spec:
+      containers:
+        - name: generator
+          image: ghcr.io/bot-netizen/sqldesk-stream-demo:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: KAFKA_BOOTSTRAP, value: "redpanda.sqldesk-stream-demo.svc.cluster.local:9092" }
+            - { name: SCHEMA_REGISTRY_URL, value: "http://redpanda.sqldesk-stream-demo.svc.cluster.local:8081" }
+            - { name: DEMO_RATE, value: "1.0" }
+          ports:
+            - containerPort: 8088
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
