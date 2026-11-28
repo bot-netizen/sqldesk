@@ -1,0 +1,39 @@
+{
+  "type": "record",
+  "name": "StockLevel",
+  "namespace": "sqldesk.demo",
+  "doc": "A product's stock in one warehouse, after a change. Avro WITHOUT the schema registry: the topic carries bare Avro, so SQLDesk needs this file uploaded and the message format set to Avro.",
+  "fields": [
+    {
+      "name": "sku",
+      "type": "string"
+    },
+    {
+      "name": "product",
+      "type": "string"
+    },
+    {
+      "name": "warehouse",
+      "type": "string"
+    },
+    {
+      "name": "on_hand",
+      "type": "int"
+    },
+    {
+      "name": "change",
+      "type": "int"
+    },
+    {
+      "name": "reorder_point",
+      "type": "int"
+    },
+    {
+      "name": "updated_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      }
+    }
+  ]
+}
