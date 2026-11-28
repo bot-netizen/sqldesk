@@ -15,6 +15,7 @@ export default function QueryUsage({ metadata }) {
   }
   return (
     <Tooltip
+      overlayStyle={{ maxWidth: 420 }}
       title={
         <div className="query-usage-details">
           {used.details.map((line) => (
@@ -36,7 +37,8 @@ export default function QueryUsage({ metadata }) {
         )}
         {used.price && (
           <span className="m-l-5">
-            &asymp; <strong>{used.price}</strong>
+            {used.approximate && <>&asymp; </>}
+            <strong>{used.price}</strong>
           </span>
         )}
       </span>

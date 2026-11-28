@@ -43,9 +43,19 @@ describe("what a query used, in words", () => {
     expect(used.cpu).toBe(null);
   });
 
-  it("says the rows where the engine read rows and no bytes", () => {
+  it("says the rows where the engine read rows and no bytes, once", () => {
     const used = describeUsage({ usage: { cpu_ms: 6448, bytes_read: 0, rows_read: 6001215 } });
     expect(used.read).toBe(`${(6001215).toLocaleString()} rows`);
+    expect(used.details.filter((line) => line.includes((6001215).toLocaleString()))).toHaveLength(1);
+  });
+
+  it("does not call a tiny price approximate", () => {
+    const tiny = describeUsage({ usage: { cpu_ms: 5 }, price: { amount: 0.0001, currency: "CAD" } });
+    expect(tiny.approximate).toBe(false);
+    expect(tiny.details).toContain("Less than CAD 0.01 at the prices set on this data source");
+    const some = describeUsage({ usage: { cpu_ms: 5 }, price: { amount: 2, currency: "$" } });
+    expect(some.approximate).toBe(true);
+    expect(some.details).toContain("About $2.00 at the prices set on this data source");
   });
 
   it("spaces a currency code but not a symbol", () => {

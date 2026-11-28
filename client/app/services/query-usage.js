@@ -75,7 +75,7 @@ export function describeUsage(metadata) {
   const say = (label, value) => value && found.details.push(`${label}: ${value}`);
   say("CPU time across the cluster", found.cpu);
   say("Read", found.read);
-  if (aNumber(usage.rows_read)) {
+  if (aNumber(usage.rows_read) && !rowsOnly) {
     say("Rows read", Number(usage.rows_read).toLocaleString());
   }
   if (aNumber(usage.physical_bytes) && usage.physical_bytes !== usage.bytes_read) {
@@ -90,8 +90,11 @@ export function describeUsage(metadata) {
   if (aNumber(usage.nodes)) {
     say("Nodes", String(usage.nodes));
   }
+  // "≈ $0.08", but never "≈ less than $0.01".
+  found.approximate = !!found.price && !found.price.startsWith("less");
   if (found.price) {
-    found.details.push(`About ${found.price} at the prices set on this data source`);
+    const amount = found.approximate ? `About ${found.price}` : `L${found.price.slice(1)}`;
+    found.details.push(`${amount} at the prices set on this data source`);
   }
   if (usage.complete === false) {
     found.details.push("Until the rest was cancelled: the result was cut short.");
