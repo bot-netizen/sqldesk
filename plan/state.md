@@ -18,8 +18,10 @@ instance in minikube namespace `claude`:
   totals from the last protocol page (CPU, rows/bytes read, peak memory,
   queued/elapsed, nodes, query id), BigQuery/Athena bytes scanned; priced at
   admin-set `price_per_cpu_hour` / `price_per_tb_read` / `price_currency`.
-  On the result line, its tooltip, and MCP run_query's last line. Live on
-  5090 against Trino 476 (query 44).
+  On the result line, its tooltip, and MCP run_query's last line, behind a
+  per-source `show_usage` switch (on by default: the figures are free; off
+  drops them at the worker and hides kept ones). Live on 5090 against Trino
+  476 (query 44).
 - **MCP asks before it spends**: past a data source's `confirm_cost_above`,
   run_query returns the estimate and a signed token instead of running.
 - **Pools weighted by cost**: `cost_per_slot`, from an estimate the run
