@@ -114,7 +114,9 @@ Connect. Query pools weighed by cost and shown live. No migrations.
   Its README has the setup steps and queries to start from.
 - It replaces `examples/kafka-demo.yaml`, whose broker advertised an address
   only its own namespace could resolve.
-- The image is published from main with the others.
+- The image has its own workflow (`stream-demo-image.yml`). It checks every
+  pull request that touches the demo, publishes when a change reaches main,
+  and has a manual **Run workflow** to publish on demand.
 
 ### Fixed
 
