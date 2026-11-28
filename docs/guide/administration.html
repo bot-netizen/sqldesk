@@ -335,6 +335,26 @@ permissions, and simply stops being given anything to do.</p>
 <p>Nothing is capped until you configure it. Unlimited is the default deliberately &mdash; an upgrade
 must not suddenly cap an install that has run a nightly batch of thirty refreshes for a year.</p>
 
+<h3 id="pools-per-source">On the data source&rsquo;s page</h3>
+<p>Under its extra settings, beside the queues:</p>
+<ul>
+  <li><strong>Query slots</strong> &mdash; this source&rsquo;s own pool size. <code>0</code> stops new work,
+    like Pause.</li>
+  <li><strong>Shared pool</strong> &mdash; the name of a pool from <code>SQLDESK_QUERY_POOLS</code>, for two
+    sources on one warehouse.</li>
+  <li><strong>Ask AI clients first above</strong> &mdash; see <a href="mcp.html#cost-question">MCP</a>.</li>
+  <li><strong>One pool slot per</strong> &mdash; a query that carries an estimate takes a slot for each of
+    these (GB scanned, or plan cost), so a four-terabyte scan counts for more than a lookup. A query nobody
+    estimated is one slot: nothing runs an <code>EXPLAIN</code> just to weigh it.</li>
+</ul>
+<p>Below the form, the pool as it is now: &ldquo;3 of 8 slots in use&rdquo;, and how much each kind of work
+&mdash; people, scheduled refreshes, notebooks, AI clients &mdash; is holding.</p>
+
+<h3 id="pools-page">Admin &rarr; Query Pools</h3>
+<p>Every pool, the sources that share it, what is in use against its budget, and every query holding a slot:
+who, for what, and how many slots. It refreshes every five seconds and reads Redis only, so it is the page
+to have open while somebody&rsquo;s query is waiting for a slot.</p>
+
 <h2 id="streams">Streams, operationally</h2>
 <p>What a stream costs is different in kind from everything else here: a query costs when somebody runs it,
 and a stream costs continuously. So the two numbers worth knowing are the <strong>row budget</strong> (how

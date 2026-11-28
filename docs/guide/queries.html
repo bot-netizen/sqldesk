@@ -98,6 +98,23 @@ selection, which is the fastest way to work on a piece of a long statement.</p>
 <p>The result is kept. Everyone opening a dashboard sees the stored result and its age rather than
 causing a fresh run, which is why dashboards open quickly.</p>
 
+<h3 id="estimate-cost">Seeing what a query will cost first</h3>
+<p>Tick <strong>Estimate cost</strong> beside <em>LIMIT 1000</em> and Execute asks the engine what the
+query will cost before running it, then shows you: &ldquo;Warehouse estimates <strong>4.2 TB scanned, about
+1,500,000 rows</strong>&rdquo;, with <em>Run it</em> and <em>Don&rsquo;t run</em>. The figure is the
+engine&rsquo;s own planner, never a guess from the SQL.</p>
+<ul>
+  <li><strong>Off until you turn it on</strong>, and remembered in your browser. An estimate is a second
+    round trip to the warehouse on every run, which most runs do not need.</li>
+  <li>Offered only where the engine gives an estimate: <strong>Trino</strong> and <strong>BigQuery</strong>
+    in bytes scanned; <strong>Postgres</strong>, Redshift and family, and <strong>Vertica</strong> as a
+    plan cost, which compares queries on one database and means nothing across two.</li>
+  <li>With no estimate &mdash; statistics nobody gathered, SQL the planner rejects, two statements in one
+    &mdash; it says why and still offers the run. The box asks to see the cost, not to be stopped.</li>
+  <li>An estimate you asked for also tells the data source&rsquo;s <a href="administration.html#pools">query
+    pool</a> how heavy the run is, if the pool weighs queries.</li>
+</ul>
+
 <h2 id="parameters">Parameters</h2>
 <p>Write <code>{{ name }}</code> in the SQL and a control appears. Press the settings icon beside it to
 choose what kind it is:</p>

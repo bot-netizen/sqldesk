@@ -261,6 +261,18 @@ to be written again for each of the thirty-five connectors. The same rule covers
 Refusing a query for a reason that is not true is worse than running an expensive one.</p>
 <p>A refusal says the estimate, the limit and what to do about it, so the next query the model writes can be
 narrower rather than another guess.</p>
+<p>Trino (bytes, from <code>EXPLAIN (TYPE IO)</code>) and Vertica (plan cost) are estimated as well, against
+the bytes and the plan-cost limit respectively.</p>
+
+<h3 id="cost-question">Asking you before an expensive query</h3>
+<p>A ceiling refuses whoever asks. Below it, a data source can draw a second line: <strong>Ask AI clients
+first above</strong>, on the data source&rsquo;s page. Past it, <code>run_query</code> runs nothing. It hands
+the agent the engine&rsquo;s estimate and a token, and tells it to put the figure to you; the query runs
+only when the agent calls again with that token. The token is good for that SQL, from that person, on that
+data source, for a quarter of an hour &mdash; a yes to one query is not a yes to a bigger one.</p>
+<p>A token cannot prove the agent asked; the instruction it is given says not to answer for you, and a
+client that ignores it is one you can see doing so in the <a href="#audit">audit</a>. With no line drawn,
+nothing is estimated for agents at all.</p>
 
 <h2 id="tools">The tools</h2>
 <p>Eighteen, and the order matters. The first question is not "what SQL should I write" but "has
