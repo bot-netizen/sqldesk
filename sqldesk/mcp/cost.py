@@ -30,8 +30,8 @@ BYTES_TYPES = costs.DRY_RUN_TYPES | costs.IO_PLAN_TYPES
 class Estimate(costs.Estimate):
     """What the engine said, against the ceiling and the line where to ask."""
 
-    def __init__(self, amount, unit, ceiling, rows=None, confirm_above=0):
-        super().__init__(amount, unit, rows=rows)
+    def __init__(self, amount, unit, ceiling, rows=None, confirm_above=0, rows_read=None):
+        super().__init__(amount, unit, rows=rows, rows_read=rows_read)
         self.ceiling = ceiling
         self.confirm_above = confirm_above
 
@@ -66,7 +66,10 @@ class Estimate(costs.Estimate):
         exact way to say yes -- and the instruction not to say it on their
         behalf, which a token cannot enforce but can make unmistakable.
         """
-        rows = " and about {:,} rows".format(self.rows) if self.rows else ""
+        if self.rows_read:
+            rows = ", reading about {:,} rows,".format(self.rows_read)
+        else:
+            rows = " and about {:,} rows".format(self.rows) if self.rows else ""
         return (
             "Not run yet: {source} estimates {figure}{rows} for this query, above the {line} this data "
             "source asks a person about. Ask the user whether to run it, telling them that figure. Only if "
@@ -116,4 +119,6 @@ def estimate(source, sql, run):
     found = costs.estimate(source, sql, run)
     if found is None:
         return None
-    return Estimate(found.amount, found.unit, ceiling, rows=found.rows, confirm_above=confirm)
+    return Estimate(
+        found.amount, found.unit, ceiling, rows=found.rows, confirm_above=confirm, rows_read=found.rows_read
+    )

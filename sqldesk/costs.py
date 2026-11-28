@@ -71,10 +71,15 @@ class Estimate:
     its own and a byte count and a plan cost are not comparable.
     """
 
-    def __init__(self, amount, unit, rows=None):
+    def __init__(self, amount, unit, rows=None, rows_read=None):
         self.amount = float(amount)
         self.unit = unit
+        #: Rows the query returns, where the engine says.
         self.rows = rows
+        #: Rows it reads from its tables, where the engine says -- the figure
+        #: that matters for `count(*)` over a big table, which returns one row
+        #: and reads no column data at all.
+        self.rows_read = rows_read
 
     @property
     def described(self):
@@ -85,6 +90,7 @@ class Estimate:
             "amount": self.amount,
             "unit": self.unit,
             "rows": self.rows,
+            "rows_read": self.rows_read,
             "described": self.described,
         }
 
@@ -93,7 +99,7 @@ class Estimate:
         """One carried in a job's metadata, or None if it is not one."""
         try:
             if value and value.get("unit") in (BYTES, COST):
-                return cls(value["amount"], value["unit"], value.get("rows"))
+                return cls(value["amount"], value["unit"], value.get("rows"), value.get("rows_read"))
         except (AttributeError, KeyError, TypeError, ValueError):
             pass
         return None
@@ -219,15 +225,18 @@ def _trino_io(source, sql, run):
         plan = json.loads(plan)
     if not isinstance(plan, dict):
         return None
-    sizes = [
-        _finite(((table or {}).get("estimate") or {}).get("outputSizeInBytes"))
-        for table in plan.get("inputTableColumnInfos") or []
-    ]
-    known = [size for size in sizes if size is not None]
+    tables = [(table or {}).get("estimate") or {} for table in plan.get("inputTableColumnInfos") or []]
+    known = [size for size in (_finite(t.get("outputSizeInBytes")) for t in tables) if size is not None]
     if not known:
         return None
+    read = [count for count in (_finite(t.get("outputRowCount")) for t in tables) if count is not None]
     rows = _finite((plan.get("estimate") or {}).get("outputRowCount"))
-    return Estimate(sum(known), BYTES, rows=int(rows) if rows is not None else None)
+    return Estimate(
+        sum(known),
+        BYTES,
+        rows=int(rows) if rows is not None else None,
+        rows_read=int(sum(read)) if read else None,
+    )
 
 
 def _plan_cost(source, sql, run):

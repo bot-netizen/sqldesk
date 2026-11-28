@@ -47,6 +47,7 @@ class TestTrino(CostsTestCase):
         self.assertEqual(costs.BYTES, found.unit)
         self.assertEqual(1.75e8, found.amount)
         self.assertEqual(1_500_000, found.rows)
+        self.assertEqual(1_650_000, found.rows_read)
         self.assertEqual("166.9 MB scanned", found.described)
 
     def test_a_table_with_no_statistics_is_left_out_not_counted_as_nothing(self):

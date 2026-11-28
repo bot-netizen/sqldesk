@@ -19,10 +19,18 @@ export function estimateQueryCost(query, selectedText) {
   });
 }
 
-/** "4.2 TB scanned, about 1,500,000 rows" -- the engine's figure in words. */
+/**
+ * "4.2 TB scanned, reading about 1,500,000 rows" -- the engine's figure in
+ * words. Rows read where the engine says, because a `count(*)` over a big
+ * table reads no column data and returns one row, and either alone would
+ * make it look free.
+ */
 export function describeEstimate(estimate) {
   if (!estimate) {
     return null;
+  }
+  if (estimate.rows_read) {
+    return `${estimate.described}, reading about ${Number(estimate.rows_read).toLocaleString()} rows`;
   }
   const rows = estimate.rows ? `, about ${Number(estimate.rows).toLocaleString()} rows` : "";
   return `${estimate.described}${rows}`;

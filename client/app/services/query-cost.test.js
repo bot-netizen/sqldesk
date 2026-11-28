@@ -43,6 +43,12 @@ describe("describeEstimate", () => {
     );
   });
 
+  it("says the rows read where the engine gave them, which a count(*) needs", () => {
+    expect(describeEstimate({ described: "0 bytes scanned", rows: 1, rows_read: 600037902 })).toBe(
+      `0 bytes scanned, reading about ${(600037902).toLocaleString()} rows`
+    );
+  });
+
   it("leaves out rows it was not given", () => {
     expect(describeEstimate({ described: "a plan cost of 1,234" })).toBe("a plan cost of 1,234");
   });
