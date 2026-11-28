@@ -1,5 +1,5 @@
 import { buildTooltipFormatter, tooltipRow } from "./buildOption";
-import { createFocusTracker, drawnY, focusedFromItems } from "./followCursor";
+import { createFocusTracker, drawnY, focusedFromItems, followCursor } from "./followCursor";
 
 /*
   The row under the cursor, in the tooltip.
@@ -133,8 +133,13 @@ describe("drawnY", () => {
     expect(drawnY(stacked, 0, 1, [10, 10])).not.toBe(999);
   });
 
-  it("falls back to a bar's own rectangle", () => {
-    expect(drawnY(chartWith(null, { x: 5, y: 42, width: 3, height: 9 }), 0, 0)).toBe(42);
+  it("measures a bar from its far end, not its base", () => {
+    // ECharts lays an upward bar out from its base: y is the bottom and the
+    // height is negative. Reading y measured every bar from where it starts,
+    // which on a stacked bar is the top of the segment beneath it.
+    expect(drawnY(chartWith(null, { x: 5, y: 300, width: 3, height: -100 }), 0, 0)).toBe(200);
+    // A negative value hangs below the axis, and its far end is the bottom.
+    expect(drawnY(chartWith(null, { x: 5, y: 300, width: 3, height: 50 }), 0, 0)).toBe(350);
   });
 
   it("falls back to converting the raw point when there is no layout at all", () => {
@@ -205,5 +210,141 @@ describe("the tracker", () => {
     focus.resolve = () => 2;
     focus.cursorY = 10;
     expect(focus.focusedFrom(items(3))).toBe(2);
+  });
+});
+
+/*
+  Reported on a stacked bar of queries per user, 28 Nov 2026: the cursor on
+  the red segment, the tooltip bolding the green one stacked above it.
+*/
+describe("a stacked bar", () => {
+  // Pixels: blue 250-300 at the bottom, red 50-250 above it, green 10-50 on top.
+  const rects = [
+    { x: 100, y: 300, width: 40, height: -50 },
+    { x: 100, y: 250, width: 40, height: -200 },
+    { x: 100, y: 50, width: 40, height: -40 },
+  ];
+  function barChart(layouts: any[], sideways = false) {
+    return {
+      getModel: () => ({
+        getSeriesByIndex: (i: number) => ({
+          getBaseAxis: () => ({ isHorizontal: () => !sideways }),
+          getData: () => ({ getLayout: () => null, getItemLayout: () => layouts[i] }),
+        }),
+      }),
+      convertToPixel: () => null,
+    };
+  }
+
+  it("names the segment the cursor is on, even next to the one above", () => {
+    // y = 60 is inside red, 10px from the line it shares with green.
+    expect(focusedFromItems(barChart(rects), items(3), 60, 120)).toBe(1);
+    expect(focusedFromItems(barChart(rects), items(3), 240, 120)).toBe(1);
+    expect(focusedFromItems(barChart(rects), items(3), 30, 120)).toBe(2);
+    expect(focusedFromItems(barChart(rects), items(3), 280, 120)).toBe(0);
+  });
+
+  it("still names it with the cursor beside the bar in the same column", () => {
+    // An axis tooltip follows the whole band, not just the bar's width.
+    expect(focusedFromItems(barChart(rects), items(3), 60, 10)).toBe(1);
+  });
+
+  it("falls back to the nearest end above the top of the stack", () => {
+    expect(focusedFromItems(barChart(rects), items(3), 0, 120)).toBe(2);
+    expect(focusedFromItems(barChart(rects), items(3), -200, 120)).toBeNull();
+  });
+
+  it("on grouped bars, names the one the cursor is over", () => {
+    // Side by side from the same base: the cursor is inside the height of
+    // both, and over the second.
+    const grouped = [
+      { x: 100, y: 300, width: 20, height: -200 },
+      { x: 120, y: 300, width: 20, height: -250 },
+    ];
+    expect(focusedFromItems(barChart(grouped), items(2), 200, 130)).toBe(1);
+    expect(focusedFromItems(barChart(grouped), items(2), 200, 110)).toBe(0);
+  });
+
+  it("on its side, measures along x", () => {
+    // Bars run left to right from x = 0: blue 0-50, red 50-250, green 250-290.
+    const sideways = [
+      { x: 0, y: 100, width: 50, height: 40 },
+      { x: 50, y: 100, width: 200, height: 40 },
+      { x: 250, y: 100, width: 40, height: 40 },
+    ];
+    expect(focusedFromItems(barChart(sideways, true), items(3), 120, 240)).toBe(1);
+    expect(focusedFromItems(barChart(sideways, true), items(3), 120, 260)).toBe(2);
+  });
+});
+
+describe("moving up a column", () => {
+  /*
+    ECharts reuses the tooltip's HTML while the x under the pointer stays the
+    same, so the formatter is not called again as the cursor climbs a column:
+    the row bold on the way in stayed bold. The formatter leaves a redraw
+    behind, and the cursor uses it.
+  */
+  const rects = [
+    { x: 100, y: 300, width: 40, height: -50 },
+    { x: 100, y: 250, width: 40, height: -200 },
+    { x: 100, y: 50, width: 40, height: -40 },
+  ];
+
+  function liveChart() {
+    const zrHandlers: Record<string, (event: any) => void> = {};
+    const actions: any[] = [];
+    const chart = {
+      getZr: () => ({ on: (name: string, fn: any) => (zrHandlers[name] = fn), off: () => undefined }),
+      on: () => undefined,
+      off: () => undefined,
+      dispatchAction: (action: any) => actions.push(action),
+      getOption: () => ({ series: [{}, {}, {}] }),
+      getModel: () => ({
+        getSeriesByIndex: (i: number) => ({
+          getBaseAxis: () => ({ isHorizontal: () => true }),
+          getData: () => ({ getLayout: () => null, getItemLayout: () => rects[i] }),
+        }),
+      }),
+      convertToPixel: () => null,
+    };
+    return { chart, zrHandlers, actions };
+  }
+
+  it("redraws the tooltip with the new row bold and lights the same series", () => {
+    const { chart, zrHandlers, actions } = liveChart();
+    const focus = createFocusTracker();
+    followCursor(chart, focus);
+    const format = buildTooltipFormatter(OPTIONS, false, null, focus);
+    const redrawn: string[] = [];
+
+    // Into the column at the top, over green.
+    zrHandlers.mousemove({ offsetX: 120, offsetY: 30 });
+    const first = format(items(3), "ticket-1", (ticket: string, html: string) => {
+      expect(ticket).toBe("ticket-1");
+      redrawn.push(html);
+    });
+    expect(first.split("<div").filter((c: string) => c.includes("font-weight:700"))[0]).toContain("series 2");
+
+    // Down into red, same x: ECharts would not call the formatter again.
+    zrHandlers.mousemove({ offsetX: 120, offsetY: 100 });
+    expect(redrawn).toHaveLength(1);
+    expect(redrawn[0].split("<div").filter((c: string) => c.includes("font-weight:700"))[0]).toContain("series 1");
+    expect(actions[actions.length - 1]).toEqual({ type: "highlight", seriesIndex: 1 });
+
+    // Moving within red redraws nothing more.
+    zrHandlers.mousemove({ offsetX: 120, offsetY: 120 });
+    expect(redrawn).toHaveLength(1);
+  });
+
+  it("forgets the tooltip when the cursor leaves the chart", () => {
+    const { chart, zrHandlers } = liveChart();
+    const focus = createFocusTracker();
+    followCursor(chart, focus);
+    const format = buildTooltipFormatter(OPTIONS, false, null, focus);
+    zrHandlers.mousemove({ offsetX: 120, offsetY: 30 });
+    format(items(3), "t", () => undefined);
+    zrHandlers.globalout({});
+    expect(focus.items).toBeNull();
+    expect(focus.rerender).toBeNull();
   });
 });

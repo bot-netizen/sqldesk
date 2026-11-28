@@ -269,6 +269,13 @@ function timeTicksFor(chartData: any[], span: number): number[] {
   return high > low ? timeAxisTicks(low, high, interval) : [];
 }
 
+/** What the formatter needs from `followCursor`'s tracker. */
+export interface TooltipFocus {
+  focusedFrom(items: any[]): number | null;
+  items?: any[] | null;
+  rerender?: (() => void) | null;
+}
+
 /**
  * The row for the series the cursor is reading, marked so it is found at a
  * glance.
@@ -298,14 +305,14 @@ export function buildTooltipFormatter(
   options: any,
   horizontal: boolean,
   formatPointerTime?: ((value: any) => string) | null,
-  focus?: { focusedFrom(items: any[]): number | null } | null
+  focus?: TooltipFocus | null
 ) {
   const formatNumber = createNumberFormatter(options.numberFormat);
   const formatPercent = createNumberFormatter(options.percentFormat);
   // Pair data is [x, y] upright and [y, x] on its side, so the measure is not
   // always the second number.
   const valueIndex = horizontal ? 0 : 1;
-  return (params: any) => {
+  return (params: any, ticket?: string, callback?: (ticket: string, html: string) => void) => {
     const items = Array.isArray(params) ? params : [params];
     // Which x the numbers are for, as a heading: with several series under one
     // pointer, each line alone says only the series and its value.
@@ -324,16 +331,18 @@ export function buildTooltipFormatter(
         : "";
     // Only an axis tooltip lists several series to choose between; a pie or a
     // box shows the one thing already under the pointer.
-    let focused: number | null = null;
-    if (Array.isArray(params) && focus) {
-      try {
-        focused = focus.focusedFrom(items);
-      } catch (e) {
-        focused = null;
+    const whichFocused = () => {
+      if (!Array.isArray(params) || !focus) {
+        return null;
       }
-    }
+      try {
+        return focus.focusedFrom(items);
+      } catch (e) {
+        return null;
+      }
+    };
 
-    return (
+    const render = (focused: number | null) =>
       heading +
       map(items, (item) => {
         const value = Array.isArray(item.value) ? item.value[valueIndex] : item.value;
@@ -346,8 +355,25 @@ export function buildTooltipFormatter(
         const text = options.textFormat ? formatSimpleTemplate(options.textFormat, context) : null;
         const html = text || `${item.marker} ${context["@@name"]}: ${context["@@y"]}`;
         return tooltipRow(html, focused !== null && item.seriesIndex === focused, item.color);
-      }).join("")
-    );
+      }).join("");
+
+    if (Array.isArray(params) && focus) {
+      // ECharts keeps this HTML while the x under the pointer is unchanged,
+      // so the cursor moving up a column would leave the wrong row bold. The
+      // async callback is ECharts' own way to replace it for this ticket.
+      focus.items = items;
+      focus.rerender =
+        callback && ticket !== undefined
+          ? () => {
+              try {
+                callback(ticket, render(whichFocused()));
+              } catch (e) {
+                // A tooltip that cannot be redrawn keeps what it shows.
+              }
+            }
+          : null;
+    }
+    return render(whichFocused());
   };
 }
 
@@ -770,7 +796,7 @@ export default function buildOption(
   chartData: any[],
   options: any,
   size?: { width: number; height: number },
-  focus?: { focusedFrom(items: any[]): number | null } | null
+  focus?: TooltipFocus | null
 ): BuiltOption {
   const isPie = options.globalSeriesType === "pie";
   const isHeatmap = options.globalSeriesType === "heatmap";

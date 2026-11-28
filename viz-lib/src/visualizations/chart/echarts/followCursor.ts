@@ -20,9 +20,19 @@ import { each } from "lodash";
 /** A series' drawn position at the x under the pointer. */
 export interface Candidate {
   seriesIndex: number;
-  /** Pixels from the top of the canvas, or null where this series has no point here. */
+  /**
+   * Where the series is drawn along the value axis, in pixels -- the line, or
+   * the far end of a bar -- or null where this series has no point here.
+   */
   y: number | null;
+  /** A bar's extent along the value axis. Absent for lines and areas. */
+  span?: [number, number] | null;
+  /** A bar's extent across the value axis: the strip of the band it fills. */
+  band?: [number, number] | null;
 }
+
+const within = (range: [number, number] | null | undefined, at: number | null | undefined) =>
+  !!range && at !== null && at !== undefined && at >= range[0] && at <= range[1];
 
 /**
  * The series whose line passes nearest the cursor, or null when none does.
@@ -32,7 +42,33 @@ export interface Candidate {
  * whichever series happened to be highest, which is a chart pointing at
  * something nobody asked about.
  */
-export function nearestSeries(candidates: Candidate[], cursorY: number, within: number): number | null {
+export function nearestSeries(
+  candidates: Candidate[],
+  cursorY: number,
+  radius: number,
+  across: number | null = null
+): number | null {
+  /*
+    A bar the cursor is inside is the answer, whatever end is nearer.
+
+    Reported on a stacked bar of queries per user: hovering the upper part of
+    the red segment bolded the green one stacked on top of it. Measuring to
+    the nearest *end* cannot be right for a rectangle -- the end of the
+    segment below and the start of the one above are the same line.
+  */
+  const inside = candidates.filter((c) => c.y !== null && within(c.span, cursorY));
+  if (inside.length) {
+    // Bars side by side all reach up past the cursor; the one it is over is
+    // the one meant. Stacked segments never overlap, so one is inside alone.
+    const under = across === null ? [] : inside.filter((c) => within(c.band, across));
+    if (under.length) {
+      return under[0].seriesIndex;
+    }
+    if (inside.length === 1) {
+      return inside[0].seriesIndex;
+    }
+  }
+
   let best: number | null = null;
   let bestGap = Infinity;
   each(candidates, ({ seriesIndex, y }) => {
@@ -43,7 +79,7 @@ export function nearestSeries(candidates: Candidate[], cursorY: number, within: 
     // Strictly closer, so where two lines overlap exactly the earlier series
     // wins and the highlight does not flicker between them as the cursor
     // moves along a shared stretch.
-    if (gap < bestGap && gap <= within) {
+    if (gap < bestGap && gap <= radius) {
       best = seriesIndex;
       bestGap = gap;
     }
@@ -74,23 +110,51 @@ export const FOLLOW_RADIUS = 40;
 export interface FocusTracker {
   /** Pixels from the top of the canvas, or null when the cursor is away. */
   cursorY: number | null;
+  /** Pixels from the left of the canvas, or null when the cursor is away. */
+  cursorX: number | null;
   /** Installed by `followCursor` once there is a chart to measure against. */
   resolve: ((items: any[]) => number | null) | null;
   /** The series the cursor is reading, given the tooltip's own items. */
   focusedFrom(items: any[]): number | null;
+  /** The last answer `focusedFrom` gave, which the plot's highlight follows. */
+  last: number | null;
+  /** The items of the tooltip on screen, so the answer can be asked again. */
+  items: any[] | null;
+  /**
+   * Draws the tooltip on screen again for the current cursor.
+   *
+   * ECharts reuses a tooltip's HTML for as long as the x under the pointer
+   * stays the same, so moving up a column of stacked bars never called the
+   * formatter: the row that was bold on the way in stayed bold. The formatter
+   * leaves this behind, through ECharts' own async callback.
+   */
+  rerender: (() => void) | null;
 }
 
 export function createFocusTracker(): FocusTracker {
   return {
     cursorY: null,
+    cursorX: null,
     resolve: null,
+    last: null,
+    items: null,
+    rerender: null,
     focusedFrom(items: any[]) {
-      if (this.cursorY === null || !this.resolve || !items || items.length < 2) {
-        return null;
-      }
-      return this.resolve(items);
+      const answer = this.cursorY === null || !this.resolve || !items || items.length < 2 ? null : this.resolve(items);
+      this.last = answer;
+      return answer;
     },
   };
+}
+
+/** Whether a series is drawn on its side: categories down the left, measures along the bottom. */
+function onItsSide(model: any): boolean {
+  try {
+    const base = model && model.getBaseAxis ? model.getBaseAxis() : null;
+    return !!base && typeof base.isHorizontal === "function" && !base.isHorizontal();
+  } catch (e) {
+    return false;
+  }
 }
 
 /**
@@ -103,28 +167,45 @@ export function createFocusTracker(): FocusTracker {
  * against a line that is not on the screen -- and a stacked area is exactly
  * the chart this was reported on.
  *
- * Falls back for series that keep no point array (bars), and finally to the
- * raw conversion, which is right for everything unstacked.
+ * A bar keeps no point array but a rectangle, `{x, y, width, height}`, whose
+ * `y` is where the bar *starts* -- its base -- with a negative height for a
+ * bar drawn upwards. Reading `y` measured every bar from its base, which on a
+ * stacked bar is the top of the segment below. So a bar comes back with its
+ * whole extent, and its position is the end away from the base.
+ *
+ * Finally the raw conversion, which is right for everything unstacked.
  */
-export function drawnY(chart: any, seriesIndex: number, dataIndex: number, raw?: [any, any] | null): number | null {
+export function drawnAt(chart: any, seriesIndex: number, dataIndex: number, raw?: [any, any] | null): Candidate {
   const finite = (y: any) => (typeof y === "number" && isFinite(y) ? y : null);
+  const range = (a: number, b: number): [number, number] => [Math.min(a, b), Math.max(a, b)];
   try {
     const model = chart.getModel().getSeriesByIndex(seriesIndex);
     const data = model && model.getData();
     if (data) {
       const points = data.getLayout("points");
       if (points && dataIndex >= 0 && dataIndex * 2 + 1 < points.length) {
-        const y = finite(points[dataIndex * 2 + 1]);
+        // On its side a line's measure is its x.
+        const y = finite(points[dataIndex * 2 + (onItsSide(model) ? 0 : 1)]);
         if (y !== null) {
-          return y;
+          return { seriesIndex, y };
         }
       }
       const layout: any = data.getItemLayout ? data.getItemLayout(dataIndex) : null;
-      if (layout) {
-        // A bar is a rectangle; the top of it is what the eye follows.
-        const y = Array.isArray(layout) ? finite(layout[1]) : finite(layout.y);
+      if (layout && !Array.isArray(layout)) {
+        const x = finite(layout.x);
+        const y = finite(layout.y);
+        const width = finite(layout.width) ?? 0;
+        const height = finite(layout.height) ?? 0;
+        if (x !== null && y !== null) {
+          return onItsSide(model)
+            ? { seriesIndex, y: x + width, span: range(x, x + width), band: range(y, y + height) }
+            : { seriesIndex, y: y + height, span: range(y, y + height), band: range(x, x + width) };
+        }
+      }
+      if (Array.isArray(layout)) {
+        const y = finite(layout[1]);
         if (y !== null) {
-          return y;
+          return { seriesIndex, y };
         }
       }
     }
@@ -134,22 +215,42 @@ export function drawnY(chart: any, seriesIndex: number, dataIndex: number, raw?:
   if (raw) {
     try {
       const pixel = chart.convertToPixel({ seriesIndex }, raw);
-      return pixel ? finite(pixel[1]) : null;
+      return { seriesIndex, y: pixel ? finite(pixel[1]) : null };
     } catch (e) {
-      return null;
+      return { seriesIndex, y: null };
     }
   }
-  return null;
+  return { seriesIndex, y: null };
+}
+
+/** Just the position along the value axis; see `drawnAt`. */
+export function drawnY(chart: any, seriesIndex: number, dataIndex: number, raw?: [any, any] | null): number | null {
+  return drawnAt(chart, seriesIndex, dataIndex, raw).y;
+}
+
+/** Whether the series on this chart lie on their side, so the cursor's x is what runs along the measure. */
+function sideways(chart: any, items: any[]): boolean {
+  try {
+    const first = items.find((item) => item && item.seriesIndex !== undefined && item.seriesIndex !== null);
+    return first ? onItsSide(chart.getModel().getSeriesByIndex(first.seriesIndex)) : false;
+  } catch (e) {
+    return false;
+  }
 }
 
 /**
  * The tooltip's own items, measured against the cursor.
  *
  * The items are what is about to be printed, so resolving from them keeps the
- * bold row and the lit line describing the same series by construction rather
+ * bold row and the lit series describing the same thing by construction rather
  * than by two code paths agreeing.
  */
-export function focusedFromItems(chart: any, items: any[], cursorY: number): number | null {
+export function focusedFromItems(
+  chart: any,
+  items: any[],
+  cursorY: number,
+  cursorX: number | null = null
+): number | null {
   const candidates: Candidate[] = [];
   each(items, (item: any) => {
     if (!item || item.seriesIndex === undefined || item.seriesIndex === null) {
@@ -161,9 +262,13 @@ export function focusedFromItems(chart: any, items: any[], cursorY: number): num
       : value === null || value === undefined
         ? null
         : [item.dataIndex, value];
-    candidates.push({ seriesIndex: item.seriesIndex, y: drawnY(chart, item.seriesIndex, item.dataIndex, raw) });
+    candidates.push(drawnAt(chart, item.seriesIndex, item.dataIndex, raw));
   });
-  return nearestSeries(candidates, cursorY, FOLLOW_RADIUS);
+  // On its side the measure runs along x, and the band across it is y.
+  if (cursorX !== null && sideways(chart, items)) {
+    return nearestSeries(candidates, cursorX, FOLLOW_RADIUS, cursorY);
+  }
+  return nearestSeries(candidates, cursorY, FOLLOW_RADIUS, cursorX);
 }
 
 type Disposer = () => void;
@@ -186,7 +291,7 @@ export function followCursor(chart: any, focus?: FocusTracker): Disposer {
   if (focus) {
     focus.resolve = (items: any[]) => {
       const at = focus.cursorY;
-      return at === null ? null : focusedFromItems(chart, items, at);
+      return at === null ? null : focusedFromItems(chart, items, at, focus.cursorX);
     };
   }
 
@@ -197,10 +302,36 @@ export function followCursor(chart: any, focus?: FocusTracker): Disposer {
     }
   };
 
+  const light = (next: number | null) => {
+    if (next === lit) {
+      return;
+    }
+    clear();
+    if (next !== null) {
+      chart.dispatchAction({ type: "highlight", seriesIndex: next });
+      lit = next;
+    }
+  };
+
   const onMove = (event: any) => {
     cursorY = event.offsetY;
     if (focus) {
       focus.cursorY = cursorY;
+      focus.cursorX = event.offsetX;
+      // Still over the same x, the tooltip is not drawn again by ECharts; ask
+      // again here and redraw it if the answer moved, and light the same one.
+      if (focus.items && focus.resolve) {
+        let next: number | null = null;
+        try {
+          next = focus.resolve(focus.items);
+        } catch (e) {
+          next = null;
+        }
+        if (next !== focus.last && focus.rerender) {
+          focus.rerender();
+        }
+        light(next);
+      }
     }
   };
 
@@ -208,12 +339,22 @@ export function followCursor(chart: any, focus?: FocusTracker): Disposer {
     cursorY = null;
     if (focus) {
       focus.cursorY = null;
+      focus.cursorX = null;
+      focus.items = null;
+      focus.rerender = null;
+      focus.last = null;
     }
     clear();
   };
 
   const onPointer = (params: any) => {
     if (cursorY === null) {
+      return;
+    }
+    // The tooltip has just asked, from the drawn positions of what it lists;
+    // the plot lights that same series rather than working it out again.
+    if (focus && focus.resolve && focus.items) {
+      light(focus.last);
       return;
     }
     const option = chart.getOption();
@@ -246,15 +387,7 @@ export function followCursor(chart: any, focus?: FocusTracker): Disposer {
       candidates.push({ seriesIndex, y: pixel ? pixel[1] : null });
     });
 
-    const next = nearestSeries(candidates, cursorY, FOLLOW_RADIUS);
-    if (next === lit) {
-      return;
-    }
-    clear();
-    if (next !== null) {
-      chart.dispatchAction({ type: "highlight", seriesIndex: next });
-      lit = next;
-    }
+    light(nearestSeries(candidates, cursorY, FOLLOW_RADIUS));
   };
 
   zr.on("mousemove", onMove);
@@ -270,6 +403,9 @@ export function followCursor(chart: any, focus?: FocusTracker): Disposer {
       // would throw into a tooltip rather than fail to bold a row.
       focus.resolve = null;
       focus.cursorY = null;
+      focus.cursorX = null;
+      focus.items = null;
+      focus.rerender = null;
     }
     clear();
   };
