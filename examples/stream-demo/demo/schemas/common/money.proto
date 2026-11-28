@@ -1,0 +1,10 @@
+// An amount of money, shared by the demo's Protobuf messages.
+syntax = "proto3";
+
+package sqldesk.demo.common;
+
+message Money {
+  string currency = 1;
+  // In the currency's smallest unit: cents for CAD, USD and EUR.
+  int64 minor_units = 2;
+}

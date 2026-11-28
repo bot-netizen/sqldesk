@@ -1,0 +1,20 @@
+{
+  "type": "record",
+  "name": "Payment",
+  "namespace": "sqldesk.demo",
+  "doc": "One attempt to pay for an order. Avro, through the schema registry.",
+  "fields": [
+    {"name": "payment_id", "type": "string"},
+    {"name": "order_id", "type": "string"},
+    {"name": "method", "type": {"type": "enum", "name": "Method", "symbols": ["CARD", "WALLET", "BANK_TRANSFER", "GIFT_CARD"]}},
+    {"name": "status", "type": {"type": "enum", "name": "PaymentStatus", "symbols": ["APPROVED", "DECLINED", "REFUNDED"]}},
+    {"name": "amount", "type": {"type": "bytes", "logicalType": "decimal", "precision": 10, "scale": 2}},
+    {"name": "currency", "type": "string"},
+    {"name": "card", "type": ["null", {"type": "record", "name": "Card", "fields": [
+      {"name": "brand", "type": "string"},
+      {"name": "last4", "type": "string"}
+    ]}], "default": null},
+    {"name": "decline_reason", "type": ["null", "string"], "default": null},
+    {"name": "processed_at", "type": {"type": "long", "logicalType": "timestamp-millis"}}
+  ]
+}

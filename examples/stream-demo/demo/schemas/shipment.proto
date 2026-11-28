@@ -1,0 +1,38 @@
+// A parcel on its way. Protobuf, through the schema registry.
+syntax = "proto3";
+
+package sqldesk.demo;
+
+message Shipment {
+  enum Carrier {
+    CARRIER_UNSPECIFIED = 0;
+    UPS = 1;
+    FEDEX = 2;
+    DHL = 3;
+    CANADA_POST = 4;
+    ROYAL_MAIL = 5;
+  }
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    LABEL_CREATED = 1;
+    IN_TRANSIT = 2;
+    OUT_FOR_DELIVERY = 3;
+    DELIVERED = 4;
+    DELAYED = 5;
+  }
+  message Address {
+    string city = 1;
+    string country = 2;
+    string postal_code = 3;
+  }
+
+  string shipment_id = 1;
+  string order_id = 2;
+  Carrier carrier = 3;
+  Status status = 4;
+  double weight_kg = 5;
+  Address destination = 6;
+  repeated string tags = 7;
+  map<string, string> attributes = 8;
+  string updated_at = 9;
+}

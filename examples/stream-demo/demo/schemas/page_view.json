@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PageView",
+  "description": "One page seen on the shop. JSON Schema, through the schema registry.",
+  "type": "object",
+  "properties": {
+    "view_id": {"type": "string"},
+    "session_id": {"type": "string"},
+    "customer_id": {"type": ["string", "null"]},
+    "page": {"type": "string"},
+    "referrer": {"type": "string"},
+    "device": {"type": "string", "enum": ["desktop", "mobile", "tablet"]},
+    "country": {"type": "string"},
+    "duration_ms": {"type": "integer", "minimum": 0},
+    "viewed_at": {"type": "string", "format": "date-time"}
+  },
+  "required": ["view_id", "session_id", "page", "device", "viewed_at"]
+}
