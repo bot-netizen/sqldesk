@@ -1,7 +1,8 @@
 """
-A Scala cell: run on a Spark cluster through Livy, never in SQLDesk's image.
+A Scala cell: run on a Spark cluster -- through the executor's Scala
+interpreter on Spark Connect, or Livy -- never in SQLDesk's image.
 
-Driven against a stand-in Livy, because what is checked is SQLDesk's side:
+Driven against a stand-in, because what is checked is SQLDesk's side:
 which earlier cells are sent and how, that a DataFrame becomes this cell's
 result and anything else is text, that a lost session is started again, and
 that a cell says in advance when it cannot run. The Scala itself is checked by
@@ -14,7 +15,7 @@ from unittest import mock
 
 from sqldesk import models
 from sqldesk.models import db
-from sqldesk.notebooks import livy
+from sqldesk.notebooks import livy, scala_code
 from sqldesk.notebooks import run as runner
 from sqldesk.notebooks.store import Store
 from sqldesk.query_runner import TYPE_INTEGER, TYPE_STRING
@@ -50,6 +51,18 @@ class StandIn:
         if code.startswith("val ") and "spark.read.json" in code:
             return {"ok": True, "printed": "", "error": None}
         return self.answers.pop(0) if self.answers else {"ok": True, "printed": "", "error": None}
+
+
+def literals(code):
+    """The string literals a frame's code carries its rows in."""
+    body = code.split("Seq(\n  ", 1)[1].split("\n).mkString", 1)[0]
+    return body.split(",\n  ")
+
+
+def sent_back(code):
+    """The rows, as the Scala would rebuild them: the pieces joined, split into lines, each read as JSON."""
+    text = "".join(json.loads(piece) for piece in literals(code))
+    return [json.loads(line) for line in text.split("\n")]
 
 
 def printed_result(schema_fields, rows):
@@ -97,7 +110,7 @@ class ScalaCellTestCase(BaseTestCase):
         return cell
 
     def run_cell(self, cell, stand_in):
-        return runner.run_scala_cell(cell, self.factory.user, livy_for=lambda: stand_in)
+        return runner.run_scala_cell(cell, self.factory.user, talker_for=lambda: stand_in)
 
 
 class TestWhatIsSent(ScalaCellTestCase):
@@ -117,9 +130,29 @@ class TestWhatIsSent(ScalaCellTestCase):
 
     def test_a_value_with_quotes_and_backslashes_is_just_data(self):
         code = livy.frame_code("t", columns(("note", TYPE_STRING)), [{"note": 'say "hi" \\ bye'}])
-        literal = code.split("Seq(\n  ", 1)[1].split("\n))", 1)[0]
         # A Scala string literal is JSON's: reading it back gives the JSON line.
-        self.assertEqual({"note": 'say "hi" \\ bye'}, json.loads(json.loads(literal)))
+        self.assertEqual([{"note": 'say "hi" \\ bye'}], sent_back(code))
+
+    def test_many_rows_go_in_pieces_the_jvm_accepts(self):
+        """
+        One literal per row is a method over the JVM's 64 KB limit at about
+        8,000 rows; one literal for all of them is a constant over 65,535
+        bytes. Neither happens, and the rows come back whole and in order.
+        """
+        rows = [{"id": i, "note": "ünïcode {} \n line".format(i)} for i in range(10000)]
+        code = livy.frame_code("t", columns(("id", TYPE_INTEGER), ("note", TYPE_STRING)), rows)
+
+        pieces = literals(code)
+        self.assertGreater(len(pieces), 1)
+        self.assertLess(len(pieces), 200)
+        self.assertTrue(all(len(json.loads(piece)) <= scala_code.PIECE_CHARACTERS for piece in pieces))
+        self.assertEqual(rows, sent_back(code))
+
+    def test_an_empty_frame_needs_no_spark_context(self):
+        # Spark Connect has none; the empty list works on both kinds of session.
+        code = livy.frame_code("t", columns(("id", TYPE_INTEGER)), [])
+        self.assertNotIn("sparkContext", code)
+        self.assertIn("java.util.Collections.emptyList[org.apache.spark.sql.Row]()", code)
 
     def test_an_earlier_cell_too_big_to_send_says_so(self):
         self.a_sql_cell_that_ran("orders", [{"id": i, "city": "x"} for i in range(5)], position=0)
@@ -233,6 +266,17 @@ class TestReadingWhatLivyPrints(BaseTestCase):
         )
         self.assertEqual("top", livy.last_frame(printed))
         self.assertIsNone(livy.last_frame("res0: Int = 42"))
+
+    def test_scala_2_13_says_val_and_that_is_the_same_frame(self):
+        """How the Spark Connect interpreter echoes -- copied from a real run against Spark 4.0.1."""
+        printed = (
+            "val inputs: org.apache.spark.sql.DataFrame = [a: bigint]\n"
+            "class P\n"
+            "val ds: org.apache.spark.sql.Dataset[P] = [a: bigint]\n"
+            "val res2: String = 0,2,4,6,8"
+        )
+        self.assertEqual("ds", livy.last_frame(printed))
+        self.assertIsNone(livy.last_frame("val n: Int = 42\nval res1: Long = 3"))
 
     def test_spark_types_are_named_as_sqldesk_names_them(self):
         found = livy.read_result(

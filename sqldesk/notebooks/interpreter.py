@@ -20,6 +20,7 @@ A Spark session takes 30-60 seconds to come up; if opening a notebook paid
 that, nothing about the product would feel like a BI tool.
 """
 
+import json
 import logging
 import os
 import re
@@ -182,14 +183,27 @@ class Interpreter:
         deliberately: an executor that is down would otherwise have every
         page load waiting out its connect timeout in turn.
         """
+        return self.capabilities()["spark"]
+
+    def runs_scala(self):
+        """
+        Whether Scala cells can run on this executor: the Scala image, with a
+        Spark Connect server to drive. From the same ping, cached the same way.
+        """
+        return self.capabilities()["scala"]
+
+    def capabilities(self):
         remembered = _remembered_cluster()
         if remembered is not None:
             return remembered
+        found = {"spark": False, "scala": False}
         try:
             answer = self._call("GET", "/ping", CONNECT_TIMEOUT)
-            found = answer.status_code == 200 and bool((answer.json() or {}).get("spark"))
+            if answer.status_code == 200:
+                said = answer.json() or {}
+                found = {"spark": bool(said.get("spark")), "scala": bool(said.get("scala"))}
         except Exception:
-            found = False
+            pass
         _remember_cluster(found)
         return found
 
@@ -269,7 +283,7 @@ class Interpreter:
 
 
 def _remembered_cluster():
-    """True, False, or None for "not asked recently"."""
+    """What the executor said it can do, or None for "not asked recently"."""
     try:
         found = redis_connection.get(CLUSTER_KEY)
     except Exception:
@@ -278,12 +292,19 @@ def _remembered_cluster():
         return None
     if found is None:
         return None
-    return (found.decode() if isinstance(found, bytes) else found) == "1"
+    try:
+        said = json.loads(found.decode() if isinstance(found, bytes) else found)
+    except ValueError:
+        # Written by a release that kept only "1" or "0": asked again.
+        return None
+    if not isinstance(said, dict):
+        return None
+    return {"spark": bool(said.get("spark")), "scala": bool(said.get("scala"))}
 
 
 def _remember_cluster(found):
     try:
-        redis_connection.setex(CLUSTER_KEY, CLUSTER_TTL, "1" if found else "0")
+        redis_connection.setex(CLUSTER_KEY, CLUSTER_TTL, json.dumps(found))
     except Exception:
         pass
 

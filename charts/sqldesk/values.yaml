@@ -316,10 +316,19 @@ notebooks:
     #         - { protocol: UDP, port: 53 }
     #         - { protocol: TCP, port: 53 }
     egress: []
-    # Scala cells: the cluster's Livy, e.g. http://livy.spark:8998. Scala runs
-    # on the cluster, never in SQLDesk's image, so this needs no executor --
-    # the workers talk to Livy, and a cell reads what the cluster can read.
-    # Empty: the Scala option says it needs a Spark cluster.
+    # Scala cells, on Spark Connect: run the executor from the Scala image --
+    # Dockerfile.executor-scala, built at your Connect server's Spark version,
+    # 4.0 or later -- with `remote` above set, and Scala cells run there. Each
+    # notebook is a JVM of `heap`, counted in maxSessions, so size
+    # resources.limits.memory for maxSessions of them.
+    scala:
+      heap: 512m
+    # Scala cells through the cluster's Livy instead, e.g.
+    # http://livy.spark:8998, for a cluster with Livy and no Connect server
+    # (Spark 3, EMR, YARN). Used only when the executor has no Scala. Scala
+    # runs on the cluster, never in SQLDesk's image, and a cell reads what
+    # the cluster can read. Neither set: the Scala option says it needs a
+    # Spark cluster.
     livy:
       url: ""
       # `user:password` for a Livy behind basic auth, from a Secret you made:

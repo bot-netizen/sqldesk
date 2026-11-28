@@ -83,6 +83,10 @@ spec:
               value: {{ .Values.notebooks.idleSeconds | quote }}
             - name: EXECUTOR_RUN_SECONDS
               value: {{ .Values.notebooks.runSeconds | quote }}
+            # Each notebook's Scala interpreter, in the Scala image. Unused by
+            # the plain image, which has no Scala.
+            - name: EXECUTOR_SCALA_HEAP
+              value: {{ .Values.notebooks.spark.scala.heap | default "512m" | quote }}
           ports:
             - name: http
               containerPort: 5000

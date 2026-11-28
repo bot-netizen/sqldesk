@@ -14,7 +14,10 @@ container where both files sit in `/app`. So does this.
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
+from unittest import mock
 
 import duckdb
 
@@ -92,9 +95,10 @@ class ExecutorTestCase(unittest.TestCase):
         self.session_id = None
 
     def tearDown(self):
-        for session in list(self.service._sessions.values()):
-            self.service._sessions.pop(session.id, None)
-            session.close()
+        for kept in (self.service._sessions, self.service._scala_sessions):
+            for session in list(kept.values()):
+                kept.pop(session.id, None)
+                session.close()
 
     # --- helpers ------------------------------------------------------------
 
@@ -500,3 +504,233 @@ class TestWhoMayAsk(ExecutorTestCase):
 
         self.assertEqual(503, answer.status_code)
         self.assertIn("sessions", answer.get_json()["message"])
+
+
+#: A stand-in for the JVM that speaks its protocol, so the Python side of a
+#: Scala session -- starting, framing, failing, stopping -- is tested without
+#: a JVM. The JVM itself is tested against a real Connect server on minikube.
+FAKE_SCALA = r"""
+import base64, os, signal, sys, time
+
+state = {"busy": None}
+
+def done(status, text):
+    sys.stdout.write("<<SQLDESK-DONE>> {} {}\n".format(status, base64.b64encode(text.encode()).decode()))
+    sys.stdout.flush()
+
+def interrupted(*_):
+    if state["busy"] == "sleep":
+        raise KeyboardInterrupt
+
+signal.signal(signal.SIGINT, interrupted)
+sys.stdout.write("<<SQLDESK-READY>>\n")
+sys.stdout.flush()
+for line in sys.stdin:
+    code = base64.b64decode(line.strip()).decode()
+    if code.startswith("sleep"):
+        state["busy"] = "sleep"
+        try:
+            time.sleep(float(code.split()[1]))
+            done("ok", "slept")
+        except KeyboardInterrupt:
+            done("error", "org.apache.spark.SparkException: [OPERATION_CANCELED] Operation has been canceled.")
+        state["busy"] = None
+    elif code == "spin":
+        state["busy"] = "spin"
+        while True:
+            pass
+    elif code == "nope":
+        done("error", "         ^\n       error: not found: value nope\n")
+    elif code == "1/0":
+        done("error", "java.lang.ArithmeticException: / by zero\n  ... 30 elided\n")
+    elif code == "def f(":
+        done("incomplete", "")
+    elif code == "token":
+        done("ok", "val t: String = {}".format(os.environ.get("EXECUTOR_TOKEN", "")))
+    elif code == "exit":
+        sys.exit(1)
+    else:
+        done("ok", "val res0: String = " + code)
+"""
+
+
+class ScalaTestCase(unittest.TestCase):
+    """The Scala session, with the fake JVM above in place of the real one."""
+
+    @classmethod
+    def setUpClass(cls):
+        import scala_session
+
+        cls.scala = scala_session
+        handle = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False)
+        handle.write(FAKE_SCALA)
+        handle.close()
+        cls.fake = handle.name
+
+    @classmethod
+    def tearDownClass(cls):
+        os.unlink(cls.fake)
+
+    def session(self, argv=None, **kwargs):
+        made = self.scala.ScalaSession(
+            argv=argv or [sys.executable, self.fake], env=dict(os.environ, EXECUTOR_TOKEN="a-secret"), **kwargs
+        )
+        self.addCleanup(made.close)
+        return made
+
+    def running(self, session, code, timeout=20):
+        """Run a cell the way the endpoint does, marked busy while it runs."""
+        session.running = True
+        try:
+            return session.run(code, timeout)
+        finally:
+            session.running = False
+
+
+class TestAScalaSession(ScalaTestCase):
+    def test_a_cell_runs_and_what_it_printed_comes_back(self):
+        said = self.running(self.session(), "spark.range(3).count()")
+        self.assertEqual({"ok": True, "printed": "val res0: String = spark.range(3).count()", "error": None}, said)
+
+    def test_the_session_survives_a_failed_cell(self):
+        session = self.session()
+        failed = self.running(session, "nope")
+        self.assertFalse(failed["ok"])
+        self.assertEqual("error: not found: value nope", failed["error"])
+        self.assertTrue(self.running(session, "after")["ok"])
+
+    def test_a_cell_that_threw_is_reported_by_its_exception(self):
+        said = self.running(self.session(), "1/0")
+        self.assertEqual("java.lang.ArithmeticException: / by zero", said["error"])
+
+    def test_an_unclosed_bracket_says_so(self):
+        said = self.running(self.session(), "def f(")
+        self.assertFalse(said["ok"])
+        self.assertIn("incomplete", said["error"])
+
+    def test_a_cell_cannot_read_the_services_token(self):
+        said = self.running(self.session(), "token")
+        self.assertNotIn("a-secret", said["printed"])
+
+    def test_code_with_newlines_and_unicode_crosses_intact(self):
+        code = 'val s = "ünïcode"\nprintln(s)'
+        self.assertEqual("val res0: String = " + code, self.running(self.session(), code)["printed"])
+
+    def test_an_interpreter_that_dies_mid_cell_is_reported_not_hung(self):
+        session = self.session()
+        said = self.running(session, "exit")
+        self.assertFalse(said["ok"])
+        self.assertIn("stopped", said["error"])
+        self.assertFalse(session.alive)
+
+    def test_a_cell_past_the_deadline_ends_the_session(self):
+        session = self.session()
+        said = self.running(session, "sleep 30", timeout=1)
+        self.assertIn("longer than 1 seconds", said["error"])
+        self.assertFalse(session.alive)
+
+
+class TestStartingOne(ScalaTestCase):
+    def test_one_that_cannot_reach_its_cluster_says_why(self):
+        argv = [
+            sys.executable,
+            "-c",
+            "import sys; sys.stderr.write('Could not reach Spark Connect at sc://x:15002: refused\\n'); sys.exit(3)",
+        ]
+        with self.assertRaises(RuntimeError) as raised:
+            self.scala.ScalaSession(argv=argv)
+        self.assertIn("Could not reach Spark Connect", str(raised.exception))
+
+    def test_one_that_never_starts_is_given_up_on(self):
+        argv = [sys.executable, "-c", "import time; time.sleep(30)"]
+        started = time.monotonic()
+        with self.assertRaises(RuntimeError) as raised:
+            self.scala.ScalaSession(argv=argv, start_seconds=1)
+        self.assertIn("still starting", str(raised.exception))
+        self.assertLess(time.monotonic() - started, 10)
+
+
+class TestStoppingAScalaCell(ScalaTestCase):
+    def test_stop_cancels_the_cell_and_keeps_the_session(self):
+        session = self.session()
+        answers = []
+        worker = threading.Thread(target=lambda: answers.append(self.running(session, "sleep 30")))
+        worker.start()
+        time.sleep(0.5)
+
+        self.assertTrue(session.interrupt())
+        worker.join(10)
+
+        self.assertEqual("Stopped: the cell was cancelled on the cluster.", answers[0]["error"])
+        self.assertTrue(session.alive)
+        self.assertTrue(self.running(session, "after")["ok"])
+
+    def test_stopping_an_idle_session_does_nothing_to_it(self):
+        """bug-108: a stop with nothing running must not cost the notebook its values."""
+        session = self.session()
+        self.assertFalse(session.interrupt())
+        self.assertTrue(self.running(session, "still here")["ok"])
+
+    def test_a_cell_that_will_not_stop_is_ended(self):
+        self.scala.STOP_GRACE_SECONDS, grace = 1, self.scala.STOP_GRACE_SECONDS
+        self.addCleanup(setattr, self.scala, "STOP_GRACE_SECONDS", grace)
+        session = self.session()
+        answers = []
+        worker = threading.Thread(target=lambda: answers.append(self.running(session, "spin")))
+        worker.start()
+        time.sleep(0.5)
+
+        self.assertTrue(session.interrupt())
+        worker.join(10)
+
+        self.assertFalse(session.alive)
+        self.assertIn("would not stop", session.dead_reason)
+
+
+class TestScalaEndpoints(ExecutorTestCase):
+    def test_ping_says_whether_scala_is_here(self):
+        self.assertFalse(self.client.get("/ping").get_json()["scala"])
+
+    def test_without_the_scala_image_a_session_is_refused_with_a_reason(self):
+        answer = self.client.post("/scala/sessions", headers=self.headers)
+        self.assertEqual(501, answer.status_code)
+        self.assertIn("Dockerfile.executor-scala", answer.get_json()["message"])
+
+    def test_the_scala_endpoints_need_the_token_too(self):
+        self.assertEqual(401, self.client.post("/scala/sessions").status_code)
+
+    def test_a_scala_session_runs_stops_and_ends_through_the_service(self):
+        import scala_session
+
+        fake = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False)
+        fake.write(FAKE_SCALA)
+        fake.close()
+        self.addCleanup(os.unlink, fake.name)
+        with mock.patch.object(scala_session, "configured", return_value=True), mock.patch.object(
+            scala_session, "command", return_value=[sys.executable, fake.name]
+        ):
+            made = self.client.post("/scala/sessions", headers=self.headers)
+        self.assertEqual(201, made.status_code, made.get_data(as_text=True))
+        session_id = made.get_json()["id"]
+
+        ran = self.client.post("/scala/sessions/{}/run".format(session_id), json={"code": "x"}, headers=self.headers)
+        self.assertEqual({"ok": True, "printed": "val res0: String = x", "error": None}, ran.get_json())
+        self.assertEqual(1, self.client.get("/ping").get_json()["sessions"])
+        # A Python endpoint does not know a Scala session.
+        self.assertEqual(
+            404,
+            self.client.post(
+                "/sessions/{}/run".format(session_id), json={"code": "1"}, headers=self.headers
+            ).status_code,
+        )
+
+        stopped = self.client.post("/scala/sessions/{}/stop".format(session_id), headers=self.headers)
+        self.assertEqual({"stopped": False, "alive": True}, stopped.get_json())
+        ended = self.client.delete("/scala/sessions/{}".format(session_id), headers=self.headers)
+        self.assertEqual(200, ended.status_code)
+        self.assertEqual(
+            404,
+            self.client.post(
+                "/scala/sessions/{}/run".format(session_id), json={"code": "x"}, headers=self.headers
+            ).status_code,
+        )

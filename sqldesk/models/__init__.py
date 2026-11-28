@@ -2293,7 +2293,8 @@ class NotebookCell(TimestampMixin, db.Model):
 
     SQL = "sql"
     PYTHON = "python"
-    #: On a Spark cluster, through Livy -- never in SQLDesk's own image.
+    #: On a Spark cluster -- through the executor's Scala interpreter on Spark
+    #: Connect, or Livy -- never in SQLDesk's own image.
     SCALA = "scala"
     KINDS = (SQL, PYTHON, SCALA)
 

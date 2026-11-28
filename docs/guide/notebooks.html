@@ -183,21 +183,38 @@ reference that fails.</p>
 cell says so rather than failing when somebody runs it.</p>
 
 <h3 id="scala-cells">A Scala cell</h3>
-<p>A Scala cell runs <strong>on your Spark cluster</strong>, through its Livy service &mdash; never in
-SQLDesk, which has no JVM in it. Unlike a Python cell it may read the cluster&rsquo;s own tables
-(<code>spark.table("sales")</code>), so it needs no cell above it.</p>
+<p>A Scala cell runs <strong>against your Spark cluster</strong>, never in SQLDesk, which has no JVM in it.
+<code>spark</code> is a session on the cluster, and <code>org.apache.spark.sql.functions._</code> and
+<code>spark.implicits._</code> are already imported. Unlike a Python cell it may read the cluster&rsquo;s
+own tables (<code>spark.table("sales")</code>), so it needs no cell above it.</p>
 <ul>
   <li><strong>Earlier cells</strong> it names arrive as DataFrames of the same name, built on the cluster
     from their rows &mdash; up to 10,000 of them, because they travel as code. Aggregate first for more.</li>
   <li>If its <strong>last value is a DataFrame</strong>, its rows come back as the cell&rsquo;s table
     (again up to 10,000), for later SQL, Python or Scala cells to read. Anything else is shown as text, as
     the Scala interpreter printed it.</li>
-  <li>One Spark session per notebook, started by the first Scala run &mdash; tens of seconds &mdash; and
-    kept until Livy lets it go. <strong>Stop</strong> cancels the running statement on the cluster.</li>
+  <li>One Scala session per notebook, started by the first Scala run, and its values kept between cells.
+    <strong>Stop</strong> cancels what the cell is running on the cluster and keeps the session.</li>
 </ul>
-<p>An administrator turns Scala on with the cluster&rsquo;s Livy address: <code>notebooks.spark.livy.url</code>
-in the chart (<code>SQLDESK_NOTEBOOK_LIVY_URL</code>), and <code>existingSecret</code> for a Livy behind
-basic authentication. Without it, Scala is still offered, saying it needs a Spark cluster.</p>
+<p>There are two ways to give an install Scala. An administrator chooses one:</p>
+<ul>
+  <li><strong>Spark Connect</strong>, for Spark 4 and later. Run the notebook executor from the Scala image,
+    built at your Connect server&rsquo;s Spark version:
+    <code>docker build -f Dockerfile.executor-scala --build-arg SPARK_VERSION=4.0.1 .</code>. Then set
+    <code>notebooks.image</code> to it and <code>notebooks.spark.remote</code> to the server
+    (<code>sc://spark-connect:15002</code>). Each notebook gets a Scala interpreter in the executor, holding a
+    Connect session. The Scala compiles there, and the cluster receives the plans its DataFrames make,
+    plus the classes of any lambda or <code>udf</code>. A session starts in a few seconds. Each one is a JVM
+    of <code>notebooks.spark.scala.heap</code> (512&nbsp;MB) and counts against
+    <code>notebooks.maxSessions</code>, so size the executor&rsquo;s memory limit to match. A cell busy in
+    plain Scala rather than in Spark does not hear a stop, and its interpreter is ended after 15 seconds.</li>
+  <li><strong>Livy</strong>, for a cluster that has Livy and no Connect server (Spark 3, EMR, YARN). Set
+    the cluster&rsquo;s Livy address in <code>notebooks.spark.livy.url</code>
+    (<code>SQLDESK_NOTEBOOK_LIVY_URL</code>), and <code>existingSecret</code> for a Livy behind basic
+    authentication. A session takes as long as Livy takes to start one, which is often tens of seconds.</li>
+</ul>
+<p>With both set, Scala cells run on Connect. With neither set, the Scala option is still offered and says
+it needs a Spark cluster.</p>
 
 <h3 id="charts-in-cells">Charts a cell draws itself</h3>
 <p>End a Python cell on a figure and it is drawn. <code>matplotlib</code>, <code>seaborn</code> and

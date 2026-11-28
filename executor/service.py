@@ -35,6 +35,7 @@ import time
 import uuid
 from multiprocessing import get_context
 
+import scala_session
 import spark
 from flask import Flask, Response, jsonify, request
 from runner import INPUT, PING, RUN, serve
@@ -95,6 +96,10 @@ STOP_GRACE_SECONDS = float(os.environ.get("EXECUTOR_STOP_GRACE_SECONDS", "3"))
 CONTEXT = get_context("spawn")
 
 _sessions = {}
+#: Scala sessions, kept apart: the same ids and the same ceiling, but a
+#: different thing at the other end -- a JVM, not a Python child -- and a
+#: Python endpoint handed one would have nothing to say to it.
+_scala_sessions = {}
 _sessions_lock = threading.Lock()
 
 
@@ -222,12 +227,32 @@ def _authorised():
 def _reap():
     """End sessions nobody has used. Cheap, and runs on every request."""
     now = time.monotonic()
+    gone = []
     with _sessions_lock:
-        gone = [s for s in _sessions.values() if now - s.touched > IDLE_SECONDS or not s.alive]
-        for session in gone:
-            _sessions.pop(session.id, None)
+        for kept in (_sessions, _scala_sessions):
+            ended = [s for s in kept.values() if (now - s.touched > IDLE_SECONDS and not s.running) or not s.alive]
+            for session in ended:
+                kept.pop(session.id, None)
+            gone.extend(ended)
     for session in gone:
         session.close()
+
+
+def _full():
+    """The refusal when every session this service allows is taken, else None."""
+    with _sessions_lock:
+        if len(_sessions) + len(_scala_sessions) < MAX_SESSIONS:
+            return None
+    return (
+        jsonify(
+            {
+                "message": "This interpreter is running {} sessions, which is all it is "
+                "configured for. Try again shortly, or raise "
+                "EXECUTOR_MAX_SESSIONS.".format(MAX_SESSIONS)
+            }
+        ),
+        503,
+    )
 
 
 def _session_or_404(session_id):
@@ -248,28 +273,29 @@ def _gate():
 @app.route("/ping")
 def ping():
     with _sessions_lock:
-        live = sum(1 for s in _sessions.values() if s.alive)
+        live = sum(1 for s in list(_sessions.values()) + list(_scala_sessions.values()) if s.alive)
     # `spark` says whether cells here can reach a cluster. Whether one is
     # *attached* is deliberately not reported: the session opens on first use
     # inside a child, and asking every child would make a health check do work.
-    return jsonify({"ok": True, "sessions": live, "capacity": MAX_SESSIONS, "spark": spark.configured()})
+    # `scala`: whether Scala cells can run here, which is the Scala image with
+    # a cluster to reach.
+    return jsonify(
+        {
+            "ok": True,
+            "sessions": live,
+            "capacity": MAX_SESSIONS,
+            "spark": spark.configured(),
+            "scala": scala_session.configured(),
+        }
+    )
 
 
 @app.route("/sessions", methods=["POST"])
 def create_session():
     _reap()
-    with _sessions_lock:
-        if len(_sessions) >= MAX_SESSIONS:
-            return (
-                jsonify(
-                    {
-                        "message": "This interpreter is running {} sessions, which is all it is "
-                        "configured for. Try again shortly, or raise "
-                        "EXECUTOR_MAX_SESSIONS.".format(MAX_SESSIONS)
-                    }
-                ),
-                503,
-            )
+    full = _full()
+    if full:
+        return full
     session = Session()
     answer = session.ask((PING,), 30)
     if not answer.get("ok"):
@@ -395,6 +421,77 @@ def stop(session_id):
 def end_session(session_id):
     with _sessions_lock:
         session = _sessions.pop(session_id, None)
+    if session is None:
+        return jsonify({"message": "No such session."}), 404
+    session.close()
+    return jsonify({"ended": session_id})
+
+
+# -- Scala ------------------------------------------------------------------
+
+
+@app.route("/scala/sessions", methods=["POST"])
+def create_scala_session():
+    if not scala_session.configured():
+        return (
+            jsonify(
+                {
+                    "message": "This interpreter has no Scala: it needs the image built from "
+                    "Dockerfile.executor-scala and EXECUTOR_SPARK_REMOTE set."
+                }
+            ),
+            501,
+        )
+    _reap()
+    full = _full()
+    if full:
+        return full
+    try:
+        session = scala_session.ScalaSession()
+    except RuntimeError as e:
+        return jsonify({"message": str(e)}), 502
+    with _sessions_lock:
+        _scala_sessions[session.id] = session
+    return jsonify({"id": session.id}), 201
+
+
+def _scala_or_none(session_id):
+    with _sessions_lock:
+        return _scala_sessions.get(session_id)
+
+
+@app.route("/scala/sessions/<session_id>/run", methods=["POST"])
+def run_scala(session_id):
+    session = _scala_or_none(session_id)
+    if session is None or not session.alive:
+        return jsonify({"message": "No such session."}), 404
+    code = (request.get_json(silent=True) or {}).get("code") or ""
+    if not code.strip():
+        return jsonify({"message": "There is no code in this cell."}), 400
+    if not session.lock.acquire(timeout=1):
+        return jsonify({"message": "This notebook is already running a cell."}), 409
+    session.running = True
+    try:
+        answer = session.run(code, RUN_SECONDS)
+    finally:
+        session.running = False
+        session.lock.release()
+    return jsonify(answer)
+
+
+@app.route("/scala/sessions/<session_id>/stop", methods=["POST"])
+def stop_scala(session_id):
+    session = _scala_or_none(session_id)
+    if session is None:
+        return jsonify({"message": "No such session."}), 404
+    stopped = session.interrupt()
+    return jsonify({"stopped": stopped, "alive": session.alive})
+
+
+@app.route("/scala/sessions/<session_id>", methods=["DELETE"])
+def end_scala_session(session_id):
+    with _sessions_lock:
+        session = _scala_sessions.pop(session_id, None)
     if session is None:
         return jsonify({"message": "No such session."}), 404
     session.close()

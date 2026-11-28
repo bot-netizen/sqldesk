@@ -29,7 +29,7 @@ from datetime import datetime
 
 from sqldesk import models, settings
 from sqldesk.models import db
-from sqldesk.notebooks import interpreter, livy
+from sqldesk.notebooks import interpreter, scala, scala_code
 from sqldesk.notebooks.store import Store, quoted
 from sqldesk.utils import gen_query_hash, json_dumps, utcnow
 
@@ -165,11 +165,12 @@ def what_stops_it(cell, cells=None):
 
 
 def _what_stops_a_scala_cell(cell, above):
-    if not livy.configured():
+    if not scala.available():
         return (
             NO_CLUSTER,
-            "Scala cells run on a Spark cluster, and this install has none configured. "
-            "An administrator can set the cluster's Livy address (notebooks.spark.livy in the chart).",
+            "Scala cells run on a Spark cluster, and this install has none configured. An administrator can "
+            "run the executor's Scala image with a Spark Connect server, or set the cluster's Livy address "
+            "(notebooks.spark in the chart).",
         )
     if not (cell.source or "").strip():
         return (EMPTY, "This cell has no code in it yet.")
@@ -398,16 +399,17 @@ def run_python_cell(cell, user, interpreter_for=None):
     return record
 
 
-def run_scala_cell(cell, user, livy_for=None):
+def run_scala_cell(cell, user, talker_for=None):
     """
-    Run one Scala cell on the Spark cluster, through Livy, and land the answer.
+    Run one Scala cell on the Spark cluster and land the answer -- through the
+    executor's Scala interpreter on Spark Connect, or Livy (`scala.talker`).
 
     The same shape as a Python cell, at a different boundary: the earlier cells
     it names go over as DataFrames built from their rows, the code runs on the
     cluster, and a DataFrame that comes back becomes this cell's result for
     later cells to read -- anything else is text.
 
-    `livy_for` is injectable so a test can run this path without a cluster.
+    `talker_for` is injectable so a test can run this path without a cluster.
     """
     notebook = cell.notebook
     cells = notebook.cells
@@ -433,19 +435,19 @@ def run_scala_cell(cell, user, livy_for=None):
     store = Store(notebook.store_path())
     started = time.monotonic()
     try:
-        talker = livy_for() if livy_for else livy.Livy()
+        talker = talker_for() if talker_for else scala.talker()
         session_id = talker.session_for(notebook)
         try:
             columns, rows, total, produced, printed = _on_the_cluster(cell, store, talker, session_id, read)
-        except livy.Gone:
-            # Livy reaped the session -- its idle timeout, or a restart. The
+        except scala_code.Gone:
+            # The session was reaped -- an idle timeout, or a restart. The
             # inputs are other cells' outputs and all still here, so a fresh
             # session with them sent again is the same notebook.
             logger.info("notebook %s lost its Spark session; starting another", notebook.id)
             talker.detach(notebook)
             session_id = talker.session_for(notebook)
             columns, rows, total, produced, printed = _on_the_cluster(cell, store, talker, session_id, read)
-    except livy.NoCluster as e:
+    except scala_code.NoCluster as e:
         raise CannotRun(str(e))
     except Exception as e:
         logger.warning("notebook cell %s failed on the cluster: %s", cell.id, e)
@@ -508,7 +510,7 @@ def _on_the_cluster(cell, store, talker, session_id, read):
                 "or read the cluster's own tables in this cell.".format(name, store.row_count(name), limit)
             )
         columns, rows = store.select("SELECT * FROM {}".format(quoted(name)))
-        sent = talker.run(session_id, livy.frame_code(name, columns, rows))
+        sent = talker.run(session_id, scala_code.frame_code(name, columns, rows))
         if not sent.get("ok"):
             raise RuntimeError("Could not send {} to the cluster: {}".format(name, sent.get("error")))
 
@@ -517,12 +519,12 @@ def _on_the_cluster(cell, store, talker, session_id, read):
         raise RuntimeError(answer.get("error") or "The cell failed on the cluster.")
     printed = (answer.get("printed") or "").rstrip()
 
-    frame = livy.last_frame(printed)
+    frame = scala_code.last_frame(printed)
     if frame:
-        fetched = talker.run(session_id, livy.result_code(frame, limit))
+        fetched = talker.run(session_id, scala_code.result_code(frame, limit))
         if not fetched.get("ok"):
             raise RuntimeError("The cell ran, but its result could not be read back: {}".format(fetched.get("error")))
-        found = livy.read_result(fetched.get("printed"))
+        found = scala_code.read_result(fetched.get("printed"))
         if found:
             columns, rows = found
             if not columns:

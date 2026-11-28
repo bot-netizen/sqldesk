@@ -1,0 +1,77 @@
+# The interpreter, with Scala.
+#
+# Everything Dockerfile.executor is -- Python cells, pandas, DuckDB, Spark
+# from Python -- plus Scala cells: a Scala interpreter per notebook with
+# `spark` bound to a Spark Connect session on your cluster.
+#
+# Built from Spark's own image, so the Scala compiler, the Connect client and
+# the protocol are the cluster's, at one version, chosen once by the tag:
+#
+#   docker build -f Dockerfile.executor-scala \
+#     --build-arg SPARK_VERSION=4.0.1 -t sqldesk-executor:scala .
+#
+# **SPARK_VERSION must match the Connect server's.** A client and server of
+# different versions fail at the first call with a protocol error, not here.
+# Spark 4 or later: Connect's Scala client is a Spark 4 thing.
+#
+# Two stages: Spark's image for the JDK and the jars, Python's for everything
+# else -- the same Python 3.13 as Dockerfile.executor, because Spark's image
+# carries Ubuntu's 3.10, on which duckdb 2.0.0 has no wheel. Measured, not
+# guessed. The JDK is Temurin's glibc build, which runs on Debian unchanged.
+#
+# About 750 MB more than Dockerfile.executor -- the JDK and Spark's jars --
+# which is why it is a separate image and Dockerfile.executor stays as it is.
+ARG SPARK_VERSION=4.0.1
+FROM apache/spark:${SPARK_VERSION}-scala2.13-java17-python3-ubuntu AS spark
+
+FROM python:3.13-slim-bookworm
+ARG SPARK_VERSION
+
+COPY --from=spark /opt/java/openjdk /opt/java/openjdk
+COPY --from=spark /opt/spark/jars /opt/spark/jars
+ENV JAVA_HOME=/opt/java/openjdk
+ENV SPARK_HOME=/opt/spark
+ENV PATH=/opt/java/openjdk/bin:$PATH
+
+WORKDIR /app
+
+# The same Python packages as Dockerfile.executor, at the same versions.
+# `pyspark-client` is the pure-Python Connect client: Python cells reach the
+# cluster too, without a second copy of the jars.
+RUN pip install --no-cache-dir \
+      pandas==2.3.3 \
+      duckdb==2.0.0 \
+      flask==3.0.3 \
+      gunicorn==23.0.0 \
+      matplotlib==3.10.7 \
+      plotly==6.3.1 \
+      "pyspark-client==${SPARK_VERSION}" \
+ && python -c "from pyspark.sql.connect.session import SparkSession" \
+ && rm -rf /root/.cache/pip
+
+# The Scala driver, compiled against this image's own Scala and Connect jars.
+# Compiled here rather than shipped, so there is no jar built against some
+# other Spark to go wrong at the first cell.
+COPY executor/scala/SqldeskScala.scala /opt/sqldesk/src/
+RUN cd /opt/sqldesk/src \
+ && java -cp "$(ls /opt/spark/jars/connect-repl/spark-connect-client-jvm_*.jar):/opt/spark/jars/*" \
+      scala.tools.nsc.Main -usejavacp -nowarn -d /opt/sqldesk/sqldesk-scala.jar SqldeskScala.scala \
+ && test -s /opt/sqldesk/sqldesk-scala.jar
+
+COPY executor/service.py executor/runner.py executor/spark.py executor/scala_session.py /app/
+
+# The same unprivileged user as Dockerfile.executor, and the uid the chart's
+# pod security asks for.
+RUN useradd --create-home --uid 1000 interpreter
+USER interpreter
+
+ENV MPLBACKEND=Agg
+ENV MPLCONFIGDIR=/tmp/matplotlib
+ENV PORT=5000
+EXPOSE 5000
+
+# The notes in Dockerfile.executor apply unchanged: deny egress except to the
+# Connect server, give the container a memory limit -- here sized for
+# EXECUTOR_MAX_SESSIONS JVMs of EXECUTOR_SCALA_HEAP each, plus the Python
+# sessions -- and keep one gunicorn worker.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "4", "--timeout", "360", "service:app"]

@@ -1,11 +1,13 @@
 """
 Scala cells, on a Spark cluster, through Apache Livy.
 
-Scala only ever runs on a cluster here -- design §4.5: "nobody wants a JVM in
-our image" -- so a Scala cell is code handed to the cluster's own interpreter.
-Spark Connect, which Python cells use, cannot take source code at all: it is
-a protocol for plans, not for Scala. Livy is the REST service that can, and
-it is what EMR, YARN and most Kubernetes Spark set-ups already run.
+The second of two ways to run one. The first is the executor's Scala
+interpreter (`scala_connect`): Scala compiled in the executor, its DataFrames
+sent to a Spark Connect server as plans -- the same cluster Python cells
+reach, and the way to choose with Spark 4. Livy is for the clusters that run
+it already and not Connect -- EMR, YARN, Spark 3 -- where it is the REST
+service that takes Scala source and runs it in the cluster's own interpreter.
+Either way the JVM is never in SQLDesk's image (design §4.5).
 
 **One Livy session per notebook**, its id in Redis like a Python session's, so
 any web or worker process can find it. A session takes as long as Spark takes
@@ -25,12 +27,26 @@ is for -- and none of SQLDesk's data source credentials go anywhere near it.
 
 import json
 import logging
-import re
 import time
 
 import requests
 
 from sqldesk import redis_connection, settings
+
+# Shared with the Spark Connect interpreter, and named here as they always were.
+from sqldesk.notebooks.scala_code import (  # noqa: F401
+    BOUND_FRAME,
+    ROW_MARK,
+    SCHEMA_MARK,
+    SPARK_TYPES,
+    Gone,
+    NoCluster,
+    frame_code,
+    last_frame,
+    read_result,
+    result_code,
+    scala_string,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,123 +55,9 @@ SESSION_KEY = "notebook:{}:livy"
 #: one that decides a session is finished.
 SESSION_TTL = 3600
 
-#: The marks a cell's result is printed between, so it can be read back out
-#: of whatever else the cell printed.
-SCHEMA_MARK = "<<SQLDESK-SCHEMA>>"
-ROW_MARK = "<<SQLDESK-ROW>>"
-
-#: `top: org.apache.spark.sql.DataFrame = [k: string, n: bigint]` -- how the
-#: Scala interpreter reports a value it bound, for the last line that is one.
-BOUND_FRAME = re.compile(
-    r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*:\s*org\.apache\.spark\.sql\.(?:DataFrame|Dataset\[[^\n=]+\])\s*=",
-    re.MULTILINE,
-)
-
-#: Spark's types, as SQLDesk names them for a result's columns.
-SPARK_TYPES = {
-    "long": "integer",
-    "integer": "integer",
-    "short": "integer",
-    "byte": "integer",
-    "double": "float",
-    "float": "float",
-    "boolean": "boolean",
-    "date": "date",
-    "timestamp": "datetime",
-    "timestamp_ntz": "datetime",
-}
-
-
-class NoCluster(Exception):
-    """Scala cells are not configured here, or Livy cannot be reached."""
-
-
-class Gone(Exception):
-    """The session this notebook was using no longer exists."""
-
 
 def configured():
     return bool(settings.NOTEBOOK_LIVY_URL)
-
-
-def _column_type(spark_type):
-    if isinstance(spark_type, str):
-        if spark_type.startswith("decimal"):
-            return "float"
-        return SPARK_TYPES.get(spark_type, "string")
-    return "string"
-
-
-def scala_string(text):
-    """
-    `text` as a Scala string literal.
-
-    JSON's escaping is Scala's for everything a JSON line contains -- quotes,
-    backslashes, control characters -- so the literal is JSON's own, written
-    without escaping anything that is not ASCII.
-    """
-    return json.dumps(text, ensure_ascii=False)
-
-
-def frame_code(name, columns, rows):
-    """
-    Scala that makes `name` a DataFrame of these rows, on the cluster.
-
-    From JSON lines, so Spark works out the types the way it would for a file
-    -- and so a value with a quote in it is just data.
-    """
-    names = [column["name"] for column in columns]
-    lines = [json.dumps({key: row.get(key) for key in names}, default=str, ensure_ascii=False) for row in rows]
-    if not lines:
-        # An empty frame still has its columns, all strings.
-        schema = ", ".join("StructField({}, StringType)".format(scala_string(n)) for n in names)
-        return (
-            "import org.apache.spark.sql.types._\n"
-            "val {name} = spark.createDataFrame(spark.sparkContext.emptyRDD[org.apache.spark.sql.Row], "
-            "StructType(Seq({schema})))"
-        ).format(name=name, schema=schema)
-    body = ",\n  ".join(scala_string(line) for line in lines)
-    return (
-        "val {name} = spark.read.json(spark.createDataset(Seq(\n  {body}\n))(org.apache.spark.sql.Encoders.STRING))"
-    ).format(name=name, body=body)
-
-
-def result_code(name, limit):
-    """Scala that prints a DataFrame's schema and first rows between the marks."""
-    return (
-        "{{\n"
-        "  val __sqldesk_out = {name}.limit({limit})\n"
-        '  println("{schema}" + __sqldesk_out.schema.json)\n'
-        '  __sqldesk_out.toJSON.collect().foreach(row => println("{row}" + row))\n'
-        "}}"
-    ).format(name=name, limit=int(limit), schema=SCHEMA_MARK, row=ROW_MARK)
-
-
-def last_frame(printed):
-    """The name of the last DataFrame the cell's code produced, or None."""
-    found = BOUND_FRAME.findall(printed or "")
-    return found[-1] if found else None
-
-
-def read_result(printed):
-    """
-    `(columns, rows)` from what `result_code` printed, or None if it printed
-    no schema -- a cell whose last value was not a DataFrame after all.
-    """
-    schema = None
-    rows = []
-    for line in (printed or "").splitlines():
-        if line.startswith(SCHEMA_MARK):
-            schema = json.loads(line[len(SCHEMA_MARK) :])
-        elif line.startswith(ROW_MARK):
-            rows.append(json.loads(line[len(ROW_MARK) :]))
-    if schema is None:
-        return None
-    columns = [
-        {"name": field["name"], "friendly_name": field["name"], "type": _column_type(field.get("type"))}
-        for field in schema.get("fields", [])
-    ]
-    return columns, rows
 
 
 class Livy:
