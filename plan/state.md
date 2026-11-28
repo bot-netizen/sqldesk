@@ -11,8 +11,15 @@ instance in minikube namespace `claude`:
 
 - **Query cost before it runs** (`sqldesk/costs.py`): the engine's own
   estimate -- Trino bytes and rows read from `EXPLAIN (TYPE IO)`, Vertica plan
-  cost and rows, Postgres family, BigQuery. **Opt-in only** (Iqbal: no EXPLAIN
-  on every query): the editor's "Estimate cost" box shows it and asks.
+  cost and rows, Postgres family, BigQuery. **Opt-in twice** (Iqbal: no EXPLAIN
+  on every query): an administrator switches "Estimate cost" on per data
+  source (`estimate_cost`, off everywhere by default), then a person ticks it.
+- **What a query used, after it runs** (`sqldesk/usage.py`): Trino's own
+  totals from the last protocol page (CPU, rows/bytes read, peak memory,
+  queued/elapsed, nodes, query id), BigQuery/Athena bytes scanned; priced at
+  admin-set `price_per_cpu_hour` / `price_per_tb_read` / `price_currency`.
+  On the result line, its tooltip, and MCP run_query's last line. Live on
+  5090 against Trino 476 (query 44).
 - **MCP asks before it spends**: past a data source's `confirm_cost_above`,
   run_query returns the estimate and a signed token instead of running.
 - **Pools weighted by cost**: `cost_per_slot`, from an estimate the run
