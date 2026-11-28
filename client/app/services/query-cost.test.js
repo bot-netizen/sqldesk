@@ -39,13 +39,19 @@ describe("estimateQueryCost", () => {
 describe("describeEstimate", () => {
   it("says the figure and the rows", () => {
     expect(describeEstimate({ described: "4.2 TB scanned", rows: 1500000 })).toBe(
-      `4.2 TB scanned, about ${(1500000).toLocaleString()} rows`
+      `4.2 TB scanned, returning about ${(1500000).toLocaleString()} rows`
     );
   });
 
   it("says the rows read where the engine gave them, which a count(*) needs", () => {
     expect(describeEstimate({ described: "0 bytes scanned", rows: 1, rows_read: 600037902 })).toBe(
       `0 bytes scanned, reading about ${(600037902).toLocaleString()} rows`
+    );
+  });
+
+  it("says one row, not one rows", () => {
+    expect(describeEstimate({ described: "a plan cost of 6,347", rows: 1 })).toBe(
+      "a plan cost of 6,347, returning about 1 row"
     );
   });
 

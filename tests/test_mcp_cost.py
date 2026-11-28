@@ -323,3 +323,27 @@ class TestWhatTheWorkerReallyHandsBack(CostTestCase):
             estimate = cost.estimate(source, "SELECT 1", lambda statement: (stored, None))
 
         self.assertFalse(estimate.over)
+
+
+class TestWhatTheQuestionSays(CostTestCase):
+    def question(self, **rows):
+        return cost.Estimate(6347, "cost", 0, confirm_above=1000, **rows).question("ClusterPostgres", "t0k3n")
+
+    def test_one_row_is_a_row(self):
+        # Found in the browser on 28 Nov: "about 1 rows", for a count(*).
+        said = self.question(rows=1)
+        self.assertIn("returning about 1 row,", said)
+        self.assertNotIn("1 rows", said)
+
+    def test_many_rows_are_rows(self):
+        self.assertIn("returning about 1,500 rows,", self.question(rows=1500))
+
+    def test_rows_read_are_said_where_the_engine_gave_them(self):
+        said = self.question(rows=1, rows_read=600037902)
+        self.assertIn("reading about 600,037,902 rows,", said)
+        self.assertNotIn("returning", said)
+
+    def test_the_token_and_the_line_are_in_it(self):
+        said = self.question()
+        self.assertIn('"confirm": "t0k3n"', said)
+        self.assertIn("a plan cost of 1,000", said)

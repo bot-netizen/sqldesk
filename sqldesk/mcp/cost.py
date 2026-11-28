@@ -67,9 +67,9 @@ class Estimate(costs.Estimate):
         behalf, which a token cannot enforce but can make unmistakable.
         """
         if self.rows_read:
-            rows = ", reading about {:,} rows,".format(self.rows_read)
+            rows = ", reading about {},".format(_rows(self.rows_read))
         else:
-            rows = " and about {:,} rows".format(self.rows) if self.rows else ""
+            rows = ", returning about {},".format(_rows(self.rows)) if self.rows else ""
         return (
             "Not run yet: {source} estimates {figure}{rows} for this query, above the {line} this data "
             "source asks a person about. Ask the user whether to run it, telling them that figure. Only if "
@@ -87,6 +87,10 @@ class Estimate(costs.Estimate):
     @property
     def described_ceiling(self):
         return costs.describe(self.ceiling, self.unit)
+
+
+def _rows(count):
+    return "{:,} {}".format(count, "row" if count == 1 else "rows")
 
 
 def ceiling_for(source):

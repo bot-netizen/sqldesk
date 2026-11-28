@@ -30,8 +30,13 @@ export function describeEstimate(estimate) {
     return null;
   }
   if (estimate.rows_read) {
-    return `${estimate.described}, reading about ${Number(estimate.rows_read).toLocaleString()} rows`;
+    return `${estimate.described}, reading about ${rowsOf(estimate.rows_read)}`;
   }
-  const rows = estimate.rows ? `, about ${Number(estimate.rows).toLocaleString()} rows` : "";
+  const rows = estimate.rows ? `, returning about ${rowsOf(estimate.rows)}` : "";
   return `${estimate.described}${rows}`;
+}
+
+function rowsOf(count) {
+  const n = Number(count);
+  return `${n.toLocaleString()} ${n === 1 ? "row" : "rows"}`;
 }
