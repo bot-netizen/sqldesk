@@ -273,6 +273,10 @@ data source, for a quarter of an hour &mdash; a yes to one query is not a yes to
 <p>A token cannot prove the agent asked; the instruction it is given says not to answer for you, and a
 client that ignores it is one you can see doing so in the <a href="#audit">audit</a>. With no line drawn,
 nothing is estimated for agents at all.</p>
+<p>After a query runs, <code>run_query</code> ends its rows with a line saying what the query used, on
+engines that report it: &ldquo;Used: CPU 2 m 14 s, read 5.0 GB (600,037,902 rows), peak memory 1.2
+GB, about $0.08 at this data source&rsquo;s prices.&rdquo; An agent learns what its queries cost as it
+works, not from the bill. See <a href="queries.html#usage">what a query used</a>.</p>
 
 <h2 id="tools">The tools</h2>
 <p>Eighteen, and the order matters. The first question is not "what SQL should I write" but "has

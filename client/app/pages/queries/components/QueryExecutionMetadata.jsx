@@ -11,9 +11,9 @@ import useEmbedDialog from "../hooks/useEmbedDialog";
 import QueryControlDropdown from "@/components/EditVisualizationButton/QueryControlDropdown";
 import EditVisualizationButton from "@/components/EditVisualizationButton";
 import useQueryResultData from "@/lib/useQueryResultData";
-import { durationHumanize, pluralize, prettySize } from "@/lib/utils";
-import { isUndefined } from "lodash";
+import { durationHumanize, pluralize } from "@/lib/utils";
 import { truncationMessage } from "./ResultTruncatedNotice";
+import QueryUsage from "./QueryUsage";
 
 import "./QueryExecutionMetadata.less";
 
@@ -86,11 +86,10 @@ export default function QueryExecutionMetadata({
             {showRun && <span>Running&hellip;</span>}
           </span>
         )}
-        {!isUndefined(queryResultData.metadata.data_scanned) && !showRun && (
-          <span className="m-l-5">
-            Data Scanned <strong>{prettySize(queryResultData.metadata.data_scanned)}</strong>
-          </span>
-        )}
+        {/* What the engine says the run used, and its price where one is set
+            on the data source -- Trino's CPU and reads, or the bytes BigQuery
+            and others scanned. */}
+        {!showRun && <QueryUsage metadata={queryResultData.metadata} />}
       </span>
       {/* While a query runs, this corner reports what it is doing. It used to
           be an alert above the results, which appeared and disappeared on every

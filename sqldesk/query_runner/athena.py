@@ -52,6 +52,8 @@ class SimpleFormatter:
 
 class Athena(BaseQueryRunner):
     noop_query = "SELECT 1"
+    #: Bytes scanned, as `data_scanned` on every result.
+    usage_reported = ("bytes",)
 
     @classmethod
     def name(cls):

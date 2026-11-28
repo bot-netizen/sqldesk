@@ -100,6 +100,8 @@ def _get_total_bytes_processed_for_resp(bq_response):
 
 class BigQuery(BaseSQLQueryRunner):
     noop_query = "SELECT 1"
+    #: Bytes processed, as `data_scanned` on every result.
+    usage_reported = ("bytes",)
 
     def __init__(self, configuration):
         super().__init__(configuration)

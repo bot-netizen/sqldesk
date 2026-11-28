@@ -335,6 +335,11 @@ class BaseQueryRunner:
     #: `LANGUAGE_SQL`; a runner whose queries are not SQL overrides it.
     query_language = LANGUAGE_SQL
 
+    #: What this engine reports, with each result, about what the query used:
+    #: "cpu", "bytes", both, or nothing. It decides which prices an
+    #: administrator is offered for it -- see sqldesk/usage.py.
+    usage_reported = ()
+
     deprecated = False
     should_annotate_query = True
     noop_query = None

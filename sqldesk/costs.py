@@ -3,9 +3,11 @@ What a query will cost, before it runs -- from the engine's own planner.
 
 Only when somebody asks. An estimate is a second round trip to the warehouse,
 so nothing here runs on every query: the editor estimates when its "Estimate
-cost first" box is ticked, MCP when an administrator has set a threshold for
-the data source, and a query pool weighs a query by an estimate it already
-carries rather than running one to find out.
+cost first" box is ticked -- a box it shows only on data sources an
+administrator has offered it on (`estimate_cost`, off on every source until
+then) -- MCP when an administrator has set a threshold for the data source,
+and a query pool weighs a query by an estimate it already carries rather than
+running one to find out.
 
 A cost model of our own would be a second opinion about a question the engine
 answers authoritatively, wrong in ways nobody could predict, and it would have
@@ -52,6 +54,8 @@ COST = "cost"
 #: Options on a data source, beside its connection settings.
 CONFIRM_OPTION = "confirm_cost_above"
 PER_SLOT_OPTION = "cost_per_slot"
+#: Whether the editor offers "Estimate cost first" on this source.
+OFFER_OPTION = "estimate_cost"
 
 
 def unit_for(source):
@@ -120,6 +124,22 @@ def _number(option):
     except (TypeError, ValueError):
         return None
     return value if math.isfinite(value) and value >= 0 else None
+
+
+def offered(source):
+    """
+    Whether people may ask for an estimate on this source before running.
+
+    The administrator's choice, per data source, and off until they make it:
+    an estimate is an EXPLAIN against their warehouse, and on some engines a
+    planner that is not free. Never on an engine that gives no estimate.
+    """
+    if unit_for(source) is None:
+        return False
+    value = (source.options or {}).get(OFFER_OPTION)
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
 
 
 def confirm_above(source):

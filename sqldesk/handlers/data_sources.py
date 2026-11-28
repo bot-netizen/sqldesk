@@ -77,6 +77,16 @@ def _checked_limits(limits):
             checked[key] = None
         elif key == "query_pool":
             checked[key] = str(value).strip() or None
+        elif key == "estimate_cost":
+            if not isinstance(value, bool):
+                abort(400, message="estimate_cost is true or false.")
+            # Off is the default, so off is kept as nothing at all.
+            checked[key] = True if value else None
+        elif key == "price_currency":
+            symbol = str(value).strip()
+            if len(symbol) > 8:
+                abort(400, message="price_currency is a symbol or a code, like $ or CAD.")
+            checked[key] = symbol or None
         else:
             try:
                 number = float(value)

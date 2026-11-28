@@ -26,6 +26,8 @@ class EstimateTestCase(BaseTestCase):
     def setUp(self):
         super().setUp()
         self.source = self.factory.create_data_source(name="Warehouse", type="pg", group=self.factory.default_group)
+        # Offered by its administrator: off until then (see TestOfferedPerSource).
+        self.source.options = ConfigurationContainer({"dbname": "x", "estimate_cost": True})
         self.enqueued = []
 
     def ask(self, query, answer=None, data_source=None, user=None, parameters=None):
@@ -145,6 +147,27 @@ class TestWeighingARunInItsPool(EstimateTestCase):
         self.assertEqual(1, self.executor(per_slot=0)._weight(limit=8))
 
 
+class TestOfferedPerSource(EstimateTestCase):
+    def test_off_on_a_source_until_an_administrator_offers_it(self):
+        fresh = self.factory.create_data_source(name="Lake", type="pg", group=self.factory.default_group)
+        rv = self.ask("select * from orders", data_source=fresh)
+
+        self.assertEqual(200, rv.status_code)
+        self.assertIsNone(rv.json["estimate"])
+        self.assertIn("off for Lake", rv.json["reason"])
+        self.assertEqual([], self.enqueued)
+
+    def test_the_editor_is_told_where_it_is_offered(self):
+        fresh = self.factory.create_data_source(name="Lake", type="pg", group=self.factory.default_group)
+        self.assertTrue(self.source.to_dict()["estimate_cost"])
+        self.assertFalse(fresh.to_dict()["estimate_cost"])
+
+    def test_never_on_an_engine_with_no_estimate_whatever_is_set(self):
+        shop = self.factory.create_data_source(name="Shop", type="mysql", group=self.factory.default_group)
+        shop.options = ConfigurationContainer({"db": "x", "estimate_cost": True})
+        self.assertFalse(costs.offered(shop))
+
+
 class TestTheLimitsOnADataSource(BaseTestCase):
     def setUp(self):
         super().setUp()
@@ -182,6 +205,34 @@ class TestTheLimitsOnADataSource(BaseTestCase):
     def test_one_that_is_not_a_number_is_refused(self):
         self.assertEqual(400, self.save(limits={"query_slots": "lots"}).status_code)
         self.assertEqual(400, self.save(limits={"cost_per_slot": -1}).status_code)
+
+    def test_an_administrator_offers_estimates_and_takes_them_back(self):
+        self.assertEqual(200, self.save(limits={"estimate_cost": True}).status_code)
+        self.assertTrue(costs.offered(models.DataSource.query.get(self.source.id)))
+
+        self.save(limits={"estimate_cost": False})
+        source = models.DataSource.query.get(self.source.id)
+        self.assertFalse(costs.offered(source))
+        # Off is the default, so it is kept as nothing rather than as False.
+        self.assertIsNone(source.limits["estimate_cost"])
+
+    def test_estimate_cost_is_true_or_false(self):
+        self.assertEqual(400, self.save(limits={"estimate_cost": "sometimes"}).status_code)
+
+    def test_prices_are_numbers_and_the_currency_a_symbol(self):
+        rv = self.save(limits={"price_per_cpu_hour": 0.42, "price_per_tb_read": 6.25, "price_currency": "CAD"})
+        self.assertEqual(200, rv.status_code)
+        limits = models.DataSource.query.get(self.source.id).limits
+        self.assertEqual(
+            (0.42, 6.25, "CAD"), (limits["price_per_cpu_hour"], limits["price_per_tb_read"], limits["price_currency"])
+        )
+        self.assertEqual(400, self.save(limits={"price_per_tb_read": "cheap"}).status_code)
+        self.assertEqual(400, self.save(limits={"price_currency": "Canadian dollars"}).status_code)
+
+    def test_the_form_is_told_what_the_engine_reports_a_run_used(self):
+        rv = self.make_request("get", "/api/data_sources/{}".format(self.source.id), user=self.admin)
+        # Postgres keeps no account a query can be priced by.
+        self.assertEqual([], rv.json["usage_reported"])
 
     def test_the_editor_is_told_what_the_engine_estimates_in(self):
         rv = self.make_request("get", "/api/data_sources", user=self.admin)

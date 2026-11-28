@@ -15,12 +15,14 @@ function remembered() {
 /*
   Whether to ask the engine what a query will cost before running it.
 
-  Off unless the person turns it on: an estimate adds a round trip to every
-  run, and most runs do not need one. Remembered per browser, like the LIMIT
-  box beside it, and offered only where the engine gives an estimate.
+  Offered only on data sources where an administrator turned it on (the
+  server says so as `estimate_cost`, and never for an engine with no
+  estimate) -- off on every source until then. Where it is offered, still off
+  until the person ticks it: an estimate adds a round trip to the run. The
+  tick is remembered per browser, like the LIMIT box beside it.
 */
 export default function useEstimateCostFlag(dataSource) {
-  const available = !!get(dataSource, "cost_unit");
+  const available = !!get(dataSource, "estimate_cost");
   const [checked, setChecked] = useState(remembered);
 
   const setEstimateFirst = useCallback((state) => {

@@ -168,9 +168,11 @@ class DataSource(BelongsToOrgMixin, db.Model):
             "pause_reason": self.pause_reason,
             "supports_auto_limit": self.query_runner.supports_auto_limit,
             "description": self.description,
-            # What the engine estimates a query in, or None: the editor offers
-            # "Estimate cost first" only where there is an estimate to show.
+            # What the engine estimates a query in, or None.
             "cost_unit": costs.unit_for(self),
+            # Whether the editor shows "Estimate cost first" here: only where
+            # the engine estimates *and* an administrator has offered it.
+            "estimate_cost": costs.offered(self),
         }
 
         if all:
@@ -181,6 +183,9 @@ class DataSource(BelongsToOrgMixin, db.Model):
             d["scheduled_queue_name"] = self.scheduled_queue_name
             d["groups"] = self.groups
             d["limits"] = self.limits
+            # What the engine reports a run used, so the form offers only the
+            # prices that can apply to it.
+            d["usage_reported"] = list(getattr(self.query_runner, "usage_reported", ()) or ())
 
         if with_permissions_for is not None:
             d["view_only"] = (
@@ -198,7 +203,18 @@ class DataSource(BelongsToOrgMixin, db.Model):
     #: pool, the line past which an agent must ask, what a pool slot is worth.
     #: Kept in `options` beside the connection settings, and set apart from
     #: them -- saving the connection form replaces `options` wholesale.
-    LIMIT_OPTIONS = ("query_slots", "query_pool", "confirm_cost_above", "cost_per_slot")
+    LIMIT_OPTIONS = (
+        "query_slots",
+        "query_pool",
+        "confirm_cost_above",
+        "cost_per_slot",
+        # Whether the editor offers "Estimate cost first" here (sqldesk.costs).
+        "estimate_cost",
+        # What a run cost, at the administrator's prices (sqldesk.usage).
+        "price_per_cpu_hour",
+        "price_per_tb_read",
+        "price_currency",
+    )
 
     @property
     def limits(self):

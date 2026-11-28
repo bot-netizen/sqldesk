@@ -8,7 +8,7 @@ from rq.exceptions import NoSuchJobError
 from rq.job import JobStatus
 from rq.timeouts import JobTimeoutException
 
-from sqldesk import models, pools, redis_connection, settings, uploads
+from sqldesk import models, pools, redis_connection, settings, uploads, usage
 from sqldesk.query_runner import InterruptException
 from sqldesk.tasks.alerts import check_alerts_for_query
 from sqldesk.tasks.failure_report import track_failure
@@ -344,6 +344,11 @@ class QueryExecutor:
                     self.query_model.schedule_failures = 0
                     self.query_model.skip_updated_at = True
                     models.db.session.add(self.query_model)
+
+                # What it cost, at this data source's own prices where an
+                # administrator set them -- before it is written out, so the
+                # price is the one in force when it ran. See sqldesk/usage.py.
+                usage.price(self.data_source, data)
 
                 # Written out here, and the rows let go, before the insert:
                 # see SerializedJSON. Holding both is what ran workers out of

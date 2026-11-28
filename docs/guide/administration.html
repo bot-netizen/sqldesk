@@ -342,10 +342,21 @@ must not suddenly cap an install that has run a nightly batch of thirty refreshe
     like Pause.</li>
   <li><strong>Shared pool</strong> &mdash; the name of a pool from <code>SQLDESK_QUERY_POOLS</code>, for two
     sources on one warehouse.</li>
+  <li><strong>Offer &ldquo;Estimate cost&rdquo; in the query editor</strong>: off by default on every data
+    source. Turn it on and the editor shows the box on this source; a person who ticks it sees the
+    engine&rsquo;s <a href="queries.html#estimate-cost">estimate</a> before running. The setting only
+    appears for engines that estimate.</li>
   <li><strong>Ask AI clients first above</strong> &mdash; see <a href="mcp.html#cost-question">MCP</a>.</li>
   <li><strong>One pool slot per</strong> &mdash; a query that carries an estimate takes a slot for each of
     these (GB scanned, or plan cost), so a four-terabyte scan counts for more than a lookup. A query nobody
     estimated is one slot: nothing runs an <code>EXPLAIN</code> just to weigh it.</li>
+  <li><strong>Price per CPU hour</strong> and <strong>Price per TB read</strong>, with a
+    <strong>Currency</strong>: whatever your contract says, converted to those units. With a price set,
+    every result shows roughly <a href="queries.html#usage">what it cost</a>, and so does what MCP tells
+    an agent. Each price is offered only for what the engine reports: CPU and data read on Trino, data
+    scanned on BigQuery, Athena and others. A TB here is 1024&#x2074; bytes, the unit BigQuery and Athena
+    bill in. Where both prices are set, they add up. A price is applied when a query runs, so changing
+    it does not change older results.</li>
 </ul>
 <p>Below the form, the pool as it is now: &ldquo;3 of 8 slots in use&rdquo;, and how much each kind of work
 &mdash; people, scheduled refreshes, notebooks, AI clients &mdash; is holding.</p>

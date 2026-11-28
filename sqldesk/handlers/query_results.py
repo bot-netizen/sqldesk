@@ -222,6 +222,14 @@ class QueryCostResource(BaseResource):
         unit = costs.unit_for(data_source)
         if unit is None:
             return {"estimate": None, "reason": "{} gives no estimate before a query runs.".format(data_source.name)}
+        # The editor shows the box only where it is offered; this is for a
+        # page opened before an administrator turned it off.
+        if not costs.offered(data_source):
+            return {
+                "estimate": None,
+                "reason": "Estimating before a run is off for {}. An administrator can turn it on in the data "
+                "source's settings.".format(data_source.name),
+            }
 
         query = ParameterizedQuery(params.get("query") or "", org=self.current_org)
         try:

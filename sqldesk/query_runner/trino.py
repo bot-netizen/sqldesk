@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 import requests
 
+from sqldesk import usage
 from sqldesk.models.users import ApiUser, User
 from sqldesk.query_runner import (
     FETCH_BATCH,
@@ -295,6 +296,7 @@ class Trino(BaseSQLQueryRunner):
 
     noop_query = "SELECT 1"
     should_annotate_query = ANNOTATE_QUERY
+    usage_reported = (usage.CPU, usage.BYTES)
 
     @classmethod
     def configuration_schema(cls):
@@ -481,6 +483,11 @@ class Trino(BaseSQLQueryRunner):
             data = {"columns": columns, "rows": rows}
             if truncated:
                 mark_truncated(data)
+            # What it used, from the totals Trino sent with its last page --
+            # free, unlike asking afterwards. See sqldesk/usage.py.
+            used = usage.from_trino(cursor.stats, getattr(cursor, "query_id", None), complete=not truncated)
+            if used:
+                data["metadata"] = {"usage": used}
             error = None
         except (KeyboardInterrupt, InterruptException, JobTimeoutException):
             _stop(cursor)

@@ -35,3 +35,19 @@ describe("the pool and cost settings on a data source's form", () => {
     expect(splitLimits({ cost_unit: null }, { name: "Shop" }).limits).toEqual({});
   });
 });
+
+describe("offering estimates and pricing runs, on a data source's form", () => {
+  it("keeps the estimate switch as true or false", () => {
+    expect(splitLimits({ cost_unit: "bytes" }, { estimate_cost: true }).limits.estimate_cost).toBe(true);
+    expect(splitLimits({ cost_unit: "bytes" }, { estimate_cost: undefined }).limits.estimate_cost).toBe(false);
+  });
+
+  it("keeps prices as numbers, an empty one as none, and the currency trimmed", () => {
+    const { limits, connection } = splitLimits(
+      { cost_unit: "bytes" },
+      { host: "trino", price_per_cpu_hour: "0.42", price_per_tb_read: "", price_currency: " CAD " }
+    );
+    expect(limits).toEqual({ price_per_cpu_hour: 0.42, price_per_tb_read: null, price_currency: "CAD" });
+    expect(connection).toEqual({ host: "trino" });
+  });
+});

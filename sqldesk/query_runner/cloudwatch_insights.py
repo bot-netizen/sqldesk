@@ -62,6 +62,8 @@ def parse_query(query):
 class CloudWatchInsights(BaseQueryRunner):
     query_language = "read_only_api"
     should_annotate_query = False
+    #: Bytes scanned, as `data_scanned` on every result.
+    usage_reported = ("bytes",)
 
     @classmethod
     def name(cls):

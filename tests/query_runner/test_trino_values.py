@@ -231,3 +231,56 @@ class TestNoDownloadWaitsForEver(TestCase):
     def test_one_the_client_chose_is_left_alone(self):
         # Acknowledging a segment asks for two seconds.
         self.assertEqual(self.sent_with(timeout=2)["timeout"], 2)
+
+
+class TestWhatTrinoSaysAQueryUsed(TestCase):
+    """The totals Trino sends with its last page, kept on the result -- no second query to find them."""
+
+    columns = [column("bigint")]
+    stats = {
+        "state": "FINISHED",
+        "cpuTimeMillis": 134000,
+        "wallTimeMillis": 160000,
+        "elapsedTimeMillis": 9200,
+        "queuedTimeMillis": 40,
+        "processedRows": 600037902,
+        "processedBytes": 5368709120,
+        "physicalInputBytes": 2147483648,
+        "peakMemoryBytes": 1288490188,
+        "spilledBytes": 0,
+        "nodes": 3,
+    }
+
+    def run_with(self, cursor, budget_mb=50):
+        with patch("trino.dbapi.connect") as connect, patch("sqldesk.settings.QUERY_RESULT_MAX_MB", budget_mb):
+            connect.return_value.cursor.return_value = cursor
+            return Trino({"host": "h", "username": "u"}).run_query("select 1", None)
+
+    def test_the_usage_comes_back_with_the_rows(self):
+        cursor = cursor_with([[[1], [2]]], self.columns)
+        cursor.stats = dict(self.stats)
+        data, error = self.run_with(cursor)
+
+        self.assertIsNone(error)
+        used = data["metadata"]["usage"]
+        self.assertEqual(134000, used["cpu_ms"])
+        self.assertEqual(600037902, used["rows_read"])
+        self.assertEqual(5368709120, used["bytes_read"])
+        self.assertEqual(1288490188, used["peak_memory_bytes"])
+        self.assertEqual("20261114_0001", used["engine_query_id"])
+        self.assertTrue(used["complete"])
+
+    def test_a_result_cut_short_says_its_usage_is_until_the_cancel(self):
+        chunks = [[[i] for i in range(n, n + 1000)] for n in range(0, 200000, 1000)]
+        cursor = cursor_with(chunks, self.columns)
+        cursor.stats = dict(self.stats)
+        data, error = self.run_with(cursor, budget_mb=0.05)
+
+        self.assertTrue(data["truncated"])
+        self.assertFalse(data["metadata"]["usage"]["complete"])
+
+    def test_no_stats_no_usage(self):
+        cursor = cursor_with([[[1]]], self.columns)
+        cursor.stats = None
+        data, error = self.run_with(cursor)
+        self.assertNotIn("metadata", data)

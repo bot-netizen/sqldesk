@@ -34,7 +34,7 @@ from sqlalchemy.orm import load_only
 from sqlglot import exp
 from sqlglot.tokens import TokenType
 
-from sqldesk import __version__, features, models, settings, utils
+from sqldesk import __version__, features, models, settings, usage, utils
 from sqldesk.ai.catalog.harvest import rebuild_card
 from sqldesk.ai.catalog.retrieve import context_for
 from sqldesk.ai.optimizer import analyze, dialect_for
@@ -1600,6 +1600,11 @@ def _rows_as_text(result, limit=50):
         lines.append("\t".join("" if row.get(c) is None else str(row.get(c)) for c in columns))
     if len(rows) > limit:
         lines.append("… {} more rows returned, {} shown".format(len(rows) - limit, limit))
+    # What the engine says the query used, where it keeps an account -- so an
+    # agent learns what its queries cost as it goes, not from the bill.
+    used = usage.describe(data.get("metadata"))
+    if used:
+        lines.append(used)
     return "\n".join(lines)
 
 

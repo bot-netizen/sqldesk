@@ -77,7 +77,17 @@ const QUEUE_FIELDS = (dataSource) => [
   entered in GB and kept in bytes.
 */
 const GB = 1024 ** 3;
-const LIMIT_FIELD_NAMES = ["query_slots", "query_pool", "confirm_cost_above", "cost_per_slot"];
+const LIMIT_FIELD_NAMES = [
+  "query_slots",
+  "query_pool",
+  "estimate_cost",
+  "confirm_cost_above",
+  "cost_per_slot",
+  "price_per_cpu_hour",
+  "price_per_tb_read",
+  "price_currency",
+];
+const PRICE_NUMBERS = ["price_per_cpu_hour", "price_per_tb_read"];
 
 function costUnitLabel(dataSource) {
   return dataSource.cost_unit === "bytes" ? "GB scanned" : "plan cost";
@@ -126,6 +136,16 @@ const LIMIT_FIELDS = (dataSource) => {
   if (dataSource.cost_unit) {
     fields.push(
       {
+        name: "estimate_cost",
+        title: 'Offer "Estimate cost" in the query editor',
+        type: "checkbox",
+        required: false,
+        extra: true,
+        initialValue: !!limits.estimate_cost,
+        helpText:
+          "Off: nobody is offered it, and nothing is estimated before a run. On: the editor shows the box, and a person who ticks it sees the engine's estimate before their query runs.",
+      },
+      {
         name: "confirm_cost_above",
         title: `Ask AI clients first above (${costUnitLabel(dataSource)})`,
         type: "number",
@@ -144,14 +164,65 @@ const LIMIT_FIELDS = (dataSource) => {
         extra: true,
         initialValue: toShown(dataSource, limits.cost_per_slot),
         placeholder: "every query is one slot",
-        contentAfter: React.createElement("hr"),
         helpText:
           "A query somebody estimated takes a slot for each of these, so a big one counts for more. A query nobody estimated is one slot; nothing is estimated just to weigh it.",
       }
     );
   }
+  fields.push(...priceFields(dataSource, limits));
+  if (fields.length) {
+    fields[fields.length - 1] = { ...fields[fields.length - 1], contentAfter: React.createElement("hr") };
+  }
   return fields;
 };
+
+/*
+  What a run cost, at this source's own prices -- offered only for what the
+  engine reports a run used (Trino: CPU and data read; BigQuery, Athena and
+  others: data scanned). Nothing is shown in money until one is set.
+*/
+function priceFields(dataSource, limits) {
+  const reported = dataSource.usage_reported || [];
+  const fields = [];
+  if (reported.includes("cpu")) {
+    fields.push({
+      name: "price_per_cpu_hour",
+      title: "Price per CPU hour",
+      type: "number",
+      required: false,
+      extra: true,
+      initialValue: limits.price_per_cpu_hour === null ? undefined : limits.price_per_cpu_hour,
+      placeholder: "no price",
+      helpText:
+        "CPU hours are the engine's own count across every worker. With a price, each result shows roughly what it cost.",
+    });
+  }
+  if (reported.includes("bytes")) {
+    fields.push({
+      name: "price_per_tb_read",
+      title: "Price per TB read",
+      type: "number",
+      required: false,
+      extra: true,
+      initialValue: limits.price_per_tb_read === null ? undefined : limits.price_per_tb_read,
+      placeholder: "no price",
+      helpText: "A TB here is 1024⁴ bytes, as BigQuery and Athena bill. Both prices add up where both are set.",
+    });
+  }
+  if (fields.length) {
+    fields.push({
+      name: "price_currency",
+      title: "Currency",
+      type: "text",
+      required: false,
+      extra: true,
+      initialValue: limits.price_currency || undefined,
+      placeholder: "$",
+      helpText: "Shown before the amount, like $ or CAD.",
+    });
+  }
+  return fields;
+}
 
 /**
  * The form's values, parted into the connection's own settings and the
@@ -168,6 +239,12 @@ export function splitLimits(dataSource, values) {
     delete connection[name];
     if (name === "query_pool") {
       limits[name] = value || null;
+    } else if (name === "estimate_cost") {
+      limits[name] = !!value;
+    } else if (name === "price_currency") {
+      limits[name] = (value || "").trim() || null;
+    } else if (PRICE_NUMBERS.includes(name)) {
+      limits[name] = value === null || value === undefined || value === "" ? null : Number(value);
     } else if (name === "query_slots") {
       limits[name] = value === null || value === undefined || value === "" ? null : Number(value);
     } else {

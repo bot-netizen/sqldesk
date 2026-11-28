@@ -100,20 +100,38 @@ causing a fresh run, which is why dashboards open quickly.</p>
 
 <h3 id="estimate-cost">Seeing what a query will cost first</h3>
 <p>Tick <strong>Estimate cost</strong> beside <em>LIMIT 1000</em> and Execute asks the engine what the
-query will cost before running it, then shows you: &ldquo;Warehouse estimates <strong>4.2 TB scanned, about
-1,500,000 rows</strong>&rdquo;, with <em>Run it</em> and <em>Don&rsquo;t run</em>. The figure is the
-engine&rsquo;s own planner, never a guess from the SQL.</p>
+query will cost before running it, then shows you: &ldquo;Warehouse estimates <strong>4.2 TB scanned,
+returning about 1,500,000 rows</strong>&rdquo;, with <em>Run it</em> and <em>Don&rsquo;t run</em>. The figure
+is the engine&rsquo;s own planner, never a guess from the SQL.</p>
 <ul>
-  <li><strong>Off until you turn it on</strong>, and remembered in your browser. An estimate is a second
-    round trip to the warehouse on every run, which most runs do not need.</li>
-  <li>Offered only where the engine gives an estimate: <strong>Trino</strong> and <strong>BigQuery</strong>
-    in bytes scanned; <strong>Postgres</strong>, Redshift and family, and <strong>Vertica</strong> as a
-    plan cost, which compares queries on one database and means nothing across two.</li>
-  <li>With no estimate &mdash; statistics nobody gathered, SQL the planner rejects, two statements in one
-    &mdash; it says why and still offers the run. The box asks to see the cost, not to be stopped.</li>
+  <li><strong>The box is there only on data sources where an administrator offers it</strong>
+    (<a href="administration.html#pools-per-source">the data source&rsquo;s settings</a>). It is off on
+    every data source until then.</li>
+  <li>Where it is offered, it stays <strong>off until you tick it</strong>, and your browser remembers
+    the choice. An estimate is a second round trip to the warehouse, and most runs do not need one.</li>
+  <li>It can only be offered where the engine gives an estimate. <strong>Trino</strong> and
+    <strong>BigQuery</strong> estimate bytes scanned. <strong>Postgres</strong>, Redshift and family,
+    and <strong>Vertica</strong> give a plan cost, which compares queries on one database but means
+    nothing across two.</li>
+  <li>Sometimes there is no estimate: statistics nobody gathered, SQL the planner rejects, or two
+    statements in one. Then it says why and still offers the run. The box is for seeing the cost, not
+    for blocking the query.</li>
   <li>An estimate you asked for also tells the data source&rsquo;s <a href="administration.html#pools">query
     pool</a> how heavy the run is, if the pool weighs queries.</li>
 </ul>
+
+<h3 id="usage">What a query used</h3>
+<p>After a run, the line under the results shows what the engine says the query used. On
+<strong>Trino</strong>: &ldquo;CPU <strong>2 m 14 s</strong> &middot; Read <strong>5.0 GB</strong>&rdquo;.
+The CPU figure is time across every worker, so it can be longer than the query took. Hover over it for
+the rest: rows read, peak memory, time queued and running, nodes, spill to disk, and Trino&rsquo;s query
+id for its own web UI. <strong>BigQuery</strong>, Athena, Azure Data Explorer and CloudWatch show the
+bytes they scanned.</p>
+<p>This costs nothing extra: the engine sends the figures back with the result. Engines that keep no
+such account show nothing here. SQLDesk does not run a second query to find out.</p>
+<p>If an administrator has set a price on the data source, the line also shows roughly what the run
+cost, for example &ldquo;&asymp; <strong>$0.08</strong>&rdquo;. That figure is at their price. It is
+not a bill.</p>
 
 <h2 id="parameters">Parameters</h2>
 <p>Write <code>{{ name }}</code> in the SQL and a control appears. Press the settings icon beside it to

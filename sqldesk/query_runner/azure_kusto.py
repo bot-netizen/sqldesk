@@ -69,6 +69,8 @@ class AzureKusto(BaseQueryRunner):
     query_language = "kql"
     should_annotate_query = False
     noop_query = "let noop = datatable (Noop:string)[1]; noop"
+    #: Bytes scanned, as `data_scanned` on every result.
+    usage_reported = ("bytes",)
 
     def __init__(self, configuration):
         super(AzureKusto, self).__init__(configuration)
