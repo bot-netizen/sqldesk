@@ -18,8 +18,18 @@ instance in minikube namespace `claude`:
 - **Pools weighted by cost**: `cost_per_slot`, from an estimate the run
   already carries (remembered 15 min); capped at what the kind of work may hold.
 - **Pools on screen**: data source page (limits + live use), Admin -> Query Pools.
-- **Scala cells** through Livy (`sqldesk/notebooks/livy.py`,
-  `SQLDESK_NOTEBOOK_LIVY_URL`): unit-tested against a stand-in Livy only.
+- **Scala cells on Spark Connect**, the main path (Iqbal, 28 Nov: "use scala
+  mainly for that"): the executor's Scala image (`Dockerfile.executor-scala`,
+  Spark's JDK and jars on the executor's Python 3.13) runs `SqldeskScala`, the
+  Scala compiler's interpreter with `spark` a Connect session, one JVM per
+  notebook. Live-checked on minikube against Spark 4.0.1: a 9,000-row SQL
+  cell sent and aggregated, map lambdas, compile errors, stop that cancels
+  and keeps the session, lost-session recovery. 5090 runs it (spark-connect
+  deployment in `default`, notebook 5).
+- **Scala through Livy** stays as the fallback for clusters without Connect:
+  unit-tested against a stand-in Livy only.
+- The executor image is not built by CI; the Scala one would need a workflow
+  job (or a documented manual build) before release.
 - Bar tooltip bolding the series above the hovered one (bug-164).
 
 
