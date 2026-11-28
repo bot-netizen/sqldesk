@@ -99,6 +99,23 @@ Connect. Query pools weighed by cost and shown live. No migrations.
   `EXECUTOR_SCALA_START_SECONDS` (120) and
   `EXECUTOR_SCALA_STOP_GRACE_SECONDS` (15).
 
+### A stream demo
+
+- **`examples/stream-demo`**: a Kafka broker with a schema registry (Redpanda's
+  own image), and `ghcr.io/bot-netizen/sqldesk-stream-demo`, which produces a
+  small shop's events on six topics, in every format a stream reads:
+  - JSON, and Avro, Protobuf and JSON Schema through the registry, all read
+    with the message format left on Automatic;
+  - Avro and Protobuf with no registry header, read with uploaded schema
+    files. The Protobuf one imports a second file and Google's Timestamp.
+- The events refer to each other, so a query can join topics.
+- Run it with `docker compose -f examples/stream-demo/compose.yaml up -d`,
+  or `kubectl apply -f examples/stream-demo/kubernetes.yaml` beside SQLDesk.
+  Its README has the setup steps and queries to start from.
+- It replaces `examples/kafka-demo.yaml`, whose broker advertised an address
+  only its own namespace could resolve.
+- The image is published from main with the others.
+
 ### Fixed
 
 - **Bar chart tooltip bolded the wrong series.** On a stacked bar, the
