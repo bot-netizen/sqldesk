@@ -89,6 +89,11 @@ class ConfigurationContainer(Mutable):
         self._config[key] = value
         self.changed()
 
+    def pop(self, key, default=None):
+        value = self._config.pop(key, default)
+        self.changed()
+        return value
+
     def __getitem__(self, item):
         if item in self._config:
             return self._config[item]

@@ -1,0 +1,179 @@
+"""
+A query's cost before it runs, when somebody asks -- and only then.
+
+The editor's "Estimate cost first" box calls `/api/query_results/estimate`;
+the answer is the engine's, worked out on a worker, and kept a few minutes so
+the run that follows can be weighed in its pool without asking again.
+"""
+from unittest import mock
+
+from sqldesk import costs, models
+from sqldesk.tasks.queries import estimate as estimating
+from sqldesk.tasks.queries.execution import QueryExecutor
+from sqldesk.utils.configuration import ConfigurationContainer
+from tests import BaseTestCase
+
+
+class FinishedJob:
+    def __init__(self, result):
+        self.id = "job-1"
+        self.result = result
+        self.is_finished = True
+        self.is_failed = False
+
+
+class EstimateTestCase(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.source = self.factory.create_data_source(name="Warehouse", type="pg", group=self.factory.default_group)
+        self.enqueued = []
+
+    def ask(self, query, answer=None, data_source=None, user=None, parameters=None):
+        def enqueue(func, *args, **kwargs):
+            self.enqueued.append(args)
+            return FinishedJob(answer)
+
+        with mock.patch("sqldesk.tasks.Queue.enqueue", side_effect=enqueue), mock.patch(
+            "sqldesk.tasks.Job.fetch", side_effect=lambda job_id: FinishedJob(answer)
+        ):
+            return self.make_request(
+                "post",
+                "/api/query_results/estimate",
+                data={
+                    "data_source_id": (data_source or self.source).id,
+                    "query": query,
+                    "parameters": parameters or {},
+                },
+                user=user,
+            )
+
+
+class TestAskingForAnEstimate(EstimateTestCase):
+    def test_the_engines_answer_comes_back(self):
+        answer = costs.Estimate(5e9, costs.BYTES, rows=10).to_dict()
+        rv = self.ask("select * from orders", answer=answer)
+
+        self.assertEqual(200, rv.status_code)
+        self.assertEqual("4.7 GB scanned", rv.json["estimate"]["described"])
+
+    def test_with_its_parameters_applied_first(self):
+        self.ask("select * from orders where id = {{ id }}", parameters={"id": 7})
+
+        self.assertEqual("select * from orders where id = 7", self.enqueued[0][0])
+
+    def test_no_answer_is_said_rather_than_refused(self):
+        rv = self.ask("select 1", answer=None)
+
+        self.assertEqual(200, rv.status_code)
+        self.assertIsNone(rv.json["estimate"])
+        self.assertIn("did not give an estimate", rv.json["reason"])
+
+    def test_an_engine_with_no_estimate_is_not_sent_to_a_worker(self):
+        mysql = self.factory.create_data_source(name="Shop", type="mysql", group=self.factory.default_group)
+        rv = self.ask("select 1", data_source=mysql)
+
+        self.assertIsNone(rv.json["estimate"])
+        self.assertIn("gives no estimate", rv.json["reason"])
+        self.assertEqual([], self.enqueued)
+
+    def test_a_second_statement_is_never_put_behind_explain(self):
+        # EXPLAIN goes in front of the text as written: the second statement
+        # would run, not be planned, and the person may yet say no.
+        rv = self.ask("select 1; drop table orders")
+
+        self.assertIsNone(rv.json["estimate"])
+        self.assertIn("Only one read statement", rv.json["reason"])
+        self.assertEqual([], self.enqueued)
+
+    def test_someone_who_may_only_view_the_source_cannot_ask(self):
+        group = self.factory.create_group()
+        viewer = self.factory.create_user(group_ids=[group.id])
+        models.db.session.add(models.DataSourceGroup(group=group, data_source=self.source, view_only=True))
+        models.db.session.commit()
+
+        rv = self.ask("select 1", user=viewer)
+
+        self.assertEqual(403, rv.status_code)
+        self.assertEqual([], self.enqueued)
+
+
+class TestTheJob(EstimateTestCase):
+    def test_it_asks_the_engine_and_keeps_the_answer_for_the_run(self):
+        plan = {"rows": [{"QUERY PLAN": [{"Plan": {"Total Cost": 321.0, "Plan Rows": 5}}]}]}
+        with mock.patch.object(type(self.source.query_runner), "run_query", return_value=(plan, None)) as run:
+            found = estimating.estimate_query("select 1", self.source.id, self.factory.user.id)
+
+        self.assertIn("EXPLAIN (FORMAT JSON) select 1", run.call_args[0][0])
+        self.assertEqual(321.0, found["amount"])
+        self.assertEqual(321.0, estimating.remembered(self.source.id, "select 1").amount)
+        self.assertIsNone(estimating.remembered(self.source.id, "select 2"))
+
+    def test_an_engine_that_failed_is_no_answer(self):
+        with mock.patch.object(type(self.source.query_runner), "run_query", side_effect=RuntimeError("down")):
+            self.assertIsNone(estimating.estimate_query("select 1", self.source.id, self.factory.user.id))
+
+
+class TestWeighingARunInItsPool(EstimateTestCase):
+    def executor(self, per_slot):
+        self.source.options = ConfigurationContainer({"dbname": "x", "cost_per_slot": per_slot})
+        models.db.session.commit()
+        with mock.patch("sqldesk.tasks.queries.execution.get_current_job", return_value=mock.Mock(id="j")):
+            return QueryExecutor("select big", self.source.id, None, False, {}, False)
+
+    def test_by_the_estimate_somebody_asked_for(self):
+        estimating.remember(self.source.id, "select big", costs.Estimate(2500, costs.COST))
+        self.assertEqual(3, self.executor(per_slot=1000)._weight(limit=8))
+
+    def test_one_when_nobody_asked(self):
+        # Never an EXPLAIN just to weigh a query.
+        with mock.patch("sqldesk.costs.estimate") as asked:
+            self.assertEqual(1, self.executor(per_slot=1000)._weight(limit=8))
+        asked.assert_not_called()
+
+    def test_one_when_the_source_does_not_weigh(self):
+        estimating.remember(self.source.id, "select big", costs.Estimate(2500, costs.COST))
+        self.assertEqual(1, self.executor(per_slot=0)._weight(limit=8))
+
+
+class TestTheLimitsOnADataSource(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.admin = self.factory.create_admin()
+        self.source = self.factory.data_source
+        self.path = "/api/data_sources/{}".format(self.source.id)
+
+    def save(self, **extra):
+        data = {"name": self.source.name, "type": "pg", "options": {"dbname": "db"}}
+        data.update(extra)
+        return self.make_request("post", self.path, data=data, user=self.admin)
+
+    def test_they_are_set_apart_from_the_connection(self):
+        rv = self.save(limits={"query_slots": 4, "confirm_cost_above": 1e6, "cost_per_slot": 1e5})
+
+        self.assertEqual(200, rv.status_code)
+        source = models.DataSource.query.get(self.source.id)
+        self.assertEqual(4, source.limits["query_slots"])
+        self.assertEqual(1e6, source.limits["confirm_cost_above"])
+
+    def test_saving_the_connection_form_keeps_them(self):
+        # `options` is replaced wholesale by the form: without care, every
+        # save of the connection quietly dropped the pool's budget.
+        self.save(limits={"query_slots": 4})
+        self.save()
+
+        self.assertEqual(4, models.DataSource.query.get(self.source.id).limits["query_slots"])
+
+    def test_an_empty_value_clears_one(self):
+        self.save(limits={"query_slots": 4})
+        self.save(limits={"query_slots": ""})
+
+        self.assertIsNone(models.DataSource.query.get(self.source.id).limits["query_slots"])
+
+    def test_one_that_is_not_a_number_is_refused(self):
+        self.assertEqual(400, self.save(limits={"query_slots": "lots"}).status_code)
+        self.assertEqual(400, self.save(limits={"cost_per_slot": -1}).status_code)
+
+    def test_the_editor_is_told_what_the_engine_estimates_in(self):
+        rv = self.make_request("get", "/api/data_sources", user=self.admin)
+        mine = [ds for ds in rv.json if ds["id"] == self.source.id][0]
+        self.assertEqual("cost", mine["cost_unit"])

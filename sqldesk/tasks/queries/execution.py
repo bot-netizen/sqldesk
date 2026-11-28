@@ -420,13 +420,14 @@ class QueryExecutor:
         if limit == pools.NO_LIMIT:
             return None
 
+        weight = self._weight(limit)
         deadline = time.time() + settings.QUERY_SLOT_WAIT_SECONDS
         refusal = None
         while True:
             refusal = pools.acquire(
                 self.pool,
                 self._slot_holder(),
-                weight=1,
+                weight=weight,
                 owner=str(self.metadata.get("Username") or ""),
                 limit=limit,
                 feature=self.feature,
@@ -436,6 +437,28 @@ class QueryExecutor:
             if time.time() >= deadline:
                 return refusal
             time.sleep(0.25)
+
+    def _weight(self, limit):
+        """
+        How many of the pool's slots this query takes.
+
+        By the engine's estimate where somebody asked for one in the last few
+        minutes -- the editor's "Estimate cost first", or MCP's line -- and
+        the data source says what a slot is worth. Otherwise one. Never an
+        EXPLAIN just to find out: that would add a warehouse round trip to
+        every query to save a little room on some of them.
+        """
+        from sqldesk import costs
+        from sqldesk.tasks.queries.estimate import remembered
+
+        try:
+            per_slot = costs.cost_per_slot(self.data_source)
+            if not per_slot:
+                return 1
+            return costs.weight(remembered(self.data_source.id, self.query), per_slot, limit)
+        except Exception:
+            logger.warning("could not weigh a query for its pool", exc_info=True)
+            return 1
 
     def _renew_in_background(self):
         """

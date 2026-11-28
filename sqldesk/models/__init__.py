@@ -29,7 +29,7 @@ from sqlalchemy_utils.models import generic_repr
 from sqlalchemy_utils.types import TSVectorType
 from sqlalchemy_utils.types.encrypted.encrypted_type import FernetEngine
 
-from sqldesk import redis_connection, settings, utils
+from sqldesk import costs, redis_connection, settings, utils
 from sqldesk.destinations import (
     get_configuration_schema_for_destination_type,
     get_destination,
@@ -168,6 +168,9 @@ class DataSource(BelongsToOrgMixin, db.Model):
             "pause_reason": self.pause_reason,
             "supports_auto_limit": self.query_runner.supports_auto_limit,
             "description": self.description,
+            # What the engine estimates a query in, or None: the editor offers
+            # "Estimate cost first" only where there is an estimate to show.
+            "cost_unit": costs.unit_for(self),
         }
 
         if all:
@@ -177,6 +180,7 @@ class DataSource(BelongsToOrgMixin, db.Model):
             d["queue_name"] = self.queue_name
             d["scheduled_queue_name"] = self.scheduled_queue_name
             d["groups"] = self.groups
+            d["limits"] = self.limits
 
         if with_permissions_for is not None:
             d["view_only"] = (
@@ -189,6 +193,27 @@ class DataSource(BelongsToOrgMixin, db.Model):
             )
 
         return d
+
+    #: Settings that are not the connection's but SQLDesk's about it: its query
+    #: pool, the line past which an agent must ask, what a pool slot is worth.
+    #: Kept in `options` beside the connection settings, and set apart from
+    #: them -- saving the connection form replaces `options` wholesale.
+    LIMIT_OPTIONS = ("query_slots", "query_pool", "confirm_cost_above", "cost_per_slot")
+
+    @property
+    def limits(self):
+        return {key: (self.options or {}).get(key) for key in self.LIMIT_OPTIONS}
+
+    def set_limits(self, limits):
+        """Set the given ones; None or an empty string clears one; absent ones are left alone."""
+        for key in self.LIMIT_OPTIONS:
+            if key not in (limits or {}):
+                continue
+            value = limits[key]
+            if value is None or value == "":
+                self.options.pop(key, None)
+            else:
+                self.options[key] = value
 
     def __str__(self):
         return str(self.name)

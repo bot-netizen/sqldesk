@@ -658,6 +658,10 @@ MCP_MAX_QUERY_COST = float(os.environ.get("SQLDESK_MCP_MAX_QUERY_COST", "0"))
 #: is the one estimate here that is money rather than a proxy for it.
 MCP_MAX_QUERY_BYTES = int(os.environ.get("SQLDESK_MCP_MAX_QUERY_BYTES", "0"))
 
+#: How long the editor's "Estimate cost first" waits for the engine's estimate
+#: before giving up and saying so. Planning, not running: seconds, usually.
+QUERY_ESTIMATE_WAIT_SECONDS = int(os.environ.get("SQLDESK_QUERY_ESTIMATE_WAIT_SECONDS", "20"))
+
 #: A bearer token a Prometheus scraper shows at `/metrics`. Empty means the
 #: endpoint is not mounted at all -- off rather than refusing, because an
 #: endpoint that exists and says no is one more thing to explain.

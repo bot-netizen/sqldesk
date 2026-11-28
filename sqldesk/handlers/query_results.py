@@ -1,3 +1,4 @@
+import time
 import unicodedata
 from urllib.parse import quote
 
@@ -195,6 +196,83 @@ class QueryResultListResource(BaseResource):
 
 
 ONE_YEAR = 60 * 60 * 24 * 365.25
+
+
+class QueryCostResource(BaseResource):
+    """
+    What a query would cost, before it runs -- only when somebody asks.
+
+    The editor calls this when its "Estimate cost first" box is ticked, and
+    shows the answer before running anything. Never on every run: an
+    estimate is a round trip to a worker and to the warehouse.
+    """
+
+    @require_permission("execute_query")
+    def post(self):
+        from sqldesk import costs
+        from sqldesk.mcp import _why_not_a_read
+        from sqldesk.tasks import Job, Queue
+        from sqldesk.tasks.queries.estimate import estimate_query
+
+        params = request.get_json(force=True)
+        data_source = models.DataSource.get_by_id_and_org(params.get("data_source_id"), self.current_org)
+        if not has_access(data_source, self.current_user, not_view_only):
+            return error_messages["no_permission"]
+
+        unit = costs.unit_for(data_source)
+        if unit is None:
+            return {"estimate": None, "reason": "{} gives no estimate before a query runs.".format(data_source.name)}
+
+        query = ParameterizedQuery(params.get("query") or "", org=self.current_org)
+        try:
+            query.apply(params.get("parameters", {}))
+        except (InvalidParameterError, QueryDetachedFromDataSourceError) as e:
+            abort(400, message=str(e))
+        if query.missing_params:
+            return error_response("Missing parameter value for: {}".format(", ".join(query.missing_params)))
+        query_text = data_source.query_runner.apply_auto_limit(query.text, params.get("apply_auto_limit", False))
+
+        # EXPLAIN goes in front of the text as written. A second statement after
+        # a semicolon would run, not be planned -- the person was about to run it,
+        # but they may say no once they see the figure.
+        refused = _why_not_a_read(query_text, data_source)
+        if refused:
+            return {"estimate": None, "reason": "Only one read statement can be estimated. {}".format(refused)}
+
+        job = Queue(data_source.queue_name).enqueue(
+            estimate_query,
+            query_text,
+            data_source.id,
+            self.current_user.id,
+            job_timeout=settings.QUERY_ESTIMATE_WAIT_SECONDS + 30,
+            result_ttl=60,
+            failure_ttl=60,
+        )
+        deadline = time.time() + settings.QUERY_ESTIMATE_WAIT_SECONDS
+        while time.time() < deadline:
+            fetched = Job.fetch(job.id)
+            if fetched.is_finished:
+                found = fetched.result
+                if not found:
+                    return {
+                        "estimate": None,
+                        "reason": "{} did not give an estimate for this query.".format(data_source.name),
+                    }
+                return {"estimate": found}
+            if fetched.is_failed:
+                break
+            time.sleep(0.25)
+        else:
+            # Nobody will read the answer now.
+            try:
+                job.cancel()
+            except Exception:
+                pass
+            return {
+                "estimate": None,
+                "reason": "No estimate within {} seconds.".format(settings.QUERY_ESTIMATE_WAIT_SECONDS),
+            }
+        return {"estimate": None, "reason": "{} did not give an estimate for this query.".format(data_source.name)}
 
 
 class QueryResultDropdownResource(BaseResource):

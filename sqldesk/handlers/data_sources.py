@@ -60,6 +60,34 @@ def _queue_problem(name):
     return None
 
 
+def _checked_limits(limits):
+    """
+    The pool and cost settings a request may set, each a number or a name or
+    nothing. A value that is neither is a 400 rather than a pool nobody can
+    read -- `pools.budget` would fall back to the default without a word.
+    """
+    if not isinstance(limits, dict):
+        abort(400, message="`limits` is an object.")
+    checked = {}
+    for key in models.DataSource.LIMIT_OPTIONS:
+        if key not in limits:
+            continue
+        value = limits[key]
+        if value is None or value == "":
+            checked[key] = None
+        elif key == "query_pool":
+            checked[key] = str(value).strip() or None
+        else:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                abort(400, message="{} is a number.".format(key))
+            if number < 0:
+                abort(400, message="{} cannot be negative.".format(key))
+            checked[key] = int(number) if key == "query_slots" else number
+    return checked
+
+
 class DataSourceResource(BaseResource):
     def get(self, data_source_id):
         data_source = get_object_or_404(models.DataSource.get_by_id_and_org, data_source_id, self.current_org)
@@ -83,11 +111,18 @@ class DataSourceResource(BaseResource):
         schema = get_configuration_schema_for_query_runner_type(req["type"])
         if schema is None:
             abort(400)
+        # The pool and cost settings live in `options` beside the connection's,
+        # and `update` replaces `options` wholesale: kept aside, put back, and
+        # changed only through `limits`.
+        kept = data_source.limits
         try:
             data_source.options.set_schema(schema)
             data_source.options.update(filter_none(req["options"]))
         except ValidationError:
             abort(400)
+        data_source.set_limits({key: value for key, value in kept.items() if value is not None})
+        if "limits" in req:
+            data_source.set_limits(_checked_limits(req["limits"]))
 
         data_source.type = req["type"]
         data_source.name = req["name"]

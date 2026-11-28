@@ -1651,6 +1651,10 @@ def _over_the_ceiling(user, source, sql, confirm=None):
         return None
     if estimate is None:
         return None
+    # For the run that may follow, so its pool can weigh it without asking again.
+    from sqldesk.tasks.queries.estimate import remember
+
+    remember(source.id, sql, estimate)
     if estimate.over:
         logger.info(
             "mcp refused a query on %s: %s over a limit of %s",
@@ -1664,6 +1668,14 @@ def _over_the_ceiling(user, source, sql, confirm=None):
         # Not an error: nothing went wrong, a person has to decide.
         return estimate.question(source.name, costs.confirmation_token(user.id, source.id, sql)), False
     return None
+
+
+def _carry_the_estimate(source, sql, limited):
+    """The estimate for `sql`, kept for the limited text that actually runs, for its pool's weighing."""
+    from sqldesk.tasks.queries.estimate import remember, remembered
+
+    if limited != sql:
+        remember(source.id, limited, remembered(source.id, sql))
 
 
 def tool_run_query(user, org, arguments):
@@ -1687,6 +1699,7 @@ def tool_run_query(user, org, arguments):
     # LIMIT the SQL already has. Where that cannot be done, the editor's own
     # limit from the runner that knows the dialect.
     limited = _capped(sql, source) or source.query_runner.apply_auto_limit(sql, True)
+    _carry_the_estimate(source, sql, limited)
 
     result, error = _on_a_worker(user, source, limited, timeout=settings.MCP_RUN_TIMEOUT)
     if error:

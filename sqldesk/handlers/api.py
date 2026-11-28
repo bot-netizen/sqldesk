@@ -104,6 +104,7 @@ from sqldesk.handlers.queries import (
 )
 from sqldesk.handlers.query_results import (
     JobResource,
+    QueryCostResource,
     QueryDropdownsResource,
     QueryResultDropdownResource,
     QueryResultListResource,
@@ -413,6 +414,7 @@ api.add_org_resource(
     endpoint="check_permissions",
 )
 
+api.add_org_resource(QueryCostResource, "/api/query_results/estimate", endpoint="query_cost")
 api.add_org_resource(QueryResultListResource, "/api/query_results", endpoint="query_results")
 api.add_org_resource(
     QueryResultDropdownResource,
