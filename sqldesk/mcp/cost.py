@@ -1,60 +1,48 @@
 """
-What a query will cost, before a model runs it.
+What a query will cost, before a model runs it -- and what to do about it.
 
 A model exploring a warehouse writes queries nobody reviewed. Most are cheap;
 the expensive ones are expensive in a way that shows up on a bill or on
 somebody else's dashboard, and by the time either happens the model has moved
-on. So `run_query` can be given a ceiling, and the estimate it is checked
-against is **the engine's own** -- not a guess from the SQL.
+on. Two lines can be drawn, both against **the engine's own** estimate
+(`sqldesk.costs`), never a guess from the SQL:
 
-That restriction is the whole design. A cost model of our own would be a second
-opinion about a question the engine answers authoritatively, wrong in ways
-nobody could predict, and it would have to be written again for every one of
-thirty-five connectors. Here there are two estimates and they are both free:
+- **A ceiling**, install-wide (`SQLDESK_MCP_MAX_QUERY_COST`, `..._BYTES`):
+  past it the query is refused, whoever asks.
+- **A question**, per data source (`confirm_cost_above`): past it the model is
+  handed the estimate and a token, told to ask its person, and the query runs
+  only when it comes back with the token. Iqbal's words: "every MCP ask should
+  analyze and ask user if he is okay with cost if it is crazy high."
 
-- **Postgres and its family** give a plan cost from `EXPLAIN (FORMAT JSON)`.
-  The number is in arbitrary units -- "cost of a sequential page fetch" is 1.0
-  -- so a ceiling is a figure somebody arrives at by looking at their own
-  queries, not one we can default usefully. Comparable across queries on one
-  database, which is all it needs to be.
-- **BigQuery** gives bytes from a dry run, which is exactly what it bills for.
-
-Every other engine is unaffected: no estimate means no refusal. That is
-deliberate rather than a gap -- refusing on a number we had to invent would be
-worse than not refusing.
+With neither set, nothing is estimated at all: an EXPLAIN in front of every
+agent query is a cost nobody chose. Every engine without an estimate is
+unaffected -- refusing on a number we had to invent would be worse than not
+refusing.
 """
 
-import json
-import logging
+from sqldesk import costs, settings
 
-from sqldesk import settings
-
-logger = logging.getLogger(__name__)
-
-#: Engines whose `EXPLAIN (FORMAT JSON)` gives a plan cost. All of them are
-#: Postgres or speak its protocol closely enough.
-PLAN_COST_TYPES = {"pg", "redshift", "cockroach", "risingwave", "timescaledb", "greenplum"}
-
-#: BigQuery prices by bytes scanned, and a dry run reports them exactly.
-BYTES_TYPES = {"bigquery"}
+#: Kept for callers that ask which engines are estimated.
+PLAN_COST_TYPES = costs.PLAN_COST_TYPES
+BYTES_TYPES = costs.DRY_RUN_TYPES | costs.IO_PLAN_TYPES
 
 
-class Estimate:
-    """
-    What the engine said, and whether it is over the ceiling.
+class Estimate(costs.Estimate):
+    """What the engine said, against the ceiling and the line where to ask."""
 
-    Carries the unit as well as the number, because "4.2 million" means
-    nothing on its own and the two units here are not comparable.
-    """
-
-    def __init__(self, amount, unit, ceiling):
-        self.amount = amount
-        self.unit = unit
+    def __init__(self, amount, unit, ceiling, rows=None, confirm_above=0):
+        super().__init__(amount, unit, rows=rows)
         self.ceiling = ceiling
+        self.confirm_above = confirm_above
 
     @property
     def over(self):
         return self.ceiling > 0 and self.amount > self.ceiling
+
+    @property
+    def asks(self):
+        """Past the data source's line: run only once the person has said yes."""
+        return self.confirm_above > 0 and self.amount > self.confirm_above
 
     def refusal(self):
         """
@@ -70,33 +58,40 @@ class Estimate:
             "and ask again. `explain_query` shows the plan.".format(self.described, self.described_ceiling)
         )
 
-    @property
-    def described(self):
-        return _describe(self.amount, self.unit)
+    def question(self, source_name, token):
+        """
+        What the model is told when the person must decide.
+
+        Phrased for the model to pass on, with the figure, the line, and the
+        exact way to say yes -- and the instruction not to say it on their
+        behalf, which a token cannot enforce but can make unmistakable.
+        """
+        rows = " and about {:,} rows".format(self.rows) if self.rows else ""
+        return (
+            "Not run yet: {source} estimates {figure}{rows} for this query, above the {line} this data "
+            "source asks a person about. Ask the user whether to run it, telling them that figure. Only if "
+            "they say yes, call run_query again with the same sql and data_source and "
+            '"confirm": "{token}". Do not confirm on their behalf. To avoid the question, narrow the '
+            "query -- fewer columns, a shorter period, or an aggregate instead of rows."
+        ).format(
+            source=source_name,
+            figure=self.described,
+            rows=rows,
+            line=costs.describe(self.confirm_above, self.unit),
+            token=token,
+        )
 
     @property
     def described_ceiling(self):
-        return _describe(self.ceiling, self.unit)
-
-
-def _describe(amount, unit):
-    if unit == "bytes":
-        return _bytes(amount)
-    return "a plan cost of {:,.0f}".format(amount)
-
-
-def _bytes(count):
-    for suffix, size in (("TB", 1024**4), ("GB", 1024**3), ("MB", 1024**2)):
-        if count >= size:
-            return "{:.1f} {} scanned".format(count / size, suffix)
-    return "{:,.0f} bytes scanned".format(count)
+        return costs.describe(self.ceiling, self.unit)
 
 
 def ceiling_for(source):
     """The ceiling in this engine's own unit, or 0 for no ceiling."""
-    if source.type in PLAN_COST_TYPES:
+    unit = costs.unit_for(source)
+    if unit == costs.COST:
         return settings.MCP_MAX_QUERY_COST
-    if source.type in BYTES_TYPES:
+    if unit == costs.BYTES:
         return settings.MCP_MAX_QUERY_BYTES
     return 0
 
@@ -110,78 +105,15 @@ def estimate(source, sql, run):
     process.
 
     None means "no answer", and no answer must never be a refusal. An engine
-    that has no estimate, a ceiling nobody set, an EXPLAIN that failed because
-    the SQL is wrong: all three end here, and in all three the right next step
-    is to let the query run and fail on its own terms rather than to refuse it
-    with a reason that is not true.
+    that has no estimate, no line drawn, an EXPLAIN that failed because the SQL
+    is wrong: all end here, and in all of them the right next step is to let
+    the query run and fail on its own terms.
     """
     ceiling = ceiling_for(source)
-    if ceiling <= 0:
+    confirm = costs.confirm_above(source)
+    if ceiling <= 0 and confirm <= 0:
         return None
-
-    if source.type in PLAN_COST_TYPES:
-        amount = _plan_cost(source, sql, run)
-        return Estimate(amount, "cost", ceiling) if amount is not None else None
-    if source.type in BYTES_TYPES:
-        amount = _dry_run_bytes(source, sql)
-        return Estimate(amount, "bytes", ceiling) if amount is not None else None
-    return None
-
-
-def _plan_cost(source, sql, run):
-    """
-    The plan's total cost, from `EXPLAIN (FORMAT JSON)`.
-
-    JSON rather than parsing the text plan, which varies by version and by
-    locale. The caller has already established the SQL is a read -- `EXPLAIN`
-    in front of a statement that is not would execute it.
-    """
-    result, error = run("EXPLAIN (FORMAT JSON) {}".format(sql))
-    if error or not result:
-        logger.debug("no plan cost for %s: %s", source.name, error)
+    found = costs.estimate(source, sql, run)
+    if found is None:
         return None
-    try:
-        # `run` hands back a QueryResult row, not the dict this once expected:
-        # `.get` on it raised AttributeError, the caller logged "could not
-        # estimate", and every query went through uncapped.
-        data = getattr(result, "data", result)
-        if isinstance(data, str):
-            data = json.loads(data)
-        rows = (data or {}).get("rows") or []
-        if not rows:
-            # An EXPLAIN that came back with no plan at all. Said quietly and
-            # on purpose: it is an answer we cannot use, not a fault of ours,
-            # and a traceback behind every one of them would send somebody
-            # looking for a bug in this file.
-            logger.debug("an empty plan from %s", source.name)
-            return None
-        plan = list(rows[0].values())[0]
-        if isinstance(plan, str):
-            plan = json.loads(plan)
-        if isinstance(plan, list):
-            plan = plan[0]
-        return float(plan["Plan"]["Total Cost"])
-    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
-        # A plan we cannot read is not a plan we should refuse on.
-        logger.warning("could not read a plan cost from %s", source.name, exc_info=True)
-        return None
-
-
-def _dry_run_bytes(source, sql):
-    """
-    Bytes BigQuery says it would scan, from a dry run.
-
-    Through the runner's own client, because a dry run is not a query: it
-    returns no rows, costs nothing, and is the number BigQuery bills on.
-    """
-    runner = source.query_runner
-    asker = getattr(runner, "dry_run_bytes", None)
-    if asker is None:
-        # An older runner, or one that has not been taught. Not a refusal.
-        logger.debug("%s has no dry run", source.type)
-        return None
-    try:
-        return asker(sql)
-    except Exception:
-        logger.warning("a BigQuery dry run failed for %s", source.name, exc_info=True)
-        return None
+    return Estimate(found.amount, found.unit, ceiling, rows=found.rows, confirm_above=confirm)

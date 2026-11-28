@@ -233,13 +233,20 @@ TOOLS = [
         "name": "run_query",
         "title": "Run SQL and return rows",
         "description": (
-            "Run one read-only statement (SELECT, WITH, SHOW, DESCRIBE) and return up to {} rows. "
-            "Runs on a worker as this key's owner, and an administrator can cancel it. Check the plan "
-            "with explain_query first."
+            "Run one read-only statement (SELECT, WITH, SHOW, DESCRIBE) and return up to {} rows, on a "
+            "worker as this key's owner. Check the plan with explain_query first. An expensive query may "
+            "come back with its estimate instead: put it to the user, and pass `confirm` only if they agree."
         ).format(ROW_LIMIT),
         "inputSchema": {
             "type": "object",
-            "properties": {"sql": {"type": "string"}, "data_source": {"type": "string"}},
+            "properties": {
+                "sql": {"type": "string"},
+                "data_source": {"type": "string"},
+                "confirm": {
+                    "type": "string",
+                    "description": "The token from a cost question, once the user has said yes. Never on your own.",
+                },
+            },
             "required": ["sql", "data_source"],
         },
     },
@@ -1620,15 +1627,18 @@ def tool_explain_query(user, org, arguments):
     return _text("Plan from {}:\n\n{}".format(source.name, _rows_as_text(result, limit=100)))
 
 
-def _over_the_ceiling(user, source, sql):
+def _over_the_ceiling(user, source, sql, confirm=None):
     """
-    The refusal, or None.
+    What to say instead of running the query, as `(text, is_error)`, or None.
 
-    Never raises and never refuses on an answer it did not get: an engine with
-    no estimate, a ceiling nobody set, or an EXPLAIN that failed all mean "let
-    it run". Refusing a query for a reason that is not true would be worse than
-    running an expensive one.
+    A refusal past the install's ceiling; a question past the data source's
+    line, unless `confirm` is the token that question handed out for this very
+    query. Never raises and never stops a query on an answer it did not get: an
+    engine with no estimate, no line drawn, or an EXPLAIN that failed all mean
+    "let it run". Stopping a query for a reason that is not true would be worse
+    than running an expensive one.
     """
+    from sqldesk import costs
     from sqldesk.mcp import cost
 
     def run(statement):
@@ -1639,15 +1649,21 @@ def _over_the_ceiling(user, source, sql):
     except Exception:
         logger.warning("could not estimate the cost of a query on %s", source.name, exc_info=True)
         return None
-    if estimate is None or not estimate.over:
+    if estimate is None:
         return None
-    logger.info(
-        "mcp refused a query on %s: %s over a limit of %s",
-        source.name,
-        estimate.described,
-        estimate.described_ceiling,
-    )
-    return estimate.refusal()
+    if estimate.over:
+        logger.info(
+            "mcp refused a query on %s: %s over a limit of %s",
+            source.name,
+            estimate.described,
+            estimate.described_ceiling,
+        )
+        return estimate.refusal(), True
+    if estimate.asks and not costs.confirmed(confirm, user.id, source.id, sql):
+        logger.info("mcp asked before a query on %s: %s", source.name, estimate.described)
+        # Not an error: nothing went wrong, a person has to decide.
+        return estimate.question(source.name, costs.confirmation_token(user.id, source.id, sql)), False
+    return None
 
 
 def tool_run_query(user, org, arguments):
@@ -1662,9 +1678,10 @@ def tool_run_query(user, org, arguments):
     # than the limited form below: a `LIMIT` does not make a full scan cheap,
     # and estimating the limited query would let one through on a number that
     # is not the one that matters.
-    too_dear = _over_the_ceiling(user, source, sql)
+    too_dear = _over_the_ceiling(user, source, sql, confirm=arguments.get("confirm"))
     if too_dear:
-        return {"content": [{"type": "text", "text": too_dear}], "isError": True}
+        text, is_error = too_dear
+        return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
     # A ceiling on the outermost query, in the source's own dialect, whatever
     # LIMIT the SQL already has. Where that cannot be done, the editor's own

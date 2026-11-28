@@ -1,10 +1,12 @@
 import datetime
 import json
 import os
+import re
 from unittest import mock
 
 from sqldesk import mcp, models, settings, utils
 from sqldesk.handlers.mcp import MyMcpResource
+from sqldesk.utils.configuration import ConfigurationContainer
 from tests import BaseTestCase
 
 
@@ -1562,6 +1564,86 @@ class TestSayingTheCatalogIsOld(McpTestCase):
 
             self.assertIn("orders(id int", text)
             self.assertNotIn("Warning", text)
+
+
+class TestAskingBeforeAnExpensiveQuery(McpTestCase):
+    """
+    "every MCP ask should analyze and ask user if he is okay with cost if it
+    is crazy high." An agent cannot show a dialog, so past a data source's line
+    it is handed the estimate and a token, and the query runs only when it
+    comes back with that token -- for that SQL, from that person.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.source = self.factory.create_data_source(
+            name="Warehouse",
+            type="pg",
+            group=self.factory.default_group,
+            options=ConfigurationContainer({"dbname": "test", "confirm_cost_above": 1000}),
+        )
+        self.ran = []
+
+    def call(self, sql="select * from orders", confirm=None):
+        arguments = {"sql": sql, "data_source": "Warehouse"}
+        if confirm is not None:
+            arguments["confirm"] = confirm
+        body = json.loads(self.post(rpc("tools/call", {"name": "run_query", "arguments": arguments})).data)
+        return body["result"]
+
+    def answering(self, plan_cost):
+        def run(user, source, statement, timeout=None):
+            if "FORMAT JSON" in statement:
+                return {"rows": [{"QUERY PLAN": [{"Plan": {"Total Cost": plan_cost, "Plan Rows": 42}}]}]}, None
+            self.ran.append(statement)
+            return {"columns": [{"name": "n"}], "rows": [{"n": 1}]}, None
+
+        return mock.patch("sqldesk.mcp._on_a_worker", side_effect=run)
+
+    def token_in(self, text):
+        return re.search(r'"confirm": "([0-9a-f]+)"', text).group(1)
+
+    def test_past_the_line_nothing_runs_and_the_person_is_asked(self):
+        with self.answering(plan_cost=50_000):
+            result = self.call()
+
+        text = result["content"][0]["text"]
+        self.assertFalse(result["isError"])
+        self.assertIn("50,000", text)
+        self.assertIn("Ask the user", text)
+        self.assertIn("Do not confirm on their behalf", text)
+        self.assertEqual([], self.ran)
+
+    def test_with_the_token_it_runs(self):
+        with self.answering(plan_cost=50_000):
+            token = self.token_in(self.call()["content"][0]["text"])
+            result = self.call(confirm=token)
+
+        self.assertFalse(result["isError"])
+        self.assertEqual(1, len(self.ran))
+
+    def test_a_token_for_one_query_is_not_a_yes_to_another(self):
+        with self.answering(plan_cost=50_000):
+            token = self.token_in(self.call("select * from orders")["content"][0]["text"])
+            result = self.call("select * from orders, lineitem", confirm=token)
+
+        self.assertIn("Ask the user", result["content"][0]["text"])
+        self.assertEqual([], self.ran)
+
+    def test_under_the_line_it_just_runs(self):
+        with self.answering(plan_cost=10):
+            result = self.call()
+
+        self.assertFalse(result["isError"])
+        self.assertEqual(1, len(self.ran))
+
+    def test_the_ceiling_still_refuses_whatever_the_token(self):
+        with mock.patch("sqldesk.settings.MCP_MAX_QUERY_COST", 20_000):
+            with self.answering(plan_cost=50_000):
+                result = self.call(confirm="anything")
+
+        self.assertTrue(result["isError"])
+        self.assertIn("Not run", result["content"][0]["text"])
 
 
 class TestRefusingAQueryThatCostsTooMuch(McpTestCase):

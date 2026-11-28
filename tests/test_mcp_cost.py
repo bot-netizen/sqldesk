@@ -141,7 +141,7 @@ class TestAPlanCost(CostTestCase):
         # at stake is a warning with a traceback for an engine answer we simply
         # cannot use.
         with mock.patch("sqldesk.settings.MCP_MAX_QUERY_COST", 1000):
-            with self.assertNoLogs("sqldesk.mcp.cost", level="WARNING"):
+            with self.assertNoLogs("sqldesk.costs", level="WARNING"):
                 cost.estimate(self.source(), "select 1", lambda sql: ({"rows": []}, None))
 
 
@@ -197,7 +197,7 @@ class TestBigQueryBytes(CostTestCase):
 
         with mock.patch("sqldesk.settings.MCP_MAX_QUERY_BYTES", 1_000_000):
             with self.with_runner(source, mock.Mock(spec=[])):
-                with self.assertNoLogs("sqldesk.mcp.cost", level="WARNING"):
+                with self.assertNoLogs("sqldesk.costs", level="WARNING"):
                     cost.estimate(source, "select 1", lambda sql: plan(1))
 
     def test_whereas_a_dry_run_that_broke_is_worth_a_warning(self):
@@ -210,7 +210,7 @@ class TestBigQueryBytes(CostTestCase):
 
         with mock.patch("sqldesk.settings.MCP_MAX_QUERY_BYTES", 1_000_000):
             with self.with_runner(source, runner):
-                with self.assertLogs("sqldesk.mcp.cost", level="WARNING") as logs:
+                with self.assertLogs("sqldesk.costs", level="WARNING") as logs:
                     cost.estimate(source, "select 1", lambda sql: plan(1))
 
         self.assertIn("dry run failed", logs.output[0])
