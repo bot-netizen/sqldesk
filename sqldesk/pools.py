@@ -348,3 +348,55 @@ def release(pool, holder):
         redis_connection.hdel(_key(pool), str(holder))
     except Exception:
         logger.warning("could not release %s from pool %s", holder, pool, exc_info=True)
+
+
+def _holder(holder, weight, feature, owner):
+    """One entry in a pool, as the admin page shows it."""
+    return {"holder": holder, "weight": weight, "feature": feature, "owner": owner}
+
+
+def overview(data_sources, now=None):
+    """
+    Every pool these data sources draw from, and what is holding it right now.
+
+    "3 of 8 slots on Warehouse" -- the question a person asks when a query is
+    waiting, which until now had an answer only in Redis. Read from Redis and
+    the data sources' own settings; never the warehouse, so the page can be
+    refreshed every few seconds while somebody waits.
+    """
+    now = now or time.time()
+    by_pool = {}
+    for source in data_sources:
+        name = pool_for(source)
+        entry = by_pool.setdefault(name, {"name": name, "data_sources": [], "_source": source})
+        entry["data_sources"].append({"id": source.id, "name": source.name, "paused": bool(source.paused)})
+
+    pools = []
+    for name, entry in sorted(by_pool.items()):
+        limit = budget(name, entry.pop("_source"))
+        holders = held(name, now)
+        in_use_now = sum(weight for weight, _, _ in holders.values())
+        features = {}
+        for kind in settings.QUERY_POOL_SHARES or SHARES:
+            floor, ceiling = shares(kind)
+            features[kind] = {
+                "in_use": 0,
+                "floor": _slots(floor, limit) if limit else None,
+                "ceiling": _slots(ceiling, limit) if limit else None,
+            }
+        for weight, feature, _ in holders.values():
+            features.setdefault(feature, {"in_use": 0, "floor": None, "ceiling": None})
+            features[feature]["in_use"] += weight
+        entry.update(
+            {
+                "limit": limit if limit and limit > 0 else None,
+                "in_use": in_use_now,
+                "features": features,
+                "holders": sorted(
+                    (_holder(holder, weight, feature, owner) for holder, (weight, feature, owner) in holders.items()),
+                    key=lambda h: (-h["weight"], h["holder"]),
+                ),
+            }
+        )
+        pools.append(entry)
+    return pools

@@ -1,6 +1,7 @@
 from unittest import mock
 
-from sqldesk import pools, settings
+from sqldesk import models, pools, settings
+from sqldesk.utils.configuration import ConfigurationContainer
 from tests import BaseTestCase
 
 
@@ -447,3 +448,67 @@ class TestTheCeilingAndTheReservationAreSeparateRules(PoolTestCase):
             got = [pools.acquire("warehouse", "agent-{}".format(i), limit=8, feature="mcp") for i in range(8)]
 
         self.assertEqual(4, len([one for one in got if one is None]))
+
+
+class TestWhatIsHoldingEachPool(PoolTestCase):
+    """
+    "3 of 8 slots on Warehouse" -- the question asked while a query waits,
+    which until now had an answer only in Redis.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.source = self.factory.create_data_source(
+            name="Warehouse", options=ConfigurationContainer({"dbname": "x", "query_slots": 8})
+        )
+        self.pool = pools.pool_for(self.source)
+
+    def test_the_budget_what_is_held_and_by_whom(self):
+        pools.acquire(self.pool, "job-a", weight=2, owner="ana", limit=8, feature="interactive")
+        pools.acquire(self.pool, "job-b", weight=1, owner="bot", limit=8, feature="mcp")
+
+        mine = [p for p in pools.overview([self.source]) if p["name"] == self.pool][0]
+
+        self.assertEqual(8, mine["limit"])
+        self.assertEqual(3, mine["in_use"])
+        self.assertEqual(2, mine["features"]["interactive"]["in_use"])
+        self.assertEqual(1, mine["features"]["mcp"]["in_use"])
+        self.assertEqual(2, mine["features"]["mcp"]["ceiling"])
+        self.assertEqual(["job-a", "job-b"], [h["holder"] for h in mine["holders"]])
+        self.assertEqual("ana", mine["holders"][0]["owner"])
+        self.assertEqual([{"id": self.source.id, "name": "Warehouse", "paused": False}], mine["data_sources"])
+
+    def test_two_sources_on_one_pool_are_one_entry(self):
+        other = self.factory.create_data_source(
+            name="Warehouse (analytics)", options=ConfigurationContainer({"dbname": "x", "query_pool": "shared"})
+        )
+        again = self.factory.create_data_source(
+            name="Warehouse (readonly)", options=ConfigurationContainer({"dbname": "x", "query_pool": "shared"})
+        )
+
+        shared = [p for p in pools.overview([other, again]) if p["name"] == "shared"]
+        self.assertEqual(1, len(shared))
+        self.assertEqual(2, len(shared[0]["data_sources"]))
+
+    def test_an_unlimited_pool_says_so_rather_than_zero(self):
+        unlimited = self.factory.create_data_source(name="Toy")
+        with mock.patch("sqldesk.settings.QUERY_SLOTS_DEFAULT", 0):
+            entry = pools.overview([unlimited])[0]
+        self.assertIsNone(entry["limit"])
+
+    def test_the_admin_page_reads_it(self):
+        pools.acquire(self.pool, "job-a", weight=1, owner="ana", limit=8)
+        admin = self.factory.create_admin()
+        models.db.session.commit()
+
+        rv = self.make_request(
+            "get", "/api/admin/query_pools?data_source_id={}".format(self.source.id), user=admin, org=False
+        )
+
+        self.assertEqual(200, rv.status_code)
+        self.assertEqual([self.pool], [p["name"] for p in rv.json["pools"]])
+        self.assertEqual(1, rv.json["pools"][0]["in_use"])
+
+    def test_and_only_an_admin(self):
+        rv = self.make_request("get", "/api/admin/query_pools", user=self.factory.user, org=False)
+        self.assertEqual(403, rv.status_code)

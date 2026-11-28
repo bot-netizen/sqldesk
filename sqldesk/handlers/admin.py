@@ -122,6 +122,28 @@ def admin_audit():
     return json_response(get_audit(current_org.id, days=days))
 
 
+@routes.route("/api/admin/query_pools", methods=["GET"])
+@login_required
+@require_super_admin
+def admin_query_pools():
+    """
+    Each query pool's budget and what is holding it, now.
+
+    `data_source_id` narrows it to the one pool that source draws from, for
+    the data source's own page. Read from Redis only -- the page refreshes
+    every few seconds while somebody is waiting for a slot.
+    """
+    from sqldesk import pools
+
+    sources = models.DataSource.all(current_org)
+    wanted = request.args.get("data_source_id", type=int)
+    found = pools.overview(sources)
+    if wanted is not None:
+        names = {pools.pool_for(source) for source in sources if source.id == wanted}
+        found = [pool for pool in found if pool["name"] in names]
+    return json_response({"pools": found})
+
+
 @routes.route("/api/admin/queries/running", methods=["GET"])
 @login_required
 @require_super_admin
