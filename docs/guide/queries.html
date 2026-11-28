@@ -130,8 +130,12 @@ bytes they scanned.</p>
 <p>This costs nothing extra: the engine sends the figures back with the result. Engines that keep no
 such account show nothing here. SQLDesk does not run a second query to find out.</p>
 <p>If an administrator has set a price on the data source, the line also shows roughly what the run
-cost, for example &ldquo;&asymp; <strong>$0.08</strong>&rdquo;. That figure is at their price. It is
-not a bill.</p>
+cost, for example &ldquo;&asymp; <strong>$0.08</strong>&rdquo;, or &ldquo;less than $0.01&rdquo;.
+That figure is at their price. It is not a bill. The price is applied when the query runs, so a later
+change does not alter older results.</p>
+<p>The line is on by default. An administrator can turn it off for a data source with <em>Show what each
+run used</em>. That hides it on older results too, and stops it reaching AI clients. What each engine
+reports is in <a href="connectors.html#cost-by-engine">the connectors page</a>.</p>
 
 <h2 id="parameters">Parameters</h2>
 <p>Write <code>{{ name }}</code> in the SQL and a control appears. Press the settings icon beside it to

@@ -123,15 +123,15 @@ shown.</p>
 
 <h3 id="defaults">What is on when you change nothing</h3>
 <p>Everything that costs something while nobody is using it is off. A default install is five deployments and
-one volume, and the published image is the same size whichever of these you turn on &mdash; the only one with
-an image of its own is the renderer.</p>
+one volume, and the published image is the same size whichever of these you turn on &mdash; the only ones with
+an image of their own are the renderer and the notebook interpreter.</p>
 <table>
   <tr><th>Add-on</th><th>Chart value</th><th>Default</th><th>What it costs when on</th></tr>
   <tr><td>MCP &amp; Catalog</td><td><code>mcp.enabled</code></td><td class="ok">off</td><td>One worker, ~380 MB. A daily harvest job.</td></tr>
   <tr><td>Streams</td><td><code>streams.enabled</code></td><td class="ok">off</td><td>A worker deployment, ~280 MB per process, one process per topic that may consume at once. The shared volume.</td></tr>
   <tr><td>Uploads</td><td><code>uploads.enabled</code></td><td class="ok">off</td><td>The shared volume (5 Gi by default).</td></tr>
   <tr><td>Rendering</td><td><code>rendering.enabled</code></td><td class="ok">off</td><td>A second image, several hundred MB of Chromium, and memory in spikes.</td></tr>
-  <tr><td>Notebooks (Python cells)</td><td><code>notebooks.enabled</code></td><td class="ok">off</td><td>A second image and a pod holding one session per notebook in use. SQL cells need none of it.</td></tr>
+  <tr><td>Notebooks (Python and Scala cells)</td><td><code>notebooks.enabled</code></td><td class="ok">off</td><td>A second image and a pod holding one session per notebook in use; with Scala, a JVM of <code>notebooks.spark.scala.heap</code> per notebook. SQL cells need none of it.</td></tr>
   <tr><td>Bundled Postgres</td><td><code>postgres.enabled</code></td><td>on</td><td>Turn it <em>off</em> and point <code>postgres.external</code> at a managed database for anything real.</td></tr>
   <tr><td>Bundled Redis</td><td><code>redis.enabled</code></td><td>on</td><td>No volume: it holds queues, locks and a cache.</td></tr>
   <tr><td>Periodic worker</td><td><code>periodicWorker.enabled</code></td><td>on</td><td>One small process. Off puts its queues back on the query worker.</td></tr>
@@ -370,6 +370,13 @@ useful stops pandas and DuckDB loading at all &mdash; so size it as
 unable to connect, and the guarantee changes from &ldquo;cannot reach anything&rdquo; to &ldquo;cannot
 reach anything but the cluster&rdquo;. <a href="notebooks.html#spark">The notebooks page</a> has the
 rest.</p>
+<p>For <strong>Scala cells</strong>, run the interpreter from an image built with
+<code>Dockerfile.executor-scala</code> at your Spark Connect server&rsquo;s version. Set
+<code>notebooks.image</code> to it and <code>notebooks.spark.remote</code> to the server, with the same
+egress rule. Each notebook with a Scala session is a JVM of <code>notebooks.spark.scala.heap</code>
+(512m) inside that pod, counted in <code>notebooks.maxSessions</code>, so raise the memory limit to match.
+A cluster with Livy and no Connect server is <code>notebooks.spark.livy.url</code> instead, and needs no
+executor at all. <a href="notebooks.html#scala-cells">The notebooks page</a> has both.</p>
 
 <p>The renderer is a separate optional container (<code>rendering.enabled=true</code> in the chart, or the
 commented-out service in <code>compose.prod.yaml</code>). It reaches the application by the internal

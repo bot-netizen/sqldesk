@@ -315,6 +315,11 @@ nothing points at any more; how long they are kept is configurable.</p>
   <dt>Locks</dt>
   <dd>If five people open a dashboard at once, one job runs and the others wait on its result rather
     than each hammering the warehouse with the same SQL.</dd>
+  <dt>Query pool slots</dt>
+  <dd>How many queries each data source&rsquo;s <a href="administration.html#pools">pool</a> is running,
+    and who holds them. A slot expires unless the query holding it renews it, so a killed worker frees
+    its slots on its own. An estimate somebody asked for is kept here for 15 minutes, so the run that
+    follows is weighed by it without asking the warehouse again.</dd>
   <dt>Schema cache</dt>
   <dd>The table and column list shown by the editor's autocomplete, with a time to live. It is a cache
     in the real sense: losing it costs a refresh, not data.</dd>
@@ -342,6 +347,11 @@ passing, so the only symptom was staleness nobody could account for.</p>
 <p>A query a worker is running is cancellable, and bounded: fifteen minutes for a query somebody is
 waiting on, thirty for a scheduled one. Before 0.7.7 there was no limit at all, and a query against a
 warehouse that never answered held its worker until somebody noticed.</p>
+<p>Before it runs a query, a worker takes a slot in that data source&rsquo;s pool, or refuses with a
+sentence if the pool is full. A query that carries an estimate can take more than one slot. After the
+query, the worker keeps what the engine said the query used, priced at the data source&rsquo;s rates, with
+the result. Trino sends that with its last page, so there is no second query. See
+<a href="connectors.html#cost-by-engine">what each engine says about cost</a>.</p>
 
 <h2 id="the-scheduler">The scheduler</h2>
 <p>It watches the clock and puts due work on the queue — scheduled query refreshes, live dashboards,
@@ -393,6 +403,28 @@ flushes; readers open read-only and wait out a flush rather than failing on one.
 query pays to infer its schema — and the next query that names it brings it back. The file itself is
 never touched by that.</p>
 
+<h2 id="interpreter">The notebook interpreter</h2>
+<p>An optional container, off by default, for <a href="notebooks.html">notebook</a> cells that are code.
+It exists so that nobody&rsquo;s code runs in a worker, the process holding every data source&rsquo;s
+decrypted credentials. The workers call it over HTTP with a token. It holds no credentials and calls
+nothing back.</p>
+<dl>
+  <dt>A Python session</dt>
+  <dd>A child process per notebook, with ceilings of its own, which keeps the notebook&rsquo;s variables
+    between cells. Its data arrives from earlier cells as Parquet, so it needs no route anywhere.</dd>
+  <dt>A Scala session</dt>
+  <dd>In the Scala image only: a JVM per notebook running the Scala compiler&rsquo;s own interpreter, with
+    <code>spark</code> a Spark Connect session on your cluster. The Scala compiles here. The cluster receives
+    the plans its DataFrames make, and the classes of any lambda or UDF, and runs them. This is the one
+    case where the container needs a route out: to the Connect server, and nowhere else.</dd>
+  <dt>Or Livy</dt>
+  <dd>For a cluster with Livy and no Connect server, the workers send Scala to Livy themselves, and the
+    interpreter is not involved.</dd>
+</dl>
+<p>Stop is a signal: to a Python child it is an interrupt, and to a Scala session it is a cancel of
+everything that session is running on the cluster. Either way the notebook&rsquo;s values survive. A cell
+that will not stop is ended with its session.</p>
+
 <h2 id="streams">Streams — Kafka, and what a window means</h2>
 <p>A Kafka topic is not a table and SQLDesk does not pretend otherwise. What it keeps is a
 <strong>window</strong>: the last few minutes of a topic, held in DuckDB, queryable with ordinary SQL.</p>
@@ -431,10 +463,12 @@ whose credentials it holds</strong> — the same data sources, the same permissi
   <dd>A model exploring a warehouse writes a great many queries. They go on the <code>mcp</code> queue,
     served by workers that take nothing else, so a model cannot slow down a dashboard somebody is
     watching.</dd>
-  <dt>A cost ceiling, from the engine's own estimate</dt>
+  <dt>A cost ceiling and a question, from the engine's own estimate</dt>
   <dd>Optional. Where the engine will say what a query costs before running it — a plan cost from the
-    Postgres family, dry-run bytes from BigQuery — <code>run_query</code> can refuse above a limit and
-    tell the model the figure. No estimate is never a refusal.</dd>
+    Postgres family and Vertica, bytes from Trino and BigQuery — <code>run_query</code> can refuse above
+    an install-wide limit, or, above a data source's own line, hand the figure back for the model to put
+    to its person before it runs. No estimate is never a refusal. After a query runs, its answer ends
+    with what the engine says the query used.</dd>
 </dl>
 <p><strong>No AI component sits between your browser and your data.</strong> Nothing is sent to a model
 by SQLDesk; a model asks SQLDesk, and SQLDesk answers from the data sources that model's user may
@@ -513,6 +547,7 @@ same query while the second was still going.</p>
     <a href="#the-scheduler">The scheduler</a>
     <a href="#what-happens-when-you-open-a-dashboard">What happens when you open a dashboard</a>
     <a href="#duckdb">DuckDB — the second database</a>
+    <a href="#interpreter">The notebook interpreter</a>
     <a href="#streams">Streams — Kafka, and what a window means</a>
     <a href="#mcp">MCP — where the AI pieces sit</a>
     <a href="#glossary">The words, and what they mean</a>

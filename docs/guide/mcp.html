@@ -249,8 +249,8 @@ happens the model has moved on. So <code>run_query</code> can be given a limit, 
 checked against is <strong>the engine&rsquo;s own</strong> &mdash; never a guess from the SQL.</p>
 <table>
   <tr><th>Setting</th><th>Applies to</th></tr>
-  <tr><td><code>SQLDESK_MCP_MAX_QUERY_COST</code></td><td>Postgres and its family, from <code>EXPLAIN (FORMAT JSON)</code>. Arbitrary units &mdash; a sequential page fetch is 1.0 &mdash; so the figure is one you arrive at by looking at your own queries. Comparable between queries on one database, which is all it has to be.</td></tr>
-  <tr><td><code>SQLDESK_MCP_MAX_QUERY_BYTES</code></td><td>BigQuery, from a dry run. This is what BigQuery bills on, so it is the one estimate here that is money rather than a proxy for it.</td></tr>
+  <tr><td><code>SQLDESK_MCP_MAX_QUERY_COST</code></td><td>Postgres and its family, from <code>EXPLAIN (FORMAT JSON)</code>, and Vertica, from its <code>EXPLAIN</code>. Arbitrary units &mdash; on Postgres a sequential page fetch is 1.0 &mdash; so the figure is one you arrive at by looking at your own queries. Comparable between queries on one database, which is all it has to be.</td></tr>
+  <tr><td><code>SQLDESK_MCP_MAX_QUERY_BYTES</code></td><td>BigQuery, from a dry run: what BigQuery bills on, so the one estimate here that is money rather than a proxy for it. And Trino, from <code>EXPLAIN (TYPE IO, FORMAT JSON)</code>: the bytes its table scans are expected to return.</td></tr>
 </table>
 <p>Both default to <code>0</code>, which is no limit. A figure we picked would refuse reasonable work on one
 warehouse and allow ruinous work on another.</p>
@@ -261,22 +261,23 @@ to be written again for each of the thirty-five connectors. The same rule covers
 Refusing a query for a reason that is not true is worse than running an expensive one.</p>
 <p>A refusal says the estimate, the limit and what to do about it, so the next query the model writes can be
 narrower rather than another guess.</p>
-<p>Trino (bytes, from <code>EXPLAIN (TYPE IO)</code>) and Vertica (plan cost) are estimated as well, against
-the bytes and the plan-cost limit respectively.</p>
+<p>What each engine estimates, and what it reports after a run, is in
+<a href="connectors.html#cost-by-engine">the connectors page</a>.</p>
 
 <h3 id="cost-question">Asking you before an expensive query</h3>
 <p>A ceiling refuses whoever asks. Below it, a data source can draw a second line: <strong>Ask AI clients
 first above</strong>, on the data source&rsquo;s page. Past it, <code>run_query</code> runs nothing. It hands
 the agent the engine&rsquo;s estimate and a token, and tells it to put the figure to you; the query runs
 only when the agent calls again with that token. The token is good for that SQL, from that person, on that
-data source, for a quarter of an hour &mdash; a yes to one query is not a yes to a bigger one.</p>
+data source, and lapses within half an hour &mdash; a yes to one query is not a yes to a bigger one.</p>
 <p>A token cannot prove the agent asked; the instruction it is given says not to answer for you, and a
 client that ignores it is one you can see doing so in the <a href="#audit">audit</a>. With no line drawn,
 nothing is estimated for agents at all.</p>
 <p>After a query runs, <code>run_query</code> ends its rows with a line saying what the query used, on
 engines that report it: &ldquo;Used: CPU 2 m 14 s, read 5.0 GB (600,037,902 rows), peak memory 1.2
 GB, about $0.08 at this data source&rsquo;s prices.&rdquo; An agent learns what its queries cost as it
-works, not from the bill. See <a href="queries.html#usage">what a query used</a>.</p>
+works, not from the bill. Where an administrator turned <em>Show what each run used</em> off for the data
+source, the line is not there. See <a href="queries.html#usage">what a query used</a>.</p>
 
 <h2 id="tools">The tools</h2>
 <p>Eighteen, and the order matters. The first question is not "what SQL should I write" but "has

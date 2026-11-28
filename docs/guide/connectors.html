@@ -134,6 +134,10 @@ able to write new queries against the source.</p>
     mid-result leaves the query running that long.</li>
   <li>A result past the <a href="deploying.html#result-limit">result limit</a> is cut short and the
     rest of the query is cancelled on Trino, not left running.</li>
+  <li><strong>After each query, the result line shows what Trino says it used</strong>: CPU time across
+    the cluster and the data read. Hover over it for rows read, peak memory, time queued and running,
+    nodes, spill to disk, and the query id to look up in Trino&rsquo;s own web UI. Trino sends these
+    with the result, so showing them costs nothing. See <a href="#cost-by-engine">below</a>.</li>
 </ul>
 
 <h3 id="vertica">Vertica</h3>
@@ -141,6 +145,31 @@ able to write new queries against the source.</p>
 Doubles come back exact rather than rounded to 15 digits. One difference to know: a year-month
 interval reads as days (fourteen months is &ldquo;420 days&rdquo;). Cancel and the query time limit
 stop the query on Vertica too.</p>
+<p>Vertica can estimate a query before it runs (a plan cost and rows, from its <code>EXPLAIN</code>).
+It shows no usage line afterwards: its figures for a finished query would take a second query
+against <code>v_monitor</code> after every run.</p>
+
+<h3 id="cost-by-engine">What each engine says about cost</h3>
+<p>SQLDesk never guesses what a query costs. It shows what the engine itself says, before a run where the
+engine can estimate, and after a run where the engine sends an account back with the result. An engine
+that does neither shows neither.</p>
+<table>
+  <tr><th>Engine</th><th>Before it runs (<a href="queries.html#estimate-cost">estimate</a>)</th><th>After it runs (<a href="queries.html#usage">what it used</a>)</th></tr>
+  <tr><td>Trino</td><td>Bytes and rows read, from <code>EXPLAIN (TYPE IO, FORMAT JSON)</code>. A table with no
+    statistics gives no estimate. Zero bytes with no row count also counts as no estimate, because
+    <code>count(*)</code> reads no column data.</td><td>CPU time, rows and bytes read, peak memory, time queued and
+    running, nodes, spill, query id</td></tr>
+  <tr><td>BigQuery</td><td>Bytes, from a dry run: what it bills</td><td>Bytes processed</td></tr>
+  <tr><td>Athena, Azure Data Explorer, CloudWatch Insights</td><td>&mdash;</td><td>Bytes scanned</td></tr>
+  <tr><td>Postgres, Redshift, CockroachDB, TimescaleDB, Greenplum, RisingWave</td><td>Plan cost and rows,
+    from <code>EXPLAIN (FORMAT JSON)</code>. Comparable between queries on one database, meaningless across
+    two.</td><td>&mdash;</td></tr>
+  <tr><td>Vertica</td><td>Plan cost and rows, from <code>EXPLAIN</code></td><td>&mdash;</td></tr>
+  <tr><td>Everything else</td><td>&mdash;</td><td>&mdash;</td></tr>
+</table>
+<p>On each data source, an administrator chooses whether people may ask for an estimate (off by default),
+whether results show what they used (on by default), and a price per CPU hour and per TB read to turn usage
+into money. See <a href="administration.html#pools-per-source">the data source&rsquo;s settings</a>.</p>
 
 <h3 id="promql">Prometheus and Mimir: what you write is PromQL</h3>
 <p>These are not SQL sources. What you type in the editor is a PromQL expression, and SQLDesk says so

@@ -445,11 +445,13 @@ footer a:hover{color:var(--accent-ink);text-decoration:underline}
       <div class="panel-text">
         <p class="eyebrow">Notebooks &middot; beta</p>
         <h3>The work a saved query cannot hold.</h3>
-        <p>A chain of cells in SQL and Python. Pull from one data source, join it to another, reshape it
-           in pandas and chart it &mdash; with the permissions, result store and scheduler you already have.</p>
+        <p>A chain of cells in SQL, Python and Scala. Pull from one data source, join it to another, reshape it
+           in pandas or on your Spark cluster, and chart it &mdash; with the permissions, result store and scheduler
+           you already have.</p>
         <ul class="points">
           <li>Cells are named, never numbered: a later cell reads an earlier one by name.</li>
           <li>A Python cell computes and cannot query, so no credential ever reaches the interpreter.</li>
+          <li>A Scala cell runs on your Spark cluster, through Spark Connect or Livy.</li>
           <li>A cell whose inputs have changed says it is stale, and is left exactly as it was.</li>
         </ul>
         <p class="more"><a href="guide/notebooks.html">Notebooks, in the guide &rarr;</a></p>

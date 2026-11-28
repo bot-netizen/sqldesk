@@ -312,6 +312,16 @@ footer a{color:var(--muted)}
        including what to do when you upgrade.</p>
     <div class="items">
       <div class="item">
+        <div class="item-h"><h3 id="next">Next 0.8 release &mdash; not yet released</h3><span class="st st-progress">In progress</span></div>
+        <p class="sub">Built on release/0.8 since 14 November 2026</p>
+        <ul class="points">
+          <li>What a query used, under its result: CPU time and data read on Trino, bytes scanned on BigQuery and Athena, priced at a rate an administrator sets on the data source. Agents see the same line from MCP.</li>
+          <li>What a query will cost, before it runs: the engine&rsquo;s own estimate, offered in the editor only on data sources where an administrator turns it on. Over a data source&rsquo;s line, MCP asks the person before running.</li>
+          <li>Scala cells in notebooks, on Spark Connect through the executor, with Livy for clusters that have no Connect server.</li>
+          <li>Query pools weighed by cost and shown live on the data source page and Admin &rarr; Query Pools; the bar chart tooltip bolds the bar under the cursor.</li>
+        </ul>
+      </div>
+      <div class="item">
         <div class="item-h"><h3 id="v0-8-7">0.8.7 &mdash; Never Silent</h3><span class="st st-shipped">Shipped</span></div>
         <p class="sub">14 November 2026</p>
         <ul class="points">

@@ -44,8 +44,12 @@ charge you for them.
 - **Dashboards** — arrange visualizations, filter across them, export a one-page report as PDF or image
 - **Alerts** — trigger on a query result and notify Slack, email, PagerDuty, webhooks and more
 - **Permissions** — groups, per-data-source access, view-only roles, shareable public links
-- **Notebooks** (beta) — chains of SQL and Python cells, named rather than numbered, over the same data sources,
-  permissions and scheduler; a Python cell computes on the cells above it and never holds a credential
+- **Notebooks** (beta) — chains of SQL, Python and Scala cells, named rather than numbered, over the same data
+  sources, permissions and scheduler; a Python cell computes on the cells above it and never holds a credential,
+  and a Scala cell runs on your Spark cluster through Spark Connect or Livy
+- **Query cost** — the engine's own estimate before a run, where an administrator offers it, and what the run
+  used afterwards (CPU and data read on Trino, bytes scanned on BigQuery), priced at rates you set; query pools
+  cap and weigh what each warehouse is given
 - **Kafka streams** — a cluster is a data source and its topics are tables: SQL over a live window, charted and
   put on a dashboard, in JSON, Avro or Protobuf
 - **MCP** — an endpoint at `/mcp` with eighteen tools over your catalog, saved queries, dashboards and alerts:

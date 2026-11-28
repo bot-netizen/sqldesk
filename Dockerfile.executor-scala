@@ -19,7 +19,7 @@
 # carries Ubuntu's 3.10, on which duckdb 2.0.0 has no wheel. Measured, not
 # guessed. The JDK is Temurin's glibc build, which runs on Debian unchanged.
 #
-# About 750 MB more than Dockerfile.executor -- the JDK and Spark's jars --
+# About 700 MB more than Dockerfile.executor -- the JDK and Spark's jars --
 # which is why it is a separate image and Dockerfile.executor stays as it is.
 ARG SPARK_VERSION=4.0.1
 FROM apache/spark:${SPARK_VERSION}-scala2.13-java17-python3-ubuntu AS spark

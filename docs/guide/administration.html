@@ -233,6 +233,11 @@ development machine it filled the disk and took Postgres with it.</p>
   <tr><td><code>SQLDESK_METRICS_TOKEN</code></td><td>A bearer token a Prometheus scraper shows at <code>/metrics</code>. Empty &mdash; the default &mdash; means the endpoint is not mounted at all. See <a href="#metrics">below</a>.</td></tr>
   <tr><td><code>SQLDESK_NOTEBOOK_EXECUTOR_URL</code></td><td>Where the <a href="notebooks.html#interpreter">interpreter</a> for Python cells is. Empty means Python cells say so rather than running.</td></tr>
   <tr><td><code>SQLDESK_NOTEBOOK_EXECUTOR_TOKEN</code></td><td>What SQLDesk shows that interpreter. Both sides must match.</td></tr>
+  <tr><td><code>SQLDESK_NOTEBOOK_LIVY_URL</code></td><td>A cluster&rsquo;s Livy, for <a href="notebooks.html#scala-cells">Scala cells</a> where the executor has no Scala. Empty: Scala cells run on the executor&rsquo;s Spark Connect interpreter, or say they need a cluster.</td></tr>
+  <tr><td><code>SQLDESK_NOTEBOOK_LIVY_AUTH</code></td><td><code>user:password</code> for a Livy behind basic authentication. The chart reads it from a Secret.</td></tr>
+  <tr><td><code>SQLDESK_NOTEBOOK_LIVY_TIMEOUT</code>, <code>_START_TIMEOUT</code></td><td>Seconds a Scala statement may run on Livy (600), and a Livy session may take to start (180).</td></tr>
+  <tr><td><code>SQLDESK_NOTEBOOK_LIVY_ROWS</code></td><td>The most rows an earlier cell sends to a Scala cell, and a Scala cell brings back, 10,000 by default. It applies to Spark Connect as well as Livy.</td></tr>
+  <tr><td><code>SQLDESK_QUERY_ESTIMATE_WAIT_SECONDS</code></td><td>How long the editor waits for an <a href="queries.html#estimate-cost">estimate</a> before saying there is none, 20 by default.</td></tr>
   <tr><td><code>SQLDESK_DUCKDB_STORAGE_COMPATIBILITY</code></td><td>The storage format DuckDB writes, <code>v1.5.0</code> by default so a stream window or uploaded database stays readable by 0.7.x. <code>latest</code> takes the newer format and makes going back a one-way door. See <a href="#duckdb-format">below</a>.</td></tr>
 </table>
 
@@ -311,7 +316,8 @@ Snowflake bill.</p>
 <p>Every data source draws from a pool of its own unless it names another, so the default behaviour is a
 per-source ceiling with nothing to configure:</p>
 <pre><code>SQLDESK_QUERY_POOLS="warehouse=8,reporting=4,vendor-api=2"</code></pre>
-<p>Point a data source at one by setting <code>query_pool</code> in its options. <strong>Two data
+<p>Point a data source at one by naming it under <em>Shared pool</em> on the data source&rsquo;s page
+(<code>query_pool</code> in the API). <strong>Two data
 sources on one machine should name the same pool</strong> &mdash; <code>prod-readonly</code> and
 <code>prod-analytics</code> are two rows here and one warehouse, and capping each at eight hands that
 warehouse sixteen. A pool need not be a database: a rate-limited HTTP connector is the same kind of
@@ -350,6 +356,10 @@ must not suddenly cap an install that has run a nightly batch of thirty refreshe
   <li><strong>One pool slot per</strong> &mdash; a query that carries an estimate takes a slot for each of
     these (GB scanned, or plan cost), so a four-terabyte scan counts for more than a lookup. A query nobody
     estimated is one slot: nothing runs an <code>EXPLAIN</code> just to weigh it.</li>
+  <li><strong>Show what each run used</strong>: on by default. Under each result, and to AI clients, the
+    engine&rsquo;s own figures for the run, like CPU time and data read. Off, the worker stores none of
+    them and the page hides them on older results too. The setting only appears for engines that report
+    usage (<a href="connectors.html#cost-by-engine">which ones</a>).</li>
   <li><strong>Price per CPU hour</strong> and <strong>Price per TB read</strong>, with a
     <strong>Currency</strong>: whatever your contract says, converted to those units. With a price set,
     every result shows roughly <a href="queries.html#usage">what it cost</a>, and so does what MCP tells

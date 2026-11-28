@@ -287,6 +287,10 @@ that cell did not produce.</p>
 <p><strong>Stop</strong> cancels the cell that is running and does not start the next. It does not throw the
 notebook away: the variables earlier cells assigned are still there afterwards. A cell that ignores the
 interruption entirely is ended after a few seconds, and the page says that is what happened.</p>
+<p>A <strong>Scala</strong> cell&rsquo;s work is on the cluster, so stop cancels it there, and the cell says
+&ldquo;Stopped: the cell was cancelled on the cluster&rdquo;. Its session and values stay. A Scala cell busy in
+plain Scala rather than in Spark cannot hear a stop, so its interpreter is ended after 15 seconds. The next
+Scala cell then starts a fresh session and sends the earlier cells&rsquo; rows again.</p>
 
 <h2 id="schedule">Running it on a schedule</h2>
 <p>A published notebook can run itself on a <strong>cron expression</strong> &mdash; every morning before
@@ -314,7 +318,7 @@ same shape a dashboard&rsquo;s is.</p>
 <p>What is captured is the cells, not the page around them &mdash; and folded cells stay folded, because a
 notebook somebody tidied is the report they meant to send.</p>
 
-<h2 id="interpreter">Turning Python cells on</h2>
+<h2 id="interpreter">Turning Python and Scala cells on</h2>
 <p>Python runs in a container of its own &mdash; never in the worker, which is the process holding every
 data source&rsquo;s decrypted credentials. It is built and run only by installs that want it:</p>
 <pre><code>docker compose --profile notebooks up executor</code></pre>
@@ -322,6 +326,19 @@ data source&rsquo;s decrypted credentials. It is built and run only by installs 
 <code>SQLDESK_NOTEBOOK_EXECUTOR_TOKEN</code>. <strong>Deny that container egress</strong> and give it a
 memory limit: the design makes the first free, since a code cell has nothing it needs to reach, and the
 second is the real ceiling on what one cell can spend.</p>
+<p>For <strong>Scala cells</strong> as well, run the interpreter from the Scala image instead. It is the
+same service, Python cells included, with a JDK and Spark&rsquo;s jars added (about 700 MB more):</p>
+<pre><code>docker build -f Dockerfile.executor-scala \
+  --build-arg SPARK_VERSION=4.0.1 -t sqldesk-executor:scala .</code></pre>
+<p>Build it at your Spark Connect server&rsquo;s version and set <code>EXECUTOR_SPARK_REMOTE</code> to the
+server. The rest is in <a href="#scala-cells">A Scala cell</a>. The executor images are not published, so
+build whichever one you run.</p>
+<table>
+  <tr><th>In the Scala image</th><th>What it does</th></tr>
+  <tr><td><code>EXECUTOR_SCALA_HEAP</code></td><td>Each notebook&rsquo;s JVM heap, 512m by default; the chart sets it from <code>notebooks.spark.scala.heap</code>. Size the container&rsquo;s memory for <code>EXECUTOR_MAX_SESSIONS</code> of them, plus the Python sessions.</td></tr>
+  <tr><td><code>EXECUTOR_SCALA_START_SECONDS</code></td><td>How long a session may take to start, 120 by default. One starts in about five seconds against a reachable server.</td></tr>
+  <tr><td><code>EXECUTOR_SCALA_STOP_GRACE_SECONDS</code></td><td>How long stop waits for a cell to notice before ending its interpreter, 15 by default.</td></tr>
+</table>
 <p>Who may use notebooks at all is a <strong>permission an administrator grants per group</strong>, under
 Groups, like the other features.</p>
 
@@ -348,7 +365,9 @@ exactly.</p>
 <h2 id="limits">What a notebook will not do</h2>
 <ul>
   <li><strong>Write back to a data source.</strong> This release is read-and-look.</li>
-  <li><strong>Let a code cell query.</strong> Data comes from an earlier cell or not at all.</li>
+  <li><strong>Let a code cell query a data source.</strong> A Python cell&rsquo;s data comes from an
+  earlier cell or not at all. A Scala cell may also read the cluster&rsquo;s own tables, with the
+  cluster&rsquo;s credentials, never SQLDesk&rsquo;s.</li>
   <li><strong>Put a cell on a dashboard.</strong> See <a href="#charts">charts</a> for why.</li>
   <li><strong>Let two people edit at once.</strong> Last write wins, as it does for a query.</li>
   <li><strong>Alert on a cell.</strong> <a href="alerts.html">Alerts</a> watch a query; a notebook that
@@ -367,7 +386,7 @@ exactly.</p>
     <a href="#running">Running and stopping</a>
     <a href="#schedule">Running it on a schedule</a>
     <a href="#sharing">Sharing one</a>
-    <a href="#interpreter">Turning Python cells on</a>
+    <a href="#interpreter">Turning Python and Scala cells on</a>
     <a href="#limits">What a notebook will not do</a>
   </nav>
 </div>

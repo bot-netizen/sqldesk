@@ -1,5 +1,134 @@
 # Changelog
 
+## Unreleased (next 0.8 release)
+
+Built on `release/0.8` after 0.8.7 and not yet released or tagged. What a
+query costs, before it runs and after: the engine's own estimate when an
+administrator offers it, and what the engine says the query used, priced
+where an administrator set a price. Scala cells in notebooks, on Spark
+Connect. Query pools weighed by cost and shown live. No migrations.
+
+### What a query used, after it runs
+
+- **The result line shows what the engine reports the query used.** On Trino:
+  CPU time across the cluster and the data it read. Hovering shows the rest:
+  rows read, bytes from storage, peak memory, time queued and running, nodes,
+  spill to disk, and Trino's query id. BigQuery, Athena, Azure Data Explorer
+  and CloudWatch show the bytes they scanned, as before.
+- **It costs nothing extra.** Trino sends these totals with its last page of
+  results. Engines that keep no such account (Postgres, Vertica, the rest)
+  show no usage line, because finding out would take a second query after
+  every query.
+- **A price, if an administrator sets one.** Each data source can have a
+  price per CPU hour, a price per TB read (1024⁴ bytes, as BigQuery and Athena
+  bill), and a currency. A result then shows roughly what it cost, for
+  example "≈ CAD 0.08" or "less than $0.01". The price is applied when the
+  query runs, so changing it later does not rewrite older results. With no
+  price set, no money is shown.
+- **Agents see it too.** MCP's `run_query` ends its rows with a line such as
+  "Used: CPU 2.8 s, read 6,001,215 rows, less than CAD 0.01 at this data
+  source's prices."
+- **Show what each run used**, a setting on each data source, is on by
+  default. Turned off, the worker stores none of these figures and the page
+  hides them on older results too.
+
+### What a query will cost, before it runs
+
+- **Estimates come from the engine's own planner**, never a guess from the
+  SQL:
+  - Trino: bytes and rows read, from `EXPLAIN (TYPE IO, FORMAT JSON)`.
+  - BigQuery: bytes, from a dry run (what it bills).
+  - Postgres, Redshift and family: plan cost and rows, from
+    `EXPLAIN (FORMAT JSON)`.
+  - Vertica: plan cost and rows, from `EXPLAIN`.
+- **Offered per data source, off by default.** An administrator turns on
+  *Offer "Estimate cost" in the query editor* on a data source. Only then does
+  the editor show the **Estimate cost** box for it. A person who ticks the box
+  sees the estimate before running, with *Run it* and *Don't run*. The server
+  refuses estimates on sources where it is off.
+- **MCP asks before it spends.** Above a data source's *Ask AI clients first
+  above* line, `run_query` runs nothing. It returns the estimate and a token,
+  and the agent must put the figure to its person and call again with that
+  token. The token is tied to that SQL, that person and that data source, and
+  lapses within half an hour. The install-wide ceilings
+  (`SQLDESK_MCP_MAX_QUERY_COST`, `SQLDESK_MCP_MAX_QUERY_BYTES`) still refuse
+  outright, and now cover Trino and Vertica too.
+- New setting: `SQLDESK_QUERY_ESTIMATE_WAIT_SECONDS` (20) is how long the
+  editor waits for an estimate.
+
+### Query pools
+
+- **Weighed by cost.** With *One pool slot per* set on a data source, a query
+  that carries an estimate takes a slot for each step of that size, so a
+  four-terabyte scan counts for more than a lookup. A query nobody estimated
+  takes one slot. Nothing is estimated just to weigh it; an estimate somebody
+  asked for is remembered for 15 minutes.
+- **Never heavier than its kind of work may hold.** Found live: an MCP query
+  weighed more than the MCP share of the pool, so it could never start.
+- **On screen.** A data source's page shows its pool as it is now ("3 of 8
+  slots in use", and how much people, scheduled refreshes, notebooks and AI
+  clients each hold). **Admin → Query Pools** shows every pool, the sources
+  that share it, and every query holding a slot. It refreshes every five
+  seconds and reads only Redis.
+- **Set on the data source's page**, apart from its connection settings, so
+  saving the connection no longer drops them.
+
+### Notebooks: Scala cells
+
+- **Scala on Spark Connect, through the executor.** Build the executor from
+  `Dockerfile.executor-scala` at your Connect server's Spark version (4.0 or
+  later) and set `notebooks.spark.remote`. Each notebook gets a Scala
+  interpreter in the executor, with `spark` connected to the cluster and
+  `functions._` and `spark.implicits._` imported. The Scala compiles in the
+  executor and the cluster receives the plans, plus the classes of any lambda
+  or `udf`, so `map` and UDFs work.
+- **Livy as the fallback**, for clusters with Livy and no Connect server
+  (Spark 3, EMR, YARN): `notebooks.spark.livy.url`. With both set, Connect is
+  used.
+- Earlier cells a Scala cell names arrive as DataFrames, up to 10,000 rows. A
+  DataFrame the cell ends on becomes its table, for later SQL, Python or Scala
+  cells.
+- **Stop** cancels the cell's work on the cluster and keeps the session's
+  values. A cell busy in plain Scala rather than Spark is ended after 15
+  seconds.
+- Each notebook's interpreter is a JVM of `notebooks.spark.scala.heap`
+  (512 MB) and counts against `notebooks.maxSessions`.
+- New settings: `SQLDESK_NOTEBOOK_LIVY_URL`, `_AUTH`, `_TIMEOUT` (600),
+  `_START_TIMEOUT` (180) and `_ROWS` (10,000, the rows an earlier cell sends
+  either way). In the Scala executor: `EXECUTOR_SCALA_HEAP`,
+  `EXECUTOR_SCALA_START_SECONDS` (120) and
+  `EXECUTOR_SCALA_STOP_GRACE_SECONDS` (15).
+
+### Fixed
+
+- **Bar chart tooltip bolded the wrong series.** On a stacked bar, the
+  segment above the one under the cursor was bolded (pointing at red bolded
+  green). Grouped and horizontal bars could do the same, and moving up a
+  column kept the first answer. Bars are now measured as rectangles, and the
+  tooltip redraws as the cursor moves.
+- **Trino estimates:** a table read with zero bytes and no row count is now
+  "no estimate" rather than free. On `tpch` sf100, `count(*)` had been
+  estimated at 0 bytes for 600 million rows.
+- **Trino usage:** a connector that reports rows read but no bytes, such as
+  `tpch`, is shown as "Read 6,001,215 rows", not "Read 0 bytes".
+- **Scala cells could not receive more than about 8,000 rows** from an
+  earlier cell. One string per row went past the JVM's 64 KB limit on a
+  method; the rows now go across in pieces. This affected Livy too.
+- **Upgrading with `helm upgrade --reuse-values`** failed on the new
+  `notebooks.spark.scala.heap` value, which the chart now reads safely.
+- "about 1 rows" is now "about 1 row", and a currency code is spaced
+  ("CAD 0.08", "$0.08").
+
+### Upgrading
+
+- No database migrations.
+- Nothing new is on by default except the usage line, which shows what the
+  engine already sent with the result. Estimates, prices, the MCP question
+  and cost-weighted pools all need an administrator to turn them on per data
+  source.
+- The executor images are not published by CI. Build the Scala one yourself:
+  `docker build -f Dockerfile.executor-scala --build-arg SPARK_VERSION=<your Connect server's> .`
+
 ## 0.8.7
 
 Never Silent. A query slower than a minute keeps its result again (since
