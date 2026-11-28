@@ -63,6 +63,7 @@ import notification from "@/services/notification";
 //: and a kind without the two being confusable.
 const EARLIER_CELLS = "cells";
 const PYTHON = "python";
+const SCALA = "scala";
 const SOURCE_PREFIX = "source:";
 
 export default function NotebookCell({
@@ -71,6 +72,7 @@ export default function NotebookCell({
   dataSources,
   canEdit,
   cluster,
+  scala,
   available,
   onChanged,
   onRemoved,
@@ -276,7 +278,14 @@ export default function NotebookCell({
           running it are the same moment, and on the left it read as part of
           the name.
         */}
-        <RunsOn cell={cell} dataSources={dataSources} canEdit={canEdit} cluster={cluster} onChange={save} />
+        <RunsOn
+          cell={cell}
+          dataSources={dataSources}
+          canEdit={canEdit}
+          cluster={cluster}
+          scala={scala}
+          onChange={save}
+        />
         {busy || running === cell.id ? (
           <>
             <RunningFor since={startedAt} />
@@ -420,7 +429,7 @@ export default function NotebookCell({
           */}
           <QueryEditor
             className="notebook-cell-editor"
-            syntax={cell.kind === "python" ? "python" : "sql"}
+            syntax={cell.kind === "python" || cell.kind === "scala" ? cell.kind : "sql"}
             value={source}
             onChange={setSource}
             onBlur={() => source !== cell.source && save({ source })}
@@ -456,6 +465,7 @@ NotebookCell.propTypes = {
   dataSources: PropTypes.arrayOf(PropTypes.object),
   canEdit: PropTypes.bool,
   cluster: PropTypes.bool,
+  scala: PropTypes.bool,
   // What the cells above this one handed over, as the editor's schema:
   // `[{name, columns: [{name, type}]}]`.
   available: PropTypes.arrayOf(PropTypes.object),
@@ -469,6 +479,7 @@ NotebookCell.defaultProps = {
   dataSources: [],
   canEdit: false,
   cluster: false,
+  scala: false,
   available: [],
   running: null,
 };
@@ -485,14 +496,23 @@ NotebookCell.defaultProps = {
   warehouses are visibly not in play. The line under the control says it in
   words, because a grouped dropdown is only obvious while it is open.
 */
-export function RunsOn({ cell, dataSources, canEdit, cluster, onChange }) {
+export function RunsOn({ cell, dataSources, canEdit, cluster, scala, onChange }) {
   const value =
-    cell.kind === "python" ? PYTHON : cell.data_source_id ? `${SOURCE_PREFIX}${cell.data_source_id}` : EARLIER_CELLS;
+    cell.kind === "python"
+      ? PYTHON
+      : cell.kind === "scala"
+        ? SCALA
+        : cell.data_source_id
+          ? `${SOURCE_PREFIX}${cell.data_source_id}`
+          : EARLIER_CELLS;
 
   const change = useCallback(
     (picked) => {
       if (picked === PYTHON) {
         return onChange({ kind: "python", data_source_id: null });
+      }
+      if (picked === SCALA) {
+        return onChange({ kind: "scala", data_source_id: null });
       }
       if (picked === EARLIER_CELLS) {
         return onChange({ kind: "sql", data_source_id: null });
@@ -549,6 +569,16 @@ export function RunsOn({ cell, dataSources, canEdit, cluster, onChange }) {
         <Select.OptGroup label="Run Python — no data source">
           <Select.Option value={PYTHON}>{cluster ? "Python, with the Spark cluster" : "Python"}</Select.Option>
         </Select.OptGroup>
+        {/*
+          Offered whether or not this install has a cluster, saying what it
+          needs when it has none: a choice that silently is not there leaves
+          somebody wondering whether Scala exists at all.
+        */}
+        <Select.OptGroup label="Run Scala — on the Spark cluster">
+          <Select.Option value={SCALA} disabled={!scala && cell.kind !== "scala"}>
+            {scala ? "Scala, on the Spark cluster" : "Scala — needs a Spark cluster"}
+          </Select.Option>
+        </Select.OptGroup>
       </Select>
     </span>
   );
@@ -559,10 +589,11 @@ RunsOn.propTypes = {
   dataSources: PropTypes.arrayOf(PropTypes.object),
   canEdit: PropTypes.bool,
   cluster: PropTypes.bool,
+  scala: PropTypes.bool,
   onChange: PropTypes.func.isRequired,
 };
 
-RunsOn.defaultProps = { dataSources: [], canEdit: false, cluster: false };
+RunsOn.defaultProps = { dataSources: [], canEdit: false, cluster: false, scala: false };
 
 /*
   The same decision in words, for somebody who has no control to read it off.
@@ -578,6 +609,9 @@ RunsOn.defaultProps = { dataSources: [], canEdit: false, cluster: false };
 export function describeWhatItRunsOn(cell, dataSources, cluster) {
   if (cell.kind === "python") {
     return cluster ? "Python, with the Spark cluster" : "Python";
+  }
+  if (cell.kind === "scala") {
+    return "Scala, on the Spark cluster";
   }
   if (!cell.data_source_id) {
     return "SQL over earlier cells";

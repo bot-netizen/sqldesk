@@ -697,6 +697,38 @@ describe("what a cell runs on", () => {
     expect(onChange).toHaveBeenCalledWith({ kind: "sql", data_source_id: 4 });
   });
 
+  it("names a Scala cell as the control does", () => {
+    expect(describeWhatItRunsOn({ kind: "scala" }, sources, false)).toBe("Scala, on the Spark cluster");
+  });
+
+  it("switches a cell to Scala and drops its data source in one change", () => {
+    const onChange = jest.fn();
+    const control = shallow(
+      <RunsOn
+        cell={aCell({ kind: "sql", data_source_id: 4 })}
+        dataSources={sources}
+        canEdit
+        scala
+        onChange={onChange}
+      />
+    );
+    control.find("Select").simulate("change", "scala");
+
+    expect(onChange).toHaveBeenCalledWith({ kind: "scala", data_source_id: null });
+  });
+
+  it("offers Scala without a cluster only as what it would need", () => {
+    // Not hidden: a choice that is silently missing leaves somebody wondering
+    // whether Scala exists at all.
+    const control = shallow(
+      <RunsOn cell={aCell({ kind: "sql", data_source_id: 4 })} dataSources={sources} canEdit onChange={jest.fn()} />
+    );
+    const option = control.findWhere((one) => one.prop("value") === "scala" && one.prop("disabled") !== undefined);
+
+    expect(option.prop("disabled")).toBe(true);
+    expect(option.prop("children")).toContain("needs a Spark cluster");
+  });
+
   it("offers a reader the words without the control", () => {
     const control = shallow(
       <RunsOn cell={aCell({ kind: "python" })} dataSources={sources} canEdit={false} onChange={jest.fn()} />

@@ -73,11 +73,13 @@ function NotebookPage({ notebookId }) {
   }, [notebookId]);
 
   const loadHandoffs = useCallback(() => {
-    return Notebook.handoffs(notebookId)
-      .then(({ handoffs: found }) => setHandoffs(found || []))
-      // Autocomplete is a convenience. A notebook that will not tell us what
-      // it handed over is still a notebook somebody can write in.
-      .catch(() => setHandoffs([]));
+    return (
+      Notebook.handoffs(notebookId)
+        .then(({ handoffs: found }) => setHandoffs(found || []))
+        // Autocomplete is a convenience. A notebook that will not tell us what
+        // it handed over is still a notebook somebody can write in.
+        .catch(() => setHandoffs([]))
+    );
   }, [notebookId]);
 
   useEffect(() => {
@@ -202,6 +204,12 @@ function NotebookPage({ notebookId }) {
         Python cell
         {sqlCellsOnly ? " — needs an interpreter this install has not configured" : " — reshape an earlier cell"}
       </Menu.Item>
+      <Menu.Item key="scala" onClick={() => addCell("scala")} disabled={!interpreterState.scala}>
+        Scala cell
+        {interpreterState.scala
+          ? " — run on the Spark cluster"
+          : " — needs a Spark cluster this install has not configured"}
+      </Menu.Item>
     </Menu>
   );
 
@@ -236,7 +244,11 @@ function NotebookPage({ notebookId }) {
           <div className="notebook-subhead">
             <BetaBadge feature="use_notebooks" className="notebook-beta" />
             <NotebookSize cells={cells} />
-            <PlainButton className="notebook-link" onClick={() => NotebookHelpDialog.showModal({})} data-test="NotebookHelp">
+            <PlainButton
+              className="notebook-link"
+              onClick={() => NotebookHelpDialog.showModal({})}
+              data-test="NotebookHelp"
+            >
               How notebooks work
             </PlainButton>
             <Link href="notebooks" className="notebook-link" data-test="AllNotebooks">
@@ -326,6 +338,7 @@ function NotebookPage({ notebookId }) {
                 dataSources={dataSources}
                 canEdit={notebook.can_edit}
                 cluster={!!interpreterState.cluster}
+                scala={!!interpreterState.scala}
                 /*
                   Only the cells *above* this one, in the order they appear.
                   A reference downward does not resolve, and completing one
@@ -459,9 +472,7 @@ export function NotebookSize({ cells }) {
   return (
     <span className="notebook-size" data-test="NotebookSize">
       {plural(counted.cells, "cell", "cells")} ·{" "}
-      {counted.dataSources === 0
-        ? "no data source"
-        : plural(counted.dataSources, "data source", "data sources")}
+      {counted.dataSources === 0 ? "no data source" : plural(counted.dataSources, "data source", "data sources")}
     </span>
   );
 }

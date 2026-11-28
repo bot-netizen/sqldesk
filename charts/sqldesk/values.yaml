@@ -316,6 +316,15 @@ notebooks:
     #         - { protocol: UDP, port: 53 }
     #         - { protocol: TCP, port: 53 }
     egress: []
+    # Scala cells: the cluster's Livy, e.g. http://livy.spark:8998. Scala runs
+    # on the cluster, never in SQLDesk's image, so this needs no executor --
+    # the workers talk to Livy, and a cell reads what the cluster can read.
+    # Empty: the Scala option says it needs a Spark cluster.
+    livy:
+      url: ""
+      # `user:password` for a Livy behind basic auth, from a Secret you made:
+      #   existingSecret: livy-credentials   (key: auth)
+      existingSecret: ""
 
 # Exactly one. Two schedulers would double-schedule everything, so this is
 # not a number to raise.
