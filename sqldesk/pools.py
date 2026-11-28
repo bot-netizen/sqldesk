@@ -274,6 +274,19 @@ def room_for(feature, taken, limit):
     return max(0, min(by_ceiling, by_pool))
 
 
+def most_for(feature, limit):
+    """
+    The most this kind of work could ever hold of a pool -- its room in an
+    empty one, after the floors of the kinds above it.
+
+    What a heavy query's weight is capped at: a query weighing more than its
+    kind may ever hold would wait for a slot that can never come. Found on
+    minikube with an agent's 150 MB query at 50 MB a slot -- four slots, in a
+    pool where AI clients may hold one.
+    """
+    return room_for(feature, {}, limit)
+
+
 def acquire(pool, holder, weight=1, owner=None, limit=None, ttl=None, now=None, feature=None):
     """
     Take room in this pool, or say why there is none.

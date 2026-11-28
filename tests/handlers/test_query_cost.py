@@ -130,6 +130,16 @@ class TestWeighingARunInItsPool(EstimateTestCase):
             self.assertEqual(1, self.executor(per_slot=1000)._weight(limit=8))
         asked.assert_not_called()
 
+    def test_never_more_than_its_kind_of_work_may_ever_hold(self):
+        # An agent's query weighing four slots, in a pool where AI clients may
+        # hold one, would wait for ever.
+        estimating.remember(self.source.id, "select big", costs.Estimate(4000, costs.COST))
+        executor = self.executor(per_slot=1000)
+        executor.feature = "mcp"
+        self.assertEqual(1, executor._weight(limit=4))
+        executor.feature = "interactive"
+        self.assertEqual(4, executor._weight(limit=4))
+
     def test_one_when_the_source_does_not_weigh(self):
         estimating.remember(self.source.id, "select big", costs.Estimate(2500, costs.COST))
         self.assertEqual(1, self.executor(per_slot=0)._weight(limit=8))

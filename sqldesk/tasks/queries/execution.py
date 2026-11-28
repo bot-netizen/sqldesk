@@ -455,7 +455,10 @@ class QueryExecutor:
             per_slot = costs.cost_per_slot(self.data_source)
             if not per_slot:
                 return 1
-            return costs.weight(remembered(self.data_source.id, self.query), per_slot, limit)
+            # Never more than this kind of work may ever hold, or it would
+            # wait for a slot that cannot come.
+            most = max(1, pools.most_for(self.feature, limit)) if limit and limit > 0 else limit
+            return costs.weight(remembered(self.data_source.id, self.query), per_slot, most)
         except Exception:
             logger.warning("could not weigh a query for its pool", exc_info=True)
             return 1
