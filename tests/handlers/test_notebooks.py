@@ -131,7 +131,9 @@ class TestOpeningOne(NotebookApiTestCase):
                     answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
 
         self.assertEqual(200, answer.status_code)
-        self.assertEqual({"configured": True, "attached": False, "cluster": False}, answer.json["interpreter"])
+        self.assertEqual(
+            {"configured": True, "attached": False, "cluster": False, "scala": False}, answer.json["interpreter"]
+        )
         session_for.assert_called_once()
         self.assertEqual(False, session_for.call_args.kwargs.get("create"), "opening it created a session")
 
@@ -141,7 +143,36 @@ class TestOpeningOne(NotebookApiTestCase):
         with mock.patch("sqldesk.settings.NOTEBOOK_EXECUTOR_URL", ""):
             answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
 
-        self.assertEqual({"configured": False, "attached": False, "cluster": False}, answer.json["interpreter"])
+        self.assertEqual(
+            {"configured": False, "attached": False, "cluster": False, "scala": False}, answer.json["interpreter"]
+        )
+
+    def test_the_page_is_told_whether_scala_cells_can_run(self):
+        # Configured apart from the Python interpreter: Scala runs on the
+        # cluster through Livy, with no executor involved.
+        notebook = self.a_notebook()
+
+        with mock.patch("sqldesk.settings.NOTEBOOK_EXECUTOR_URL", ""):
+            with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", "http://livy:8998"):
+                answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
+
+        self.assertTrue(answer.json["interpreter"]["scala"])
+
+    def test_a_scala_cell_needs_the_cluster_configured(self):
+        notebook = self.a_notebook()
+        with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", ""):
+            refused = self.make_request(
+                "post", "/api/notebooks/{}/cells".format(notebook.id), data={"kind": "scala"}, user=self.factory.user
+            )
+        with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", "http://livy:8998"):
+            made = self.make_request(
+                "post", "/api/notebooks/{}/cells".format(notebook.id), data={"kind": "scala"}, user=self.factory.user
+            )
+
+        self.assertEqual(200, made.status_code)
+        self.assertEqual("scala", made.json["kind"])
+        self.assertIsNone(made.json.get("data_source_id"))
+        self.assertEqual(400, refused.status_code)
 
     def test_each_cell_carries_why_it_cannot_run(self):
         notebook = self.a_notebook()

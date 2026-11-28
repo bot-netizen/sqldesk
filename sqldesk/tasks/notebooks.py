@@ -158,6 +158,8 @@ def _record_outcome(notebook, failed):
 def _run(cell, user):
     if cell.kind == models.NotebookCell.PYTHON:
         return run.run_python_cell(cell, user)
+    if cell.kind == models.NotebookCell.SCALA:
+        return run.run_scala_cell(cell, user)
     return run.run_sql_cell(cell, user)
 
 

@@ -32,7 +32,7 @@ from flask_restful import abort
 
 from sqldesk import features, models, notebooks
 from sqldesk.handlers.base import BaseResource, get_object_or_404, paginate
-from sqldesk.notebooks import interpreter
+from sqldesk.notebooks import interpreter, livy
 from sqldesk.notebooks import run as cell_runner
 from sqldesk.notebooks.store import Store
 from sqldesk.permissions import (
@@ -174,7 +174,7 @@ def _interpreter_state(notebook):
     Asked without attaching anything, which is the whole point of §4.4.
     """
     if not interpreter.configured():
-        return {"configured": False, "attached": False, "cluster": False}
+        return {"configured": False, "attached": False, "cluster": False, "scala": livy.configured()}
     try:
         talker = interpreter.Interpreter()
         # Whether a cell here can reach Spark, so the page can say what a
@@ -184,9 +184,12 @@ def _interpreter_state(notebook):
             "configured": True,
             "attached": talker.attached(notebook),
             "cluster": talker.reaches_a_cluster(),
+            # Scala cells run on a cluster through Livy, configured apart
+            # from the Python interpreter.
+            "scala": livy.configured(),
         }
     except interpreter.NoInterpreter:
-        return {"configured": True, "attached": False, "cluster": False}
+        return {"configured": True, "attached": False, "cluster": False, "scala": livy.configured()}
 
 
 def _notebook(notebook_id, org, user, modifying=False):
@@ -329,6 +332,11 @@ class NotebookResource(BaseResource):
 def _discard_everything(notebook):
     """The store and the session, neither of which outlives the notebook."""
     Store(notebook.store_path()).discard()
+    if livy.configured():
+        try:
+            livy.Livy().detach(notebook)
+        except livy.NoCluster:
+            pass
     if interpreter.configured():
         try:
             interpreter.Interpreter().detach(notebook)
@@ -342,8 +350,10 @@ class CellListResource(BaseResource):
         notebook = _notebook(notebook_id, self.current_org, self.current_user, modifying=True)
         body = request.get_json(force=True, silent=True) or {}
         kind = body.get("kind") or models.NotebookCell.SQL
-        if kind not in (models.NotebookCell.SQL, models.NotebookCell.PYTHON):
-            abort(400, message="A cell is SQL or Python.")
+        if kind not in models.NotebookCell.KINDS:
+            abort(400, message="A cell is SQL, Python or Scala.")
+        if kind == models.NotebookCell.SCALA and not livy.configured():
+            abort(400, message="Scala cells need a Spark cluster this install has not configured.")
 
         cell = models.NotebookCell(
             notebook=notebook,
@@ -518,10 +528,12 @@ class CellResource(BaseResource):
             # and the staleness rules already say so; clearing it here would
             # throw away a number somebody may still be reading.
             kind = body["kind"]
-            if kind not in (models.NotebookCell.SQL, models.NotebookCell.PYTHON):
-                abort(400, message="A cell is either SQL or Python.")
+            if kind not in models.NotebookCell.KINDS:
+                abort(400, message="A cell is SQL, Python or Scala.")
             if kind == models.NotebookCell.PYTHON and not interpreter.configured():
                 abort(400, message="Python cells need an interpreter this install has not configured.")
+            if kind == models.NotebookCell.SCALA and not livy.configured():
+                abort(400, message="Scala cells need a Spark cluster this install has not configured.")
             cell.kind = kind
 
         for field in ("source", "position", "options"):
@@ -529,9 +541,9 @@ class CellResource(BaseResource):
                 setattr(cell, field, body[field])
         if "data_source_id" in body:
             cell.data_source_id = body["data_source_id"] if cell.kind == models.NotebookCell.SQL else None
-        if cell.kind == models.NotebookCell.PYTHON:
+        if cell.kind in (models.NotebookCell.PYTHON, models.NotebookCell.SCALA):
             # Belt and braces, and the rule the whole design rests on: a
-            # Python cell reaches no data source. Enforced here rather than
+            # code cell reaches no data source of ours. Enforced here rather than
             # only where `data_source_id` is set, so a cell turned into Python
             # cannot keep one it was given while it was SQL.
             cell.data_source_id = None
@@ -882,10 +894,17 @@ class NotebookStopResource(BaseResource):
         (design §4.6).
         """
         notebook = _notebook(notebook_id, self.current_org, self.current_user, modifying=True)
+        stopped = False
+        # A Scala cell runs on the cluster, so stopping reaches there too.
+        if livy.configured():
+            try:
+                stopped = livy.Livy().stop(notebook) or stopped
+            except livy.NoCluster:
+                pass
         if not interpreter.configured():
-            return {"stopped": False}
+            return {"stopped": stopped}
         try:
-            return {"stopped": interpreter.Interpreter().stop(notebook)}
+            return {"stopped": interpreter.Interpreter().stop(notebook) or stopped}
         except interpreter.NoInterpreter as e:
             abort(503, message=str(e))
 
@@ -898,6 +917,11 @@ class NotebookSessionResource(BaseResource):
         the notebook still reads and re-runs.
         """
         notebook = _notebook(notebook_id, self.current_org, self.current_user, modifying=True)
+        if livy.configured():
+            try:
+                livy.Livy().detach(notebook)
+            except livy.NoCluster:
+                pass
         if not interpreter.configured():
             return {"detached": False}
         try:

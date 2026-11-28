@@ -685,6 +685,21 @@ METRICS_TOKEN = os.environ.get("SQLDESK_METRICS_TOKEN", "")
 #: container to run and most installs want SQL cells only.
 NOTEBOOK_EXECUTOR_URL = os.environ.get("SQLDESK_NOTEBOOK_EXECUTOR_URL", "")
 
+#: Scala cells: a Spark cluster's Livy, e.g. `http://livy:8998`. Empty means
+#: Scala cells are offered as "needs a Spark cluster" and do not run. Scala
+#: only ever runs on the cluster -- there is no JVM in SQLDesk's image.
+NOTEBOOK_LIVY_URL = os.environ.get("SQLDESK_NOTEBOOK_LIVY_URL", "")
+#: `user:password`, for a Livy behind basic authentication.
+NOTEBOOK_LIVY_AUTH = os.environ.get("SQLDESK_NOTEBOOK_LIVY_AUTH", "")
+#: Seconds a Scala cell may run before it is cancelled on the cluster.
+NOTEBOOK_LIVY_TIMEOUT = int(os.environ.get("SQLDESK_NOTEBOOK_LIVY_TIMEOUT", "600"))
+#: Seconds to wait for a Spark session to start -- tens of seconds, usually.
+NOTEBOOK_LIVY_START_TIMEOUT = int(os.environ.get("SQLDESK_NOTEBOOK_LIVY_START_TIMEOUT", "180"))
+#: Rows of an earlier cell sent to the cluster, and of a result brought back.
+#: Both travel as Scala source and printed text, so this is not a warehouse
+#: transfer -- aggregate on the cluster for anything bigger.
+NOTEBOOK_LIVY_ROWS = int(os.environ.get("SQLDESK_NOTEBOOK_LIVY_ROWS", "10000"))
+
 #: What the executor checks requests against. Not a credential of anybody's --
 #: it only says "this is the SQLDesk that interpreter serves", so that a
 #: process which happens to reach it cannot run code on it. Nothing a cell can

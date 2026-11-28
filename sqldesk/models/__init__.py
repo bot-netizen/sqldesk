@@ -2293,6 +2293,9 @@ class NotebookCell(TimestampMixin, db.Model):
 
     SQL = "sql"
     PYTHON = "python"
+    #: On a Spark cluster, through Livy -- never in SQLDesk's own image.
+    SCALA = "scala"
+    KINDS = (SQL, PYTHON, SCALA)
 
     id = primary_key("NotebookCell")
     notebook_id = Column(key_type("Notebook"), db.ForeignKey("notebooks.id"), index=True)

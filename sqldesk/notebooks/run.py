@@ -27,10 +27,10 @@ import re
 import time
 from datetime import datetime
 
-from sqldesk import models
+from sqldesk import models, settings
 from sqldesk.models import db
-from sqldesk.notebooks import interpreter
-from sqldesk.notebooks.store import Store
+from sqldesk.notebooks import interpreter, livy
+from sqldesk.notebooks.store import Store, quoted
 from sqldesk.utils import gen_query_hash, json_dumps, utcnow
 
 logger = logging.getLogger(__name__)
@@ -78,7 +78,8 @@ def reads(cell, cells):
     """
     above = earlier(cell, cells)
     names = [one.name for one in above]
-    if cell.kind == models.NotebookCell.PYTHON:
+    if cell.kind in (models.NotebookCell.PYTHON, models.NotebookCell.SCALA):
+        # Scala, like Python, names an earlier cell's DataFrame as a value.
         return interpreter.references(cell.source, names)
     return references(cell.source, names)
 
@@ -93,6 +94,7 @@ def reads(cell, cells):
 #: somewhere else, which is a page arguing with what somebody can see.
 EMPTY = "empty"
 NO_INTERPRETER = "no_interpreter"
+NO_CLUSTER = "no_cluster"
 CANNOT_QUERY = "cannot_query"
 BOTH_SOURCES = "both_sources"
 NOTHING_TO_READ = "nothing_to_read"
@@ -118,28 +120,10 @@ def what_stops_it(cell, cells=None):
     cells = cells if cells is not None else (cell.notebook.cells if cell.notebook else [])
     above = earlier(cell, cells)
 
+    if cell.kind == models.NotebookCell.SCALA:
+        return _what_stops_a_scala_cell(cell, above)
     if cell.kind == models.NotebookCell.PYTHON:
-        if not interpreter.configured():
-            return (
-                NO_INTERPRETER,
-                "Python cells need an interpreter, and this install has none configured. "
-                "An administrator can turn on the executor, or a SQL cell can do this work.",
-            )
-        if not (cell.source or "").strip():
-            return (EMPTY, "This cell has no code in it yet.")
-        if not above:
-            return (
-                CANNOT_QUERY,
-                "A Python cell computes; it cannot query. Put a SQL cell above it to fetch the data.",
-            )
-        read = interpreter.references(cell.source, [one.name for one in above])
-        unusable = _without_a_table(above, read)
-        if unusable:
-            return (TEXT_INPUT, _no_table_sentence(unusable))
-        never_ran = [name for name in read if _never_ran(above, name)]
-        if never_ran:
-            return (UNRUN_INPUT, _unrun_sentence(never_ran))
-        return None
+        return _what_stops_a_python_cell(cell, above)
 
     if not (cell.source or "").strip():
         return (EMPTY, "This cell has no SQL in it yet.")
@@ -177,6 +161,49 @@ def what_stops_it(cell, cells=None):
     unusable = _without_a_table(above, read)
     if unusable:
         return (TEXT_INPUT, _no_table_sentence(unusable))
+    return None
+
+
+def _what_stops_a_scala_cell(cell, above):
+    if not livy.configured():
+        return (
+            NO_CLUSTER,
+            "Scala cells run on a Spark cluster, and this install has none configured. "
+            "An administrator can set the cluster's Livy address (notebooks.spark.livy in the chart).",
+        )
+    if not (cell.source or "").strip():
+        return (EMPTY, "This cell has no code in it yet.")
+    # Unlike Python here, it may read the cluster's own tables, so it needs no
+    # cell above it -- but a cell it names must have a table to send.
+    return _what_stops_its_inputs(cell, above)
+
+
+def _what_stops_a_python_cell(cell, above):
+    if not interpreter.configured():
+        return (
+            NO_INTERPRETER,
+            "Python cells need an interpreter, and this install has none configured. "
+            "An administrator can turn on the executor, or a SQL cell can do this work.",
+        )
+    if not (cell.source or "").strip():
+        return (EMPTY, "This cell has no code in it yet.")
+    if not above:
+        return (
+            CANNOT_QUERY,
+            "A Python cell computes; it cannot query. Put a SQL cell above it to fetch the data.",
+        )
+    return _what_stops_its_inputs(cell, above)
+
+
+def _what_stops_its_inputs(cell, above):
+    """For a code cell: every earlier cell it names has run and left a table."""
+    read = interpreter.references(cell.source, [one.name for one in above])
+    unusable = _without_a_table(above, read)
+    if unusable:
+        return (TEXT_INPUT, _no_table_sentence(unusable))
+    never_ran = [name for name in read if _never_ran(above, name)]
+    if never_ran:
+        return (UNRUN_INPUT, _unrun_sentence(never_ran))
     return None
 
 
@@ -369,6 +396,143 @@ def run_python_cell(cell, user, interpreter_for=None):
     db.session.add_all([cell, record])
     db.session.flush()
     return record
+
+
+def run_scala_cell(cell, user, livy_for=None):
+    """
+    Run one Scala cell on the Spark cluster, through Livy, and land the answer.
+
+    The same shape as a Python cell, at a different boundary: the earlier cells
+    it names go over as DataFrames built from their rows, the code runs on the
+    cluster, and a DataFrame that comes back becomes this cell's result for
+    later cells to read -- anything else is text.
+
+    `livy_for` is injectable so a test can run this path without a cluster.
+    """
+    notebook = cell.notebook
+    cells = notebook.cells
+    problem = why_it_cannot_run(cell, cells)
+    if problem:
+        raise CannotRun(problem)
+    # Before anything runs: a result with nowhere to be kept is a cluster's
+    # work thrown away.
+    filed_under = _filed_under(cell, cells, user)
+
+    read = reads(cell, cells)
+    record = models.NotebookRun(
+        notebook=notebook,
+        cell=cell,
+        user=user,
+        state=models.NotebookRun.RUNNING,
+        inputs=read,
+        started_at=utcnow(),
+    )
+    db.session.add(record)
+    db.session.flush()
+
+    store = Store(notebook.store_path())
+    started = time.monotonic()
+    try:
+        talker = livy_for() if livy_for else livy.Livy()
+        session_id = talker.session_for(notebook)
+        try:
+            columns, rows, total, produced, printed = _on_the_cluster(cell, store, talker, session_id, read)
+        except livy.Gone:
+            # Livy reaped the session -- its idle timeout, or a restart. The
+            # inputs are other cells' outputs and all still here, so a fresh
+            # session with them sent again is the same notebook.
+            logger.info("notebook %s lost its Spark session; starting another", notebook.id)
+            talker.detach(notebook)
+            session_id = talker.session_for(notebook)
+            columns, rows, total, produced, printed = _on_the_cluster(cell, store, talker, session_id, read)
+    except livy.NoCluster as e:
+        raise CannotRun(str(e))
+    except Exception as e:
+        logger.warning("notebook cell %s failed on the cluster: %s", cell.id, e)
+        record.state = models.NotebookRun.FAILED
+        record.error = str(e)
+        record.finished_at = utcnow()
+        record.runtime = time.monotonic() - started
+        db.session.add(record)
+        db.session.flush()
+        return record
+    finally:
+        store.close()
+
+    record.runtime = time.monotonic() - started
+    _record(cell, columns, rows, record.runtime, filed_under, produced)
+    cell.last_run_at = utcnow()
+    record.state = models.NotebookRun.OK
+    record.rows = total
+    record.printed = _capped(printed)
+    record.finished_at = utcnow()
+    db.session.add_all([cell, record])
+    db.session.flush()
+    return record
+
+
+def _filed_under(cell, cells, user):
+    """
+    The data source a Scala cell's result is kept under.
+
+    Its lineage where it has one, as for any cell. But a Scala cell may read
+    only the cluster's own tables, so a notebook of nothing else has no data
+    source at all -- and `query_results.data_source_id` is NOT NULL, with
+    permission on a result read through it. So: any data source in the
+    notebook, then the first this person may use. Over-attributing, which is
+    the safe direction: it can only narrow who may see the result.
+    """
+    found = origin_data_source(cell, cells)
+    if found is not None:
+        return found
+    for one in cells:
+        if one.data_source_id:
+            return one.data_source
+    group_ids = list(getattr(user, "group_ids", None) or [])
+    usable = models.DataSource.all(cell.notebook.org, group_ids=group_ids).first() if group_ids else None
+    if usable is None:
+        raise CannotRun("A cell's result is kept under a data source, and this account can use none.")
+    return usable
+
+
+def _on_the_cluster(cell, store, talker, session_id, read):
+    """
+    Send what the cell reads, run it, bring a DataFrame back. Safe to repeat,
+    which is what a lost session needs.
+    """
+    limit = settings.NOTEBOOK_LIVY_ROWS
+    for name in read:
+        if store.row_count(name) > limit:
+            raise RuntimeError(
+                "{} has {:,} rows, and a Scala cell is sent at most {:,} of an earlier cell. Aggregate it first, "
+                "or read the cluster's own tables in this cell.".format(name, store.row_count(name), limit)
+            )
+        columns, rows = store.select("SELECT * FROM {}".format(quoted(name)))
+        sent = talker.run(session_id, livy.frame_code(name, columns, rows))
+        if not sent.get("ok"):
+            raise RuntimeError("Could not send {} to the cluster: {}".format(name, sent.get("error")))
+
+    answer = talker.run(session_id, cell.source)
+    if not answer.get("ok"):
+        raise RuntimeError(answer.get("error") or "The cell failed on the cluster.")
+    printed = (answer.get("printed") or "").rstrip()
+
+    frame = livy.last_frame(printed)
+    if frame:
+        fetched = talker.run(session_id, livy.result_code(frame, limit))
+        if not fetched.get("ok"):
+            raise RuntimeError("The cell ran, but its result could not be read back: {}".format(fetched.get("error")))
+        found = livy.read_result(fetched.get("printed"))
+        if found:
+            columns, rows = found
+            if not columns:
+                raise RuntimeError("{} has no columns to show.".format(frame))
+            store.hand_off(cell.name, columns, rows)
+            shown_columns, shown_rows, total = store.display_slice(cell.name)
+            return shown_columns, shown_rows, total, TABLE, printed
+
+    # Text, not a table, like a Python cell's.
+    return _as_text({}), [{"output": printed}], None, TEXT, ""
 
 
 def _on_the_interpreter(cell, store, talker, session_id, read):
