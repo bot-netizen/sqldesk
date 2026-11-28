@@ -160,8 +160,12 @@ def describe(metadata):
     if usage.get("cpu_ms") is not None:
         said.append("CPU {}".format(_duration(usage["cpu_ms"])))
     scanned = bytes_read(metadata)
-    if scanned is not None:
-        rows = usage.get("rows_read")
+    rows = usage.get("rows_read")
+    if scanned == 0 and rows:
+        # Rows with no bytes: a connector that generates its data (Trino's
+        # tpch) or reads no column data. "0 bytes" would read as free.
+        said.append("read {:,} rows".format(int(rows)))
+    elif scanned is not None:
         said.append("read {}{}".format(_size(scanned), " ({:,} rows)".format(int(rows)) if rows is not None else ""))
     if usage.get("peak_memory_bytes") is not None:
         said.append("peak memory {}".format(_size(usage["peak_memory_bytes"])))
@@ -198,7 +202,10 @@ def _size(amount):
 
 
 def _money(amount, currency):
-    currency = currency or DEFAULT_CURRENCY
+    currency = (currency or DEFAULT_CURRENCY).strip()
+    # "$0.08" but "CAD 0.08": a code is a word, a symbol is not.
+    if currency[-1:].isalpha():
+        currency += " "
     if 0 < amount < 0.01:
         return "less than {}0.01".format(currency)
     return "{}{:,.2f}".format(currency, amount)

@@ -77,6 +77,16 @@ class TestTheLineAModelReads(TestCase):
         metadata = {"usage": {"cpu_ms": 850}, "price": {"amount": 0.0004, "currency": "$"}}
         self.assertEqual("Used: CPU 850 ms, less than $0.01 at this data source's prices.", usage.describe(metadata))
 
+    def test_a_currency_code_is_spaced_and_a_symbol_is_not(self):
+        said = usage.describe({"usage": {"cpu_ms": 5000}, "price": {"amount": 0.5, "currency": "CAD"}})
+        self.assertIn("about CAD 0.50", said)
+
+    def test_rows_read_with_no_bytes_says_the_rows_not_zero_bytes(self):
+        # Found live: Trino's tpch connector generates its data and reports
+        # 6,001,215 rows and 0 bytes for lineitem.
+        said = usage.describe({"usage": {"cpu_ms": 2800, "bytes_read": 0, "rows_read": 6001215}})
+        self.assertEqual("Used: CPU 2.8 s, read 6,001,215 rows.", said)
+
     def test_cut_short_is_said(self):
         self.assertIn("until the rest was cancelled", usage.describe({"usage": {"cpu_ms": 61000, "complete": False}}))
 

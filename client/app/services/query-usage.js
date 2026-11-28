@@ -43,7 +43,9 @@ export function money(price) {
   if (!price || !aNumber(price.amount)) {
     return null;
   }
-  const currency = price.currency || "$";
+  // "$0.08" but "CAD 0.08": a code is a word, a symbol is not.
+  const given = (price.currency || "$").trim();
+  const currency = /[A-Za-z]$/.test(given) ? `${given} ` : given;
   if (price.amount > 0 && price.amount < 0.01) {
     return `less than ${currency}0.01`;
   }
@@ -58,9 +60,12 @@ export function money(price) {
 export function describeUsage(metadata) {
   const usage = (metadata && metadata.usage) || {};
   const scanned = aNumber(usage.bytes_read) ? usage.bytes_read : metadata && metadata.data_scanned;
+  // Rows with no bytes: a connector that generates its data (Trino's tpch),
+  // where "0 bytes" would read as free.
+  const rowsOnly = scanned === 0 && aNumber(usage.rows_read) && usage.rows_read > 0;
   const found = {
     cpu: cpuTime(usage.cpu_ms),
-    read: size(scanned),
+    read: rowsOnly ? `${Number(usage.rows_read).toLocaleString()} rows` : size(scanned),
     price: money(metadata && metadata.price),
     details: [],
   };

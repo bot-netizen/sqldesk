@@ -43,6 +43,17 @@ describe("what a query used, in words", () => {
     expect(used.cpu).toBe(null);
   });
 
+  it("says the rows where the engine read rows and no bytes", () => {
+    const used = describeUsage({ usage: { cpu_ms: 6448, bytes_read: 0, rows_read: 6001215 } });
+    expect(used.read).toBe(`${(6001215).toLocaleString()} rows`);
+  });
+
+  it("spaces a currency code but not a symbol", () => {
+    expect(money({ amount: 0.5, currency: "CAD" })).toBe("CAD 0.50");
+    expect(money({ amount: 0.5, currency: "$" })).toBe("$0.50");
+    expect(money({ amount: 0.001, currency: "CAD" })).toBe("less than CAD 0.01");
+  });
+
   it("says when a result was cut short", () => {
     expect(describeUsage({ usage: { cpu_ms: 5, complete: false } }).details.join(" ")).toMatch(/cancelled/);
   });
