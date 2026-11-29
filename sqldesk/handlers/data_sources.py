@@ -60,11 +60,72 @@ def _queue_problem(name):
     return None
 
 
+def _start_with_the_installs_pool(data_source, org):
+    """
+    A new data source gets a query pool, switched on, when the install says
+    new sources should (Settings -> General). Only new ones: an existing
+    source keeps whatever somebody chose for it.
+    """
+    from sqldesk import pools
+    from sqldesk.query_runner import query_runners
+
+    if getattr(query_runners.get(data_source.type), "streams_only", False):
+        return
+    if not org.get_setting("query_pools_for_new_sources"):
+        return
+    try:
+        slots = max(1, int(org.get_setting("query_pool_default_slots") or pools.DEFAULT_SLOTS))
+    except (TypeError, ValueError):
+        slots = pools.DEFAULT_SLOTS
+    data_source.set_limits({pools.ENABLED_OPTION: True, "query_slots": slots})
+
+
+def _switch(key, value):
+    if not isinstance(value, bool):
+        abort(400, message="{} is true or false.".format(key))
+    return value
+
+
+def _name(key, value):
+    return str(value).strip() or None
+
+
+def _currency(key, value):
+    symbol = str(value).strip()
+    if len(symbol) > 8:
+        abort(400, message="price_currency is a symbol or a code, like $ or CAD.")
+    return symbol or None
+
+
+def _number(key, value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        abort(400, message="{} is a number.".format(key))
+    if number < 0:
+        abort(400, message="{} cannot be negative.".format(key))
+    return int(number) if key == "query_slots" else number
+
+
+#: How each setting is checked, and what is stored. A switch that is off by
+#: default is kept as nothing when off, and one that is on by default as
+#: nothing when on; the pool switch is kept either way, because unset means an
+#: install from before it existed.
+_LIMIT_CHECKS = {
+    "query_pool": _name,
+    "estimate_cost": lambda key, value: True if _switch(key, value) else None,
+    "show_usage": lambda key, value: None if _switch(key, value) else False,
+    "pool_enabled": _switch,
+    "price_currency": _currency,
+}
+
+
 def _checked_limits(limits):
     """
-    The pool and cost settings a request may set, each a number or a name or
-    nothing. A value that is neither is a 400 rather than a pool nobody can
-    read -- `pools.budget` would fall back to the default without a word.
+    The pool and cost settings a request may set, each a number, a name, a
+    switch or nothing. A value that is none of those is a 400 rather than a
+    pool nobody can read -- `pools.budget` would fall back to the default
+    without a word.
     """
     if not isinstance(limits, dict):
         abort(400, message="`limits` is an object.")
@@ -75,31 +136,8 @@ def _checked_limits(limits):
         value = limits[key]
         if value is None or value == "":
             checked[key] = None
-        elif key == "query_pool":
-            checked[key] = str(value).strip() or None
-        elif key == "estimate_cost":
-            if not isinstance(value, bool):
-                abort(400, message="estimate_cost is true or false.")
-            # Off is the default, so off is kept as nothing at all.
-            checked[key] = True if value else None
-        elif key == "show_usage":
-            if not isinstance(value, bool):
-                abort(400, message="show_usage is true or false.")
-            # On is the default, so on is kept as nothing at all.
-            checked[key] = None if value else False
-        elif key == "price_currency":
-            symbol = str(value).strip()
-            if len(symbol) > 8:
-                abort(400, message="price_currency is a symbol or a code, like $ or CAD.")
-            checked[key] = symbol or None
         else:
-            try:
-                number = float(value)
-            except (TypeError, ValueError):
-                abort(400, message="{} is a number.".format(key))
-            if number < 0:
-                abort(400, message="{} cannot be negative.".format(key))
-            checked[key] = int(number) if key == "query_slots" else number
+            checked[key] = _LIMIT_CHECKS.get(key, _number)(key, value)
     return checked
 
 
@@ -250,6 +288,7 @@ class DataSourceListResource(BaseResource):
                 options=config,
                 description=req.get("description") or None,
             )
+            _start_with_the_installs_pool(datasource, self.current_org)
 
             models.db.session.commit()
         except IntegrityError as e:

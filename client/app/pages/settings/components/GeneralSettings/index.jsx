@@ -4,6 +4,7 @@ import DynamicComponent from "@/components/DynamicComponent";
 import FormatSettings from "./FormatSettings";
 import FeatureFlagsSettings from "./FeatureFlagsSettings";
 import BeaconConsentSettings from "./BeaconConsentSettings";
+import QueryPoolSettings from "./QueryPoolSettings";
 
 export default function GeneralSettings(props) {
   return (
@@ -12,6 +13,7 @@ export default function GeneralSettings(props) {
       <hr />
       <FormatSettings {...props} />
       <FeatureFlagsSettings {...props} />
+      <QueryPoolSettings {...props} />
       <BeaconConsentSettings {...props} />
     </DynamicComponent>
   );

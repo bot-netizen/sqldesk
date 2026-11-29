@@ -207,6 +207,8 @@ class DataSource(BelongsToOrgMixin, db.Model):
     #: Kept in `options` beside the connection settings, and set apart from
     #: them -- saving the connection form replaces `options` wholesale.
     LIMIT_OPTIONS = (
+        # Whether this source's query pool caps it (sqldesk.pools).
+        "pool_enabled",
         "query_slots",
         "query_pool",
         "confirm_cost_above",

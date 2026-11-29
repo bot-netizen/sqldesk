@@ -630,3 +630,104 @@ class TestTakingAndKeepingASlot(PoolTestCase):
         for limit in (pools.NO_LIMIT, pools.STOPPED):
             with self.subTest(limit=limit):
                 self.assertTrue(pools.keep("warehouse", "job-1", limit).is_set())
+
+
+class TestTheSwitchOnADataSource(PoolTestCase):
+    """The administrator's per-source switch: off is no limit, whatever else is configured."""
+
+    def test_off_is_no_limit_even_with_slots_of_its_own(self):
+        source = self.factory.create_data_source()
+        source.options["query_slots"] = 3
+        source.options[pools.ENABLED_OPTION] = False
+
+        self.assertEqual(pools.NO_LIMIT, pools.budget(pools.pool_for(source), source))
+
+    def test_off_wins_over_a_shared_pool_too(self):
+        source = self.factory.create_data_source()
+        source.options["query_pool"] = "snowflake"
+        source.options[pools.ENABLED_OPTION] = False
+
+        with mock.patch.object(settings, "QUERY_POOLS", {"snowflake": 8}):
+            self.assertEqual(pools.NO_LIMIT, pools.budget("snowflake", source))
+
+    def test_on_uses_its_own_slots(self):
+        source = self.factory.create_data_source()
+        source.options[pools.ENABLED_OPTION] = True
+        source.options["query_slots"] = 5
+
+        self.assertEqual(5, pools.budget(pools.pool_for(source), source))
+
+    def test_on_with_no_slots_starts_at_the_default(self):
+        source = self.factory.create_data_source()
+        source.options[pools.ENABLED_OPTION] = True
+
+        with mock.patch.object(settings, "QUERY_SLOTS_DEFAULT", 0):
+            self.assertEqual(pools.DEFAULT_SLOTS, pools.budget(pools.pool_for(source), source))
+
+    def test_unset_is_read_as_before_the_switch(self):
+        source = self.factory.create_data_source()
+        source.options["query_slots"] = 3
+
+        self.assertEqual(3, pools.budget(pools.pool_for(source), source))
+
+
+class TestTheLastHour(PoolTestCase):
+    """Refusals counted once a query, and a sample a minute of what each pool holds. Redis only."""
+
+    # PoolTestCase.clear drops every "pool:*" key, the samples and counts included.
+
+    def test_a_query_refused_after_waiting_counts_once(self):
+        pools.acquire("warehouse", "job-1", limit=1)
+        pools.take("warehouse", "job-2", limit=1, wait=0.6)  # tries several times while it waits
+
+        _, refused = pools.history("warehouse")
+        self.assertEqual(1, sum(refused))
+        self.assertEqual(1, refused[-1])
+
+    def test_a_stopped_pool_counts_its_refusals(self):
+        pools.take("vertica", "job-1", limit=pools.STOPPED)
+        pools.take("vertica", "job-2", limit=pools.STOPPED)
+
+        self.assertEqual(2, sum(pools.history("vertica")[1]))
+
+    def test_the_minutes_sample_records_what_each_kind_holds(self):
+        now = 1_800_000_000.0
+        pools.acquire("warehouse", "job-1", weight=2, limit=8, feature="interactive", now=now)
+        pools.acquire("warehouse", "job-2", weight=1, limit=8, feature="mcp", now=now)
+
+        self.assertEqual(1, pools.sample_pools(now=now))
+        usage, refused = pools.history("warehouse", now=now)
+
+        self.assertEqual(pools.HISTORY_MINUTES, len(usage))
+        self.assertEqual({"interactive": 2, "mcp": 1}, usage[-1])
+        self.assertEqual({}, usage[0])
+        self.assertEqual(pools.HISTORY_MINUTES, len(refused))
+
+    def test_an_hour_on_the_oldest_minute_has_rolled_off(self):
+        start = 1_800_000_000.0
+        pools.acquire("warehouse", "job-1", limit=8, now=start)
+        pools.sample_pools(now=start)
+
+        usage, _ = pools.history("warehouse", now=start + 60 * pools.HISTORY_MINUTES)
+        self.assertTrue(all(minute == {} for minute in usage))
+
+    def test_a_pool_nobody_used_this_hour_is_not_sampled(self):
+        start = 1_800_000_000.0
+        pools.acquire("warehouse", "job-1", limit=8, now=start)
+
+        self.assertEqual(0, pools.sample_pools(now=start + 60 * pools.HISTORY_MINUTES + 5))
+
+    def test_the_overview_carries_the_hour_only_where_something_is_counted(self):
+        limited = self.factory.create_data_source(
+            name="Warehouse", options=ConfigurationContainer({"dbname": "x", "query_slots": 4})
+        )
+        unlimited = self.factory.create_data_source(name="Toy")
+        with mock.patch.object(settings, "QUERY_SLOTS_DEFAULT", 0):
+            found = {p["name"]: p for p in pools.overview([limited, unlimited])}
+
+        mine = found[pools.pool_for(limited)]
+        self.assertEqual(pools.HISTORY_MINUTES, len(mine["history"]))
+        self.assertEqual(0, mine["refused_last_hour"])
+        toy = found[pools.pool_for(unlimited)]
+        self.assertIsNone(toy["history"])
+        self.assertIsNone(toy["refused"])
