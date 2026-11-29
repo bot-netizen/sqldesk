@@ -135,24 +135,9 @@ class TestTheLines(CostsTestCase):
 
     def test_a_setting_that_is_not_a_number_is_none(self):
         self.assertEqual(0, costs.confirm_above(self.source("trino", confirm_cost_above="lots")))
-        self.assertEqual(0, costs.cost_per_slot(self.source("trino", cost_per_slot=-5)))
 
 
-class TestWeight(CostsTestCase):
-    def test_one_slot_per_unit_of_estimate_rounded_up(self):
-        self.assertEqual(3, costs.weight(costs.Estimate(250, costs.BYTES), 100, 8))
-
-    def test_never_less_than_one(self):
-        self.assertEqual(1, costs.weight(costs.Estimate(1, costs.BYTES), 100, 8))
-
-    def test_never_more_than_the_whole_pool(self):
-        # Or a query past the budget could never run at all.
-        self.assertEqual(8, costs.weight(costs.Estimate(10_000, costs.BYTES), 100, 8))
-
-    def test_without_an_estimate_or_a_rate_a_query_is_one(self):
-        self.assertEqual(1, costs.weight(None, 100, 8))
-        self.assertEqual(1, costs.weight(costs.Estimate(10_000, costs.BYTES), 0, 8))
-
+class TestCarriedInAJob(CostsTestCase):
     def test_one_carried_in_a_job_is_read_back(self):
         carried = costs.Estimate(5e9, costs.BYTES, rows=10).to_dict()
         self.assertEqual(5e9, costs.Estimate.from_dict(carried).amount)

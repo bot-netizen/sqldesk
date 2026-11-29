@@ -416,43 +416,13 @@ class QueryExecutor:
         `pools.take`, which notebook cells use too. Returns None once there is
         room, or the sentence to show.
         """
-        limit = pools.budget(self.pool, self.data_source)
-        if limit in (pools.NO_LIMIT, pools.STOPPED):
-            # Nothing to weigh: unlimited takes no slot, stopped takes none.
-            return pools.take(self.pool, self._slot_holder(), limit=limit)
         return pools.take(
             self.pool,
             self._slot_holder(),
-            weight=self._weight(limit),
             owner=str(self.metadata.get("Username") or ""),
-            limit=limit,
+            limit=pools.budget(self.pool, self.data_source),
             feature=self.feature,
         )
-
-    def _weight(self, limit):
-        """
-        How many of the pool's slots this query takes.
-
-        By the engine's estimate where somebody asked for one in the last few
-        minutes -- the editor's "Estimate cost first", or MCP's line -- and
-        the data source says what a slot is worth. Otherwise one. Never an
-        EXPLAIN just to find out: that would add a warehouse round trip to
-        every query to save a little room on some of them.
-        """
-        from sqldesk import costs
-        from sqldesk.tasks.queries.estimate import remembered
-
-        try:
-            per_slot = costs.cost_per_slot(self.data_source)
-            if not per_slot:
-                return 1
-            # Never more than this kind of work may ever hold, or it would
-            # wait for a slot that cannot come.
-            most = max(1, pools.most_for(self.feature, limit)) if limit and limit > 0 else limit
-            return costs.weight(remembered(self.data_source.id, self.query), per_slot, most)
-        except Exception:
-            logger.warning("could not weigh a query for its pool", exc_info=True)
-            return 1
 
     def _renew_in_background(self):
         """

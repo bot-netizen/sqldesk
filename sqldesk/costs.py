@@ -53,7 +53,6 @@ COST = "cost"
 
 #: Options on a data source, beside its connection settings.
 CONFIRM_OPTION = "confirm_cost_above"
-PER_SLOT_OPTION = "cost_per_slot"
 #: Whether the editor offers "Estimate cost first" on this source.
 OFFER_OPTION = "estimate_cost"
 
@@ -154,30 +153,6 @@ def confirm_above(source):
     if unit_for(source) is None:
         return 0
     return _number((source.options or {}).get(CONFIRM_OPTION)) or 0
-
-
-def cost_per_slot(source):
-    """How much estimate one pool slot stands for, or 0 to count every query as one."""
-    if unit_for(source) is None:
-        return 0
-    return _number((source.options or {}).get(PER_SLOT_OPTION)) or 0
-
-
-def weight(estimate, per_slot, limit):
-    """
-    How many of a pool's slots a query takes.
-
-    One for every `per_slot` of estimate, never less than one -- a query is at
-    least a query -- and never more than the whole pool, or a query past the
-    budget could never run at all. A query with no estimate weighs one: it is
-    not worth an EXPLAIN to find out.
-    """
-    if estimate is None or not per_slot or per_slot <= 0:
-        return 1
-    slots = max(1, int(math.ceil(estimate.amount / per_slot)))
-    if limit and limit > 0:
-        slots = min(slots, limit)
-    return slots
 
 
 def estimate(source, sql, run):

@@ -670,6 +670,75 @@ class TestTheSwitchOnADataSource(PoolTestCase):
 
         self.assertEqual(3, pools.budget(pools.pool_for(source), source))
 
+    def test_on_with_no_slots_follows_the_default_on_settings(self):
+        # One default, on Settings -> General: change it, and every pool that
+        # is on with no size of its own changes with it.
+        source = self.factory.create_data_source()
+        source.options[pools.ENABLED_OPTION] = True
+        self.factory.org.set_setting("query_pool_default_slots", 5)
+        models.db.session.commit()
+        pools.forget_config()
+
+        self.assertEqual(5, pools.budget(pools.pool_for(source), source))
+
+        self.factory.org.set_setting("query_pool_default_slots", 12)
+        models.db.session.commit()
+        pools.forget_config()
+        self.assertEqual(12, pools.budget(pools.pool_for(source), source))
+
+
+class TestSharedPoolsMadeInTheApp(PoolTestCase):
+    """A shared pool made on Admin -> Query Pools: sized there, no redeploy, read from a cache."""
+
+    def tearDown(self):
+        pools.forget_config()
+        super().tearDown()
+
+    def test_a_source_naming_it_gets_its_size(self):
+        source = self.factory.create_data_source()
+        source.options["query_pool"] = "warehouse"
+        source.options[pools.ENABLED_OPTION] = True
+        pools.set_shared(self.factory.org, "warehouse", 6)
+        models.db.session.commit()
+
+        self.assertEqual(6, pools.budget("warehouse", source))
+        self.assertEqual(6, pools.budget("warehouse"))
+        self.assertEqual("app", pools.pool_kind("warehouse"))
+
+    def test_zero_stops_it(self):
+        pools.set_shared(self.factory.org, "warehouse", 0)
+        models.db.session.commit()
+
+        self.assertEqual(pools.STOPPED, pools.budget("warehouse"))
+
+    def test_the_deployment_wins_and_is_read_only(self):
+        pools.set_shared(self.factory.org, "warehouse", 6)
+        models.db.session.commit()
+
+        with mock.patch.object(settings, "QUERY_POOLS", {"warehouse": 3}):
+            self.assertEqual(3, pools.budget("warehouse"))
+            self.assertEqual("deployment", pools.pool_kind("warehouse"))
+
+    def test_the_size_is_read_from_redis_and_rebuilt_when_missing(self):
+        pools.set_shared(self.factory.org, "warehouse", 6)
+        models.db.session.commit()
+        self.assertEqual(6, pools.budget("warehouse"))
+
+        with mock.patch.object(pools, "_config_from_db") as rebuilt:
+            pools.budget("warehouse")
+        rebuilt.assert_not_called()
+
+        pools.forget_config()
+        self.assertEqual(6, pools.budget("warehouse"))
+
+    def test_a_name_nobody_made_follows_the_default_when_the_source_is_on(self):
+        source = self.factory.create_data_source()
+        source.options["query_pool"] = "nobody-made-this"
+        source.options[pools.ENABLED_OPTION] = True
+
+        self.assertEqual(pools.DEFAULT_SLOTS, pools.budget("nobody-made-this", source))
+        self.assertEqual("undefined", pools.pool_kind("nobody-made-this"))
+
 
 class TestTheLastHour(PoolTestCase):
     """Refusals counted once a query, and a sample a minute of what each pool holds. Redis only."""

@@ -50,6 +50,11 @@ class OrganizationSettings(BaseResource):
 
         db.session.add(self.current_org)
         db.session.commit()
+        if "query_pool_default_slots" in new_values:
+            # Pools that follow the default read it from a cache.
+            from sqldesk import pools
+
+            pools.forget_config()
 
         self.record_event(
             {

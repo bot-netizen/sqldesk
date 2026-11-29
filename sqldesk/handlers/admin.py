@@ -14,7 +14,7 @@ from sqldesk.ai.catalog.harvest import rebuild_card
 from sqldesk.ai.catalog.semantic import catalog_documents
 from sqldesk.authentication import current_org
 from sqldesk.handlers import routes
-from sqldesk.handlers.base import json_response, record_event
+from sqldesk.handlers.base import get_object_or_404, json_response, record_event
 from sqldesk.monitor import (
     get_audit,
     get_db_sizes,
@@ -176,35 +176,170 @@ def _pooled_sources():
 @require_super_admin
 def admin_query_pools_turn_on():
     """
-    Switch the pool on for every data source that has it off or never set,
-    each with `slots` unless it already has its own. Sources already on are
-    left as they are -- this never resizes a pool somebody sized.
+    Switch the pool on for every data source that has it off or never set.
+    A source with no size of its own then follows the default on Settings ->
+    General; one with its own size keeps it. Sources already on are left as
+    they are.
     """
     from sqldesk import pools
-
-    body = request.get_json(force=True, silent=True) or {}
-    asked = body.get("slots")
-    try:
-        # An explicit 0 is refused below, not replaced by the default.
-        slots = int(asked if asked is not None else current_org.get_setting("query_pool_default_slots") or 0)
-        slots = slots if asked is not None else (slots or pools.DEFAULT_SLOTS)
-    except (TypeError, ValueError):
-        abort(400, message="slots is a whole number.")
-    if slots < 1:
-        abort(400, message="slots is at least 1. To stop a source, set its own query slots to 0.")
 
     turned = []
     for source in _pooled_sources():
         if pools.switched_on(source):
             continue
-        limits = {pools.ENABLED_OPTION: True}
-        if source.options.get("query_slots") is None:
-            limits["query_slots"] = slots
-        source.set_limits(limits)
+        source.set_limits({pools.ENABLED_OPTION: True})
         models.db.session.add(source)
         turned.append(source.id)
     models.db.session.commit()
     return json_response({"turned_on": turned})
+
+
+def _refuse(status, message):
+    """
+    A refusal from a plain route, as JSON the page can show. flask_restful's
+    `abort` only writes JSON inside a resource; here it would send an HTML page.
+    """
+    from flask import abort as http_abort
+
+    response = json_response({"message": message})
+    response.status_code = status
+    http_abort(response)
+
+
+def _slots_from(body):
+    try:
+        slots = int(body.get("slots"))
+    except (TypeError, ValueError):
+        _refuse(400, "slots is a whole number.")
+    if slots < 0:
+        _refuse(400, "slots cannot be negative. 0 stops the pool.")
+    return slots
+
+
+def _shared_pools():
+    """Every shared pool: the ones made here, then the deployment's, each with the sources on it."""
+    from sqldesk import pools
+
+    using = {}
+    for source in _pooled_sources():
+        name = pools.pool_for(source)
+        if not name.startswith("ds:"):
+            using.setdefault(name, []).append({"id": source.id, "name": source.name})
+    made = dict((current_org.settings or {}).get(pools.SHARED_SETTING) or {})
+    listed = [
+        {"name": name, "slots": int(slots), "set_in": "app", "data_sources": using.get(name, [])}
+        for name, slots in sorted(made.items())
+    ]
+    listed += [
+        {"name": name, "slots": slots, "set_in": "deployment", "data_sources": using.get(name, [])}
+        for name, slots in sorted(settings.QUERY_POOLS.items())
+        if name not in made
+    ]
+    return listed
+
+
+@routes.route("/api/admin/query_pools/shared", methods=["GET"])
+@login_required
+@require_super_admin
+def admin_shared_pools():
+    """The shared pools a data source can name, and the default size of a pool that is on."""
+    from sqldesk import pools
+
+    return json_response({"pools": _shared_pools(), "default_slots": pools.default_slots(current_org.id)})
+
+
+@routes.route("/api/admin/query_pools/shared", methods=["POST"])
+@login_required
+@require_super_admin
+def admin_make_shared_pool():
+    """
+    A shared pool for two or more data sources on one warehouse, so they
+    share one budget. Made here and kept in the organization's settings; no
+    redeploy.
+    """
+    from sqldesk import pools
+
+    body = request.get_json(force=True, silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    if not pools.NAME_PATTERN.match(name):
+        _refuse(400, "A pool's name is letters, digits, - _ or ., up to 40, starting with a letter or digit.")
+    if pools.shared_size(name) is not None:
+        _refuse(409, "There is already a shared pool named {}.".format(name))
+    slots = _slots_from(body)
+    pools.set_shared(current_org, name, slots)
+    models.db.session.add(current_org)
+    models.db.session.commit()
+    record_event(
+        current_org,
+        current_user._get_current_object(),
+        {"action": "create", "object_type": "query_pool", "object_id": name, "slots": slots},
+    )
+    return json_response({"name": name, "slots": slots, "set_in": "app"})
+
+
+@routes.route("/api/admin/query_pools/shared/<name>", methods=["DELETE"])
+@login_required
+@require_super_admin
+def admin_remove_shared_pool(name):
+    """Only a pool no data source names: removing one in use would resize those sources without a word."""
+    from sqldesk import pools
+
+    made = (current_org.settings or {}).get(pools.SHARED_SETTING) or {}
+    if name not in made:
+        _refuse(404, "There is no shared pool named {} made here.".format(name))
+    users = [ds["name"] for pool in _shared_pools() if pool["name"] == name for ds in pool["data_sources"]]
+    if users:
+        _refuse(400, "{} is used by {}. Move them to another pool first.".format(name, ", ".join(users)))
+    pools.remove_shared(current_org, name)
+    models.db.session.add(current_org)
+    models.db.session.commit()
+    record_event(
+        current_org,
+        current_user._get_current_object(),
+        {"action": "delete", "object_type": "query_pool", "object_id": name},
+    )
+    return json_response({"removed": name})
+
+
+@routes.route("/api/admin/query_pools/resize", methods=["POST"])
+@login_required
+@require_super_admin
+def admin_resize_pool():
+    """
+    Change a pool's size from Admin -> Query Pools: a data source's own pool
+    (it is switched on and given that many slots) or a shared pool made here.
+    A pool set by the deployment changes only with the deployment. 0 stops
+    new work.
+    """
+    from sqldesk import pools
+
+    body = request.get_json(force=True, silent=True) or {}
+    name = str(body.get("pool") or "")
+    slots = _slots_from(body)
+    if name.startswith("ds:"):
+        try:
+            source_id = int(name[3:])
+        except ValueError:
+            _refuse(400, "No such pool.")
+        source = get_object_or_404(models.DataSource.get_by_id_and_org, source_id, current_org)
+        source.set_limits({pools.ENABLED_OPTION: True, "query_slots": slots})
+        models.db.session.add(source)
+    else:
+        kind = pools.pool_kind(name)
+        if kind == "deployment":
+            _refuse(400, "{} is set by the deployment (SQLDESK_QUERY_POOLS); change it there.".format(name))
+        made = (current_org.settings or {}).get(pools.SHARED_SETTING) or {}
+        if name not in made:
+            _refuse(404, "There is no shared pool named {} made here.".format(name))
+        pools.set_shared(current_org, name, slots)
+        models.db.session.add(current_org)
+    models.db.session.commit()
+    record_event(
+        current_org,
+        current_user._get_current_object(),
+        {"action": "resize", "object_type": "query_pool", "object_id": name, "slots": slots},
+    )
+    return json_response({"pool": name, "slots": slots})
 
 
 @routes.route("/api/admin/queries/running", methods=["GET"])

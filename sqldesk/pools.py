@@ -20,11 +20,17 @@ sources share a budget by naming the same pool.
 A pool need not be a database. A rate-limited HTTP connector is the same kind
 of scarce, and so is anything else somebody decides to protect.
 
-**A request may weigh more than one slot.** A four-terabyte scan and a
-four-gigabyte one are not the same load, and counting both as "one query"
-makes a ceiling that is either far too loose or far too tight. A query
-weighs one slot per `cost_per_slot` of the engine's estimate, where somebody
-asked for an estimate; otherwise one (see `QueryExecutor._weight`).
+**One query is one slot.** Weighing queries by the engine's estimate was
+tried and taken out before release: it applied only to queries somebody had
+estimated, which made the number on the page hard to explain for little
+gain. A slot is a query running.
+
+**Where a pool's size comes from**, in order: a shared pool set by the
+deployment (`SQLDESK_QUERY_POOLS`, read-only in the app); a shared pool made
+on Admin -> Query Pools (kept in the organization's settings and cached in
+Redis, so a query reads its size with one GET); a data source's own slots;
+and, for a source whose pool is on with no size of its own, the default on
+Settings -> General.
 
 This is `streams/slots.py` generalised, and it keeps that module's two good
 properties:
@@ -41,6 +47,7 @@ a ceiling that does not cap.
 
 import json
 import logging
+import re
 import threading
 import time
 
@@ -202,37 +209,140 @@ def pool_for(data_source):
     return "ds:{}".format(data_source.id)
 
 
+#: The shared pools made in the app and each organization's default size,
+#: cached together: one GET per lookup, rebuilt from Postgres on a miss, and
+#: dropped whenever an administrator changes either.
+CONFIG_KEY = "pool:config"
+CONFIG_TTL = 300
+#: Where an organization keeps the shared pools made in the app,
+#: `{name: slots}` -- at the top of its settings rather than among the
+#: general ones, so saving Settings -> General never writes over them.
+SHARED_SETTING = "query_pools"
+#: A shared pool's name: what Redis keys it by and what a data source names.
+NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
+
+
+def _config_from_db():
+    from sqldesk.models import Organization
+
+    shared, defaults = {}, {}
+    for org in Organization.query.all():
+        for name, slots in ((org.settings or {}).get(SHARED_SETTING) or {}).items():
+            try:
+                shared[name] = int(slots)
+            except (TypeError, ValueError):
+                logger.warning("shared pool %s has an unreadable size", name)
+        try:
+            defaults[str(org.id)] = max(1, int(org.get_setting("query_pool_default_slots") or DEFAULT_SLOTS))
+        except (TypeError, ValueError):
+            defaults[str(org.id)] = DEFAULT_SLOTS
+    return {"shared": shared, "defaults": defaults}
+
+
+def config():
+    """`{"shared": {name: slots}, "defaults": {org id: slots}}`, from Redis or rebuilt."""
+    try:
+        raw = redis_connection.get(CONFIG_KEY)
+        if raw:
+            return json.loads(raw)
+    except Exception:
+        logger.warning("could not read the pool configuration from Redis", exc_info=True)
+    value = _config_from_db()
+    try:
+        redis_connection.set(CONFIG_KEY, json.dumps(value), ex=CONFIG_TTL)
+    except Exception:
+        logger.warning("could not cache the pool configuration", exc_info=True)
+    return value
+
+
+def forget_config():
+    """After an administrator changes a shared pool or the default size."""
+    try:
+        redis_connection.delete(CONFIG_KEY)
+    except Exception:
+        logger.warning("could not drop the cached pool configuration", exc_info=True)
+
+
+def default_slots(org_id):
+    """The size of a pool that is on with no size of its own (Settings -> General)."""
+    return config()["defaults"].get(str(org_id)) or DEFAULT_SLOTS
+
+
+def shared_size(name):
+    """`(size, "deployment" | "app")` for a shared pool, or None for a name nobody defined."""
+    if name in settings.QUERY_POOLS:
+        return settings.QUERY_POOLS[name], "deployment"
+    if name.startswith("ds:"):
+        return None
+    size = config()["shared"].get(name)
+    return (size, "app") if size is not None else None
+
+
 def budget(pool, data_source=None):
     """
-    How many slots this pool has, or `NO_LIMIT`.
+    How many slots this pool has, `STOPPED`, or `NO_LIMIT`.
 
-    Looked up by name first, so a shared pool is configured in one place.
-    A data source's own setting applies only to the pool it made for itself --
-    otherwise one source could quietly resize a budget another is relying on.
+    A shared pool's size is set in one place -- the deployment or Admin ->
+    Query Pools -- so no data source can quietly resize a budget another is
+    relying on. A source's own slots apply only to the pool it made for
+    itself.
     """
     if data_source is not None and switched_off(data_source):
         # The administrator's switch on the source wins over any pool it
         # would otherwise draw from: off is "no limit here".
         return NO_LIMIT
 
-    configured = settings.QUERY_POOLS.get(pool)
-    if configured is not None:
-        return STOPPED if configured == 0 else configured
+    shared = shared_size(pool)
+    if shared is not None:
+        return STOPPED if shared[0] == 0 else max(NO_LIMIT, shared[0])
 
     if data_source is not None and pool == "ds:{}".format(data_source.id):
-        if switched_on(data_source) and (data_source.options or {}).get("query_slots") is None:
-            return settings.QUERY_SLOTS_DEFAULT or DEFAULT_SLOTS
         own = (data_source.options or {}).get("query_slots")
+        if own is None:
+            # On with no size of its own: the default from Settings. Never
+            # switched (an install from before the switch): as it was.
+            return default_slots(data_source.org_id) if switched_on(data_source) else settings.QUERY_SLOTS_DEFAULT
         try:
-            if own is not None:
-                own = int(own)
-                # 0 is somebody stopping this source; below it is a value the
-                # form never sends, read as no limit rather than a block.
-                return STOPPED if own == 0 else max(NO_LIMIT, own)
+            own = int(own)
+            # 0 is somebody stopping this source; below it is a value the
+            # form never sends, read as no limit rather than a block.
+            return STOPPED if own == 0 else max(NO_LIMIT, own)
         except (TypeError, ValueError):
             logger.warning("data source %s has an unreadable query_slots", data_source.id)
 
+    # A shared pool nobody defined: the default for a source that is on.
+    if data_source is not None and switched_on(data_source):
+        return default_slots(data_source.org_id)
     return settings.QUERY_SLOTS_DEFAULT
+
+
+def pool_kind(name):
+    """Where a pool's size is set: `own` (its data source), `app`, `deployment`, or `undefined`."""
+    if name.startswith("ds:"):
+        return "own"
+    shared = shared_size(name)
+    return shared[1] if shared else "undefined"
+
+
+def set_shared(org, name, slots):
+    """Make or resize a shared pool kept in `org`'s settings."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    kept = dict((org.settings or {}).get(SHARED_SETTING) or {})
+    kept[name] = int(slots)
+    org.settings[SHARED_SETTING] = kept
+    flag_modified(org, "settings")
+    forget_config()
+
+
+def remove_shared(org, name):
+    from sqlalchemy.orm.attributes import flag_modified
+
+    kept = dict((org.settings or {}).get(SHARED_SETTING) or {})
+    kept.pop(name, None)
+    org.settings[SHARED_SETTING] = kept
+    flag_modified(org, "settings")
+    forget_config()
 
 
 def _switch(data_source):
@@ -334,19 +444,6 @@ def room_for(feature, taken, limit):
     by_ceiling = _slots(ceiling, limit) - mine
     by_pool = limit - held_by_others - mine - reserved_above
     return max(0, min(by_ceiling, by_pool))
-
-
-def most_for(feature, limit):
-    """
-    The most this kind of work could ever hold of a pool -- its room in an
-    empty one, after the floors of the kinds above it.
-
-    What a heavy query's weight is capped at: a query weighing more than its
-    kind may ever hold would wait for a slot that can never come. Found on
-    minikube with an agent's 150 MB query at 50 MB a slot -- four slots, in a
-    pool where AI clients may hold one.
-    """
-    return room_for(feature, {}, limit)
 
 
 def acquire(pool, holder, weight=1, owner=None, limit=None, ttl=None, now=None, feature=None):
@@ -613,6 +710,7 @@ def overview(data_sources, now=None):
         usage, refused = history(name, now) if (sized or is_stopped) else (None, None)
         entry.update(
             {
+                "set_in": pool_kind(name),
                 # 0 for a stopped pool, None for an unlimited one: the page
                 # must not show a stopped warehouse as having no limit.
                 "limit": 0 if is_stopped else sized,

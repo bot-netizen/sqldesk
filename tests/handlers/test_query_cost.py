@@ -9,7 +9,6 @@ from unittest import mock
 
 from sqldesk import costs, models
 from sqldesk.tasks.queries import estimate as estimating
-from sqldesk.tasks.queries.execution import QueryExecutor
 from sqldesk.utils.configuration import ConfigurationContainer
 from tests import BaseTestCase
 
@@ -115,38 +114,6 @@ class TestTheJob(EstimateTestCase):
             self.assertIsNone(estimating.estimate_query("select 1", self.source.id, self.factory.user.id))
 
 
-class TestWeighingARunInItsPool(EstimateTestCase):
-    def executor(self, per_slot):
-        self.source.options = ConfigurationContainer({"dbname": "x", "cost_per_slot": per_slot})
-        models.db.session.commit()
-        with mock.patch("sqldesk.tasks.queries.execution.get_current_job", return_value=mock.Mock(id="j")):
-            return QueryExecutor("select big", self.source.id, None, False, {}, False)
-
-    def test_by_the_estimate_somebody_asked_for(self):
-        estimating.remember(self.source.id, "select big", costs.Estimate(2500, costs.COST))
-        self.assertEqual(3, self.executor(per_slot=1000)._weight(limit=8))
-
-    def test_one_when_nobody_asked(self):
-        # Never an EXPLAIN just to weigh a query.
-        with mock.patch("sqldesk.costs.estimate") as asked:
-            self.assertEqual(1, self.executor(per_slot=1000)._weight(limit=8))
-        asked.assert_not_called()
-
-    def test_never_more_than_its_kind_of_work_may_ever_hold(self):
-        # An agent's query weighing four slots, in a pool where AI clients may
-        # hold one, would wait for ever.
-        estimating.remember(self.source.id, "select big", costs.Estimate(4000, costs.COST))
-        executor = self.executor(per_slot=1000)
-        executor.feature = "mcp"
-        self.assertEqual(1, executor._weight(limit=4))
-        executor.feature = "interactive"
-        self.assertEqual(4, executor._weight(limit=4))
-
-    def test_one_when_the_source_does_not_weigh(self):
-        estimating.remember(self.source.id, "select big", costs.Estimate(2500, costs.COST))
-        self.assertEqual(1, self.executor(per_slot=0)._weight(limit=8))
-
-
 class TestOfferedPerSource(EstimateTestCase):
     def test_off_on_a_source_until_an_administrator_offers_it(self):
         fresh = self.factory.create_data_source(name="Lake", type="pg", group=self.factory.default_group)
@@ -181,7 +148,7 @@ class TestTheLimitsOnADataSource(BaseTestCase):
         return self.make_request("post", self.path, data=data, user=self.admin)
 
     def test_they_are_set_apart_from_the_connection(self):
-        rv = self.save(limits={"query_slots": 4, "confirm_cost_above": 1e6, "cost_per_slot": 1e5})
+        rv = self.save(limits={"query_slots": 4, "confirm_cost_above": 1e6})
 
         self.assertEqual(200, rv.status_code)
         source = models.DataSource.query.get(self.source.id)
@@ -204,7 +171,7 @@ class TestTheLimitsOnADataSource(BaseTestCase):
 
     def test_one_that_is_not_a_number_is_refused(self):
         self.assertEqual(400, self.save(limits={"query_slots": "lots"}).status_code)
-        self.assertEqual(400, self.save(limits={"cost_per_slot": -1}).status_code)
+        self.assertEqual(400, self.save(limits={"confirm_cost_above": -1}).status_code)
 
     def test_an_administrator_offers_estimates_and_takes_them_back(self):
         self.assertEqual(200, self.save(limits={"estimate_cost": True}).status_code)
@@ -282,14 +249,19 @@ class TestTheInstallsQueryPools(BaseTestCase):
     def test_a_new_source_has_no_pool_unless_the_install_says_so(self):
         self.assertIsNone(self.new_source().limits["pool_enabled"])
 
-    def test_with_the_install_setting_a_new_source_starts_with_a_pool(self):
+    def test_with_the_install_setting_a_new_source_starts_with_a_pool_that_follows_the_default(self):
+        from sqldesk import pools
+
         self.factory.org.set_setting("query_pools_for_new_sources", True)
         self.factory.org.set_setting("query_pool_default_slots", 6)
         models.db.session.commit()
+        pools.forget_config()
 
-        limits = self.new_source().limits
-        self.assertIs(True, limits["pool_enabled"])
-        self.assertEqual(6, limits["query_slots"])
+        source = self.new_source()
+        self.assertIs(True, source.limits["pool_enabled"])
+        # No size of its own: it follows the default, now and after a change.
+        self.assertIsNone(source.limits["query_slots"])
+        self.assertEqual(6, pools.budget(pools.pool_for(source), source))
 
     def test_turning_them_all_on_leaves_a_sized_pool_alone(self):
         sized = self.factory.create_data_source(
@@ -300,7 +272,7 @@ class TestTheInstallsQueryPools(BaseTestCase):
         )
         models.db.session.commit()
 
-        rv = self.make_request("post", "/api/admin/query_pools/turn_on", data={"slots": 5}, user=self.admin, org=False)
+        rv = self.make_request("post", "/api/admin/query_pools/turn_on", user=self.admin, org=False)
 
         self.assertEqual(200, rv.status_code)
         self.assertIn(off.id, rv.json["turned_on"])
@@ -308,8 +280,100 @@ class TestTheInstallsQueryPools(BaseTestCase):
         self.assertEqual(3, models.DataSource.query.get(sized.id).limits["query_slots"])
         off = models.DataSource.query.get(off.id)
         self.assertIs(True, off.limits["pool_enabled"])
-        self.assertEqual(5, off.limits["query_slots"])
+        self.assertIsNone(off.limits["query_slots"])
 
-    def test_turning_them_all_on_wants_at_least_one_slot(self):
-        rv = self.make_request("post", "/api/admin/query_pools/turn_on", data={"slots": 0}, user=self.admin, org=False)
+
+class TestSharedPoolsOnTheAdminPage(BaseTestCase):
+    """Made, resized and removed on Admin -> Query Pools; no redeploy."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.factory.create_admin()
+        models.db.session.commit()
+
+    def tearDown(self):
+        from sqldesk import pools
+
+        pools.forget_config()
+        super().tearDown()
+
+    def post(self, path, data=None):
+        return self.make_request("post", path, data=data or {}, user=self.admin, org=False)
+
+    def test_one_is_made_and_listed(self):
+        rv = self.post("/api/admin/query_pools/shared", {"name": "warehouse", "slots": 6})
+        self.assertEqual(200, rv.status_code)
+
+        listed = self.make_request("get", "/api/admin/query_pools/shared", user=self.admin, org=False).json
+        self.assertIn({"name": "warehouse", "slots": 6, "set_in": "app", "data_sources": []}, listed["pools"])
+        self.assertEqual(8, listed["default_slots"])
+
+    def test_a_name_is_checked_and_not_taken_twice(self):
+        refused = self.post("/api/admin/query_pools/shared", {"name": "ds:4", "slots": 2})
+        self.assertEqual(400, refused.status_code)
+        # A sentence the page can show, not an HTML error page.
+        self.assertIn("name", refused.json["message"])
+        self.assertEqual(400, self.post("/api/admin/query_pools/shared", {"name": "a b", "slots": 2}).status_code)
+        self.post("/api/admin/query_pools/shared", {"name": "warehouse", "slots": 6})
+        self.assertEqual(
+            409, self.post("/api/admin/query_pools/shared", {"name": "warehouse", "slots": 2}).status_code
+        )
+
+    def test_a_data_source_may_name_only_a_pool_that_exists(self):
+        rv = self.make_request(
+            "post",
+            "/api/data_sources/{}".format(self.factory.data_source.id),
+            data={"name": "x", "type": "pg", "options": {"dbname": "x"}, "limits": {"query_pool": "typo"}},
+            user=self.admin,
+        )
         self.assertEqual(400, rv.status_code)
+
+        self.post("/api/admin/query_pools/shared", {"name": "warehouse", "slots": 6})
+        rv = self.make_request(
+            "post",
+            "/api/data_sources/{}".format(self.factory.data_source.id),
+            data={"name": "x", "type": "pg", "options": {"dbname": "x"}, "limits": {"query_pool": "warehouse"}},
+            user=self.admin,
+        )
+        self.assertEqual(200, rv.status_code)
+
+    def test_resized_here_without_a_redeploy(self):
+        from sqldesk import pools
+
+        self.post("/api/admin/query_pools/shared", {"name": "warehouse", "slots": 6})
+        self.assertEqual(
+            200, self.post("/api/admin/query_pools/resize", {"pool": "warehouse", "slots": 3}).status_code
+        )
+        self.assertEqual(3, pools.budget("warehouse"))
+
+    def test_a_sources_own_pool_is_resized_here_too_and_switched_on(self):
+        source = self.factory.data_source
+        rv = self.post("/api/admin/query_pools/resize", {"pool": "ds:{}".format(source.id), "slots": 4})
+        self.assertEqual(200, rv.status_code)
+        limits = models.DataSource.query.get(source.id).limits
+        self.assertIs(True, limits["pool_enabled"])
+        self.assertEqual(4, limits["query_slots"])
+
+    def test_the_deployments_pools_are_read_only(self):
+        from sqldesk import settings
+
+        with mock.patch.object(settings, "QUERY_POOLS", {"vendor-api": 2}):
+            rv = self.post("/api/admin/query_pools/resize", {"pool": "vendor-api", "slots": 5})
+        self.assertEqual(400, rv.status_code)
+
+    def test_one_in_use_is_not_removed(self):
+        self.post("/api/admin/query_pools/shared", {"name": "warehouse", "slots": 6})
+        source = self.factory.data_source
+        source.options["query_pool"] = "warehouse"
+        models.db.session.add(source)
+        models.db.session.commit()
+
+        rv = self.make_request("delete", "/api/admin/query_pools/shared/warehouse", user=self.admin, org=False)
+        self.assertEqual(400, rv.status_code)
+        self.assertIn(source.name, rv.json["message"])
+
+        source.options["query_pool"] = None
+        models.db.session.add(source)
+        models.db.session.commit()
+        rv = self.make_request("delete", "/api/admin/query_pools/shared/warehouse", user=self.admin, org=False)
+        self.assertEqual(200, rv.status_code)

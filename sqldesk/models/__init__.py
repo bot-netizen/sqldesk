@@ -212,7 +212,6 @@ class DataSource(BelongsToOrgMixin, db.Model):
         "query_slots",
         "query_pool",
         "confirm_cost_above",
-        "cost_per_slot",
         # Whether the editor offers "Estimate cost first" here (sqldesk.costs).
         "estimate_cost",
         # Whether results say what a run used, and at what price (sqldesk.usage).

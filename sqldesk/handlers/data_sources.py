@@ -73,11 +73,9 @@ def _start_with_the_installs_pool(data_source, org):
         return
     if not org.get_setting("query_pools_for_new_sources"):
         return
-    try:
-        slots = max(1, int(org.get_setting("query_pool_default_slots") or pools.DEFAULT_SLOTS))
-    except (TypeError, ValueError):
-        slots = pools.DEFAULT_SLOTS
-    data_source.set_limits({pools.ENABLED_OPTION: True, "query_slots": slots})
+    # On, with no size of its own: it follows the default on Settings ->
+    # General, so changing that later changes every pool that follows it.
+    data_source.set_limits({pools.ENABLED_OPTION: True})
 
 
 def _switch(key, value):
@@ -120,7 +118,23 @@ _LIMIT_CHECKS = {
 }
 
 
-def _checked_limits(limits):
+def _known_pool(name, data_source):
+    """
+    A shared pool must exist -- made on Admin -> Query Pools or set by the
+    deployment -- or a typo becomes a pool of its own that nobody sized. The
+    name a source already had is let through, so saving an older source does
+    not fail over a pool it was given before this check.
+    """
+    from sqldesk import pools
+
+    if name is None or name == (data_source.options or {}).get("query_pool"):
+        return name
+    if pools.shared_size(name) is None:
+        abort(400, message="There is no shared pool named {}. Make it on Admin > Query Pools first.".format(name))
+    return name
+
+
+def _checked_limits(limits, data_source):
     """
     The pool and cost settings a request may set, each a number, a name, a
     switch or nothing. A value that is none of those is a 400 rather than a
@@ -138,6 +152,8 @@ def _checked_limits(limits):
             checked[key] = None
         else:
             checked[key] = _LIMIT_CHECKS.get(key, _number)(key, value)
+    if "query_pool" in checked:
+        checked["query_pool"] = _known_pool(checked["query_pool"], data_source)
     return checked
 
 
@@ -175,7 +191,7 @@ class DataSourceResource(BaseResource):
             abort(400)
         data_source.set_limits({key: value for key, value in kept.items() if value is not None})
         if "limits" in req:
-            data_source.set_limits(_checked_limits(req["limits"]))
+            data_source.set_limits(_checked_limits(req["limits"], data_source))
 
         data_source.type = req["type"]
         data_source.name = req["name"]
