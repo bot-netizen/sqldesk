@@ -75,7 +75,8 @@
 
 .kit-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  // Two to a row on a phone rather than four stacked down the screen.
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: @sp-4;
 }
 

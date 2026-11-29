@@ -27,9 +27,15 @@
     color: var(--color-text-muted);
   }
 
+  // Three cards across and the queues under them. With auto-fit the
+  // full-width queues card held a fourth, empty column open beside them.
   .system-status__grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    @media (max-width: 900px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
     gap: @sp-5;
     align-items: start;
   }
