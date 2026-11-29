@@ -163,9 +163,12 @@ function useActiveSection(ids) {
   const [active, setActive] = useState(ids[0]);
   const key = ids.join(",");
   useEffect(() => {
+    // Checked for here: without it the section list still works, it just
+    // stays on the section last clicked.
     if (typeof window.IntersectionObserver !== "function") {
       return undefined;
     }
+    // eslint-disable-next-line compat/compat
     const observer = new window.IntersectionObserver(
       (entries) => {
         const visible = entries.filter((entry) => entry.isIntersecting);
