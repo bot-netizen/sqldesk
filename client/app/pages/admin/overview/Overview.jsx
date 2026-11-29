@@ -234,12 +234,14 @@ function Storage({ storage }) {
   ];
   return (
     <Card title="Storage" aside={<Link href="admin/storage">Storage status</Link>} data-test="OverviewStorage">
-      <AlignedRows columns="minmax(0, 1.6fr) minmax(0, 0.8fr) auto">
+      {/* Fixed widths for the size and the action: each row is its own grid,
+          so an `auto` column sized to that row's button and the sizes drifted. */}
+      <AlignedRows columns="minmax(0, 1fr) 110px 140px">
         {rows.map((row) => (
           <AlignedRow key={row.name}>
             <Primary title={row.name} sub={row.note} />
-            <strong className="admin-now">{formatBytes(row.size)}</strong>
-            <span>{row.action || null}</span>
+            <strong className="admin-now admin-size">{formatBytes(row.size)}</strong>
+            <span className="admin-action">{row.action || null}</span>
           </AlignedRow>
         ))}
       </AlignedRows>

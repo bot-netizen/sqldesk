@@ -116,6 +116,10 @@ Meter.defaultProps = { thin: false, marker: null, label: null };
 /**
  * Rows that line up like a table without being one. `columns` is a CSS grid
  * template shared by the header and every row.
+ *
+ * Each row is a grid of its own, so give every column a width that does not
+ * depend on its content -- `fr`, `minmax(0, ...)` or a length. An `auto`
+ * column is sized row by row, and the columns after it stop lining up.
  */
 export function AlignedRows({ columns, header, children, className }) {
   return (
