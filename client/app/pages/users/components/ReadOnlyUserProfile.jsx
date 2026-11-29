@@ -1,38 +1,46 @@
 import React from "react";
+import { Card, KeyValues } from "@/components/kit";
 import { UserProfile } from "@/components/proptypes";
-import UserAvatar from "@/components/UserAvatar";
-import UserGroups from "@/components/UserGroups";
 
+import UserHeader, { isAdministrator } from "./UserHeader";
+import UserGroupsCard from "./UserGroupsCard";
 import UserAccess from "./UserAccess";
 import useUserGroups from "../hooks/useUserGroups";
+import useUserAccess from "../hooks/useUserAccess";
 
+/*
+  Somebody else's profile, for a person who is not an administrator: who
+  they are, their groups, and what those let them do. Nothing to change and
+  nothing about how they sign in.
+*/
 export default function ReadOnlyUserProfile({ user }) {
   const { groups, isLoading: isLoadingGroups } = useUserGroups(user);
+  const { access } = useUserAccess(user);
 
   return (
-    <div className="col-md-4 col-md-offset-4 profile__container">
-      {/*
-        `UserAvatar`, not a bare <img>: almost nobody has a picture --
-        gravatar was taken out, so `profile_image_url` is normally null --
-        and an <img> with no src draws the browser's broken-image glyph
-        and its alt text. Which is what this page showed everybody.
-      */}
-      <UserAvatar
-        user={{ name: user.name, email: user.email, profile_image_url: user.profileImageUrl }}
-        size={40}
-        className="profile__image"
-      />
-      <h3 className="profile__h3">{user.name}</h3>
-      <hr />
-      <dl className="profile__dl">
-        <dt>Name:</dt>
-        <dd>{user.name}</dd>
-        <dt>Email:</dt>
-        <dd>{user.email}</dd>
-        <dt className="m-b-5">Groups:</dt>
-        <dd>{isLoadingGroups ? "Loading..." : <UserGroups groups={groups} />}</dd>
-      </dl>
-      <UserAccess user={user} />
+    <div className="user-profile" data-test="UserProfile">
+      <UserHeader user={user} isAdmin={isAdministrator(access, groups, isLoadingGroups)} />
+
+      <div className="user-profile__grid">
+        <div className="user-profile__column">
+          <Card title="Profile">
+            <KeyValues
+              items={[
+                { k: "Name", v: user.name },
+                { k: "Email", v: user.email },
+              ]}
+            />
+          </Card>
+          <UserGroupsCard user={user} groups={groups} isLoading={isLoadingGroups} />
+        </div>
+
+        {/* A column only once there is something in it: none while loading, none if it failed. */}
+        {access && (
+          <div className="user-profile__column">
+            <UserAccess user={user} access={access} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

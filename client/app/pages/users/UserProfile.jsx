@@ -12,6 +12,7 @@ import useImmutableCallback from "@/lib/hooks/useImmutableCallback";
 
 import EditableUserProfile from "./components/EditableUserProfile";
 import ReadOnlyUserProfile from "./components/ReadOnlyUserProfile";
+import toProfileUser from "./profileUser";
 
 import "./settings.less";
 
@@ -25,7 +26,7 @@ function UserProfile({ userId, onError }) {
     User.get({ id: userId || currentUser.id })
       .then((user) => {
         if (!isCancelled) {
-          setUser(User.convertUserInfo(user));
+          setUser(toProfileUser(user));
         }
       })
       .catch((error) => {
@@ -43,15 +44,13 @@ function UserProfile({ userId, onError }) {
   return (
     <React.Fragment>
       <EmailSettingsWarning featureName="invite emails" className="m-b-20" adminOnly />
-      <div className="row">
-        {!user && <LoadingState className="" />}
-        {user && (
-          <DynamicComponent name="UserProfile" user={user}>
-            {!canEdit && <ReadOnlyUserProfile user={user} />}
-            {canEdit && <EditableUserProfile user={user} />}
-          </DynamicComponent>
-        )}
-      </div>
+      {!user && <LoadingState />}
+      {user && (
+        <DynamicComponent name="UserProfile" user={user}>
+          {!canEdit && <ReadOnlyUserProfile user={user} />}
+          {canEdit && <EditableUserProfile user={user} />}
+        </DynamicComponent>
+      )}
     </React.Fragment>
   );
 }
@@ -66,6 +65,7 @@ UserProfile.defaultProps = {
   onError: () => {},
 };
 
-const UserProfilePage = wrapSettingsTab(UserProfile);
+// Cards on the page ground below the tab strip, as the data source page has them.
+const UserProfilePage = wrapSettingsTab(UserProfile, { cards: true });
 
 export default UserProfilePage;
