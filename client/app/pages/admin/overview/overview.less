@@ -1,166 +1,63 @@
-/* The admin overview.
+@import (reference) "../../../assets/less/inc/tokens";
 
-   Four panels that answer four different questions, kept visually separate so
-   nobody reads a number from one under the heading of another -- "running"
-   and "who is asking" count different populations.
+/* The admin overview, built from the kit (components/kit). Only what the
+   kit has no piece for is here: the summary at the top, the "now" column,
+   and the bars of who is asking. */
 
-   Three of them sit in a row of numbers you scan; the running queries go
-   underneath, full width, because that is the one that is a table and the one
-   you read once the numbers above have told you something is wrong. */
+.admin-summary {
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: @sp-4;
+    font-size: 15px;
+  }
 
-.admin-overview-page {
-  padding: var(--sp-5);
-}
+  &__line {
+    margin: @sp-3 0 0;
+  }
 
-/* Three panels, three columns. `auto-fit` was wrong here twice over: on a
-   wide screen it made five tracks for three panels, and `grid-column: 1 / -1`
-   does not span an auto-fit repeat -- which is how the full-width panel ended
-   up in the last column with a dead gap beside it. A fixed count for a fixed
-   number of panels says what is meant. */
-.admin-overview-columns {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-5);
-  align-items: start;
-}
-
-@media (max-width: 1180px) {
-  .admin-overview-columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  &--good {
+    border-left: 3px solid var(--color-good);
+  }
+  &--warning {
+    border-left: 3px solid var(--color-warning);
+  }
+  &--critical {
+    border-left: 3px solid var(--color-critical);
   }
 }
 
-@media (max-width: 760px) {
-  .admin-overview-columns {
-    grid-template-columns: 1fr;
-  }
-}
-
-.admin-panel {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  padding: var(--sp-4) var(--sp-5) var(--sp-5);
-  background: var(--color-surface);
-  min-width: 0;
-}
-
-/* Its own block below the grid rather than a member of it: a table of running
-   queries grows sideways with long names, and it wants the whole width. */
-.admin-panel-wide {
-  margin-top: var(--sp-5);
-}
-
-.admin-panel-head {
+.admin-attention {
+  list-style: none;
+  margin: @sp-4 0 0;
+  padding: 0;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-3);
+  flex-direction: column;
+  gap: @sp-3;
 
-  h2 {
-    margin: 0;
-    font-size: var(--fs-title);
-    font-weight: 600;
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: @sp-2 @sp-4;
+    font-size: 13px;
+
+    > a {
+      margin-left: auto;
+    }
   }
 }
 
-.admin-panel-note {
-  margin: 2px 0 var(--sp-4);
-  font-size: var(--fs-small);
-  color: var(--color-text-muted);
-}
-
-.admin-muted {
-  color: var(--color-text-muted);
-}
-
-/* --- meters --- */
-
-.admin-meter {
-  margin-bottom: var(--sp-4);
-
-  &:last-child {
-    margin-bottom: 0;
-  }
-}
-
-.admin-meter-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--sp-3);
-  margin-bottom: 5px;
-  font-size: var(--fs-small);
-}
-
-.admin-meter-value {
+.admin-now {
   font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
-.admin-meter-track {
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-sunken);
-  overflow: hidden;
-}
-
-.admin-meter-fill {
-  height: 100%;
-  background: var(--color-good);
-  transition: width 200ms linear;
-}
-
-/* The whole point of the bar: you should not have to read the numbers to see
-   that something is about to run out. */
-.admin-meter[data-level="watch"] .admin-meter-fill {
-  background: var(--color-warning);
-}
-
-.admin-meter[data-level="critical"] .admin-meter-fill {
-  background: var(--color-critical);
-}
-
-.admin-meter[data-level="unknown"] .admin-meter-fill {
-  background: var(--color-text-subtle);
-}
-
-.admin-meter-note {
-  margin-top: 4px;
-  font-size: var(--fs-micro);
-  color: var(--color-text-muted);
-}
-
-.admin-queued {
-  margin-top: var(--sp-4);
-  font-size: var(--fs-small);
-  color: var(--color-text-muted);
-
-  &[data-backing-up="true"] {
-    color: var(--color-warning);
-    font-weight: 500;
-  }
-}
-
-/* --- running --- */
-
-.admin-elapsed {
-  font-variant-numeric: tabular-nums;
-}
-
-/* --- who is asking --- */
-
-.admin-activity-summary {
+.admin-hour {
+  margin-top: @sp-5;
   display: flex;
-  gap: var(--sp-5);
-  margin-bottom: var(--sp-4);
-  font-size: var(--fs-small);
-  color: var(--color-text-muted);
-
-  strong {
-    color: var(--color-text);
-    font-size: var(--fs-heading);
-    font-variant-numeric: tabular-nums;
-  }
+  flex-direction: column;
+  gap: @sp-3;
 }
 
 .admin-top-users {
@@ -172,9 +69,9 @@
     display: grid;
     grid-template-columns: minmax(80px, 1fr) 2fr auto;
     align-items: center;
-    gap: var(--sp-3);
-    padding: 3px 0;
-    font-size: var(--fs-small);
+    gap: @sp-4;
+    padding: 5px 0;
+    font-size: 13px;
   }
 }
 
@@ -187,47 +84,17 @@
 .admin-top-user-bar {
   display: block;
   height: 6px;
-  border-radius: var(--radius-pill);
+  border-radius: 3px;
   background: var(--color-surface-sunken);
 
   span {
     display: block;
     height: 100%;
-    border-radius: var(--radius-pill);
-    background: var(--color-action);
+    border-radius: 3px;
   }
 }
 
 .admin-top-user-count {
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
-}
-
-/* --- storage --- */
-
-/* Label on the left, size and its action on the right, on one line each --
-   as a definition list stacked they took four lines to say three numbers. */
-.admin-storage {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 10px var(--sp-4);
-  margin: 0;
-
-  dt {
-    font-weight: 400;
-    font-size: var(--fs-small);
-    color: var(--color-text-muted);
-    min-width: 0;
-  }
-
-  dd {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--sp-3);
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
 }

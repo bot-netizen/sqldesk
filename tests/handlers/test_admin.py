@@ -119,8 +119,59 @@ class TestOverview(AdminEndpointTestMixin, BaseTestCase):
 
         self.assertEqual(
             sorted(overview.keys()),
-            ["activity", "limits", "queues", "running", "storage", "workers"],
+            ["activity", "attention", "limits", "queues", "storage", "workers"],
         )
+
+    def test_leaves_what_is_running_to_its_own_page(self):
+        # The page stopped showing it, and fetching every started job once a
+        # minute for nobody was work for nothing.
+        self.assertNotIn("running", self._overview())
+
+    def test_splits_the_hour_by_minute_into_ran_and_from_cache(self):
+        self._record_execution(self.factory.user, cache="hit")
+        self._record_execution(self.factory.user, cache="miss")
+        self._record_execution(self.factory.user, cache="miss")
+        db.session.commit()
+
+        activity = self._overview()["activity"]
+
+        self.assertEqual(len(activity["hour"]), 60)
+        self.assertEqual(activity["hour"][-1], [2, 1])
+        self.assertEqual(sum(ran + cached for ran, cached in activity["hour"]), 3)
+        self.assertEqual(activity["from_cache"], 1)
+
+    def test_counts_the_people_asking_beyond_the_top_ten(self):
+        for i in range(12):
+            self._record_execution(self.factory.create_user(name="Person {}".format(i)))
+        db.session.commit()
+
+        activity = self._overview()["activity"]
+
+        self.assertEqual(activity["people"], 12)
+        self.assertEqual(len(activity["top_users"]), 10)
+
+    def test_says_when_mail_is_not_set_up(self):
+        with mock.patch("sqldesk.settings.email_server_is_configured", return_value=False):
+            kinds = [item["kind"] for item in self._overview()["attention"]]
+        self.assertIn("mail", kinds)
+
+        with mock.patch("sqldesk.settings.email_server_is_configured", return_value=True):
+            kinds = [item["kind"] for item in self._overview()["attention"]]
+        self.assertNotIn("mail", kinds)
+
+    def test_names_a_paused_source_and_a_stopped_pool(self):
+        paused = self.factory.create_data_source(name="Replica")
+        paused.pause("vacuum")
+        stopped = self.factory.create_data_source(name="Vertica")
+        stopped.options["pool_enabled"] = True
+        stopped.options["query_slots"] = 0
+        db.session.add_all([paused, stopped])
+        db.session.commit()
+
+        texts = [item["text"] for item in self._overview()["attention"]]
+
+        self.assertIn("Replica is paused: vacuum", texts)
+        self.assertIn("Vertica’s query pool is stopped: 0 slots", texts)
 
     def test_reads_the_real_postgres_limits(self):
         limits = self._overview()["limits"]["postgres"]
@@ -195,6 +246,40 @@ class TestOverview(AdminEndpointTestMixin, BaseTestCase):
                 additional_properties={"cache": cache},
             )
         )
+
+
+class TestOverviewGauges(AdminEndpointTestMixin, BaseTestCase):
+    path = "/api/admin/overview/gauges"
+
+    def test_reads_the_queues_workers_and_redis_and_nothing_from_postgres(self):
+        admin = self.factory.create_admin()
+        db.session.commit()
+
+        with mock.patch("sqldesk.monitor.get_postgres_limits") as postgres, mock.patch(
+            "sqldesk.monitor.get_storage"
+        ) as storage, mock.patch("sqldesk.monitor.get_activity") as activity:
+            rv = self._get(admin)
+
+        self.assertEqual(rv.status_code, 200)
+        self.assertEqual(sorted(rv.json.keys()), ["queues", "redis", "workers"])
+        self.assertEqual(sorted(rv.json["redis"].keys()), ["app", "rq"])
+        postgres.assert_not_called()
+        storage.assert_not_called()
+        activity.assert_not_called()
+
+    def test_counts_what_waits_on_a_queue(self):
+        from rq import Queue
+
+        admin = self.factory.create_admin()
+        db.session.commit()
+        queue = Queue("gauge_test", connection=rq_redis_connection)
+        queue.enqueue("sqldesk.tasks.general.record_event", {})
+        try:
+            rv = self._get(admin)
+        finally:
+            queue.delete(delete_jobs=True)
+
+        self.assertEqual(rv.json["queues"]["gauge_test"], {"queued": 1, "started": 0})
 
 
 class TestOverviewRunningQueries(BaseTestCase):

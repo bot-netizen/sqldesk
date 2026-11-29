@@ -296,62 +296,75 @@ def get_storage():
     return {"database": rows[0], "query_results": rows[1], "events": rows[2]}
 
 
-def get_activity(org_id, minutes=60):
+def get_activity(org_id, minutes=60, now=None):
     """
     Who has been asking, and how often, over the last `minutes`.
 
     Read from `events`, so this covers what people ran and not what the
     scheduler ran -- see `get_running_queries`. The two answer different
     questions and the page says so rather than adding them together.
+
+    Two queries: one by person, one by minute. The totals are the minutes
+    added up rather than two more counts over the same rows.
     """
-    since = datetime.now(timezone.utc) - timedelta(minutes=minutes)
-    executions = Event.query.filter(
+    now = now or datetime.now(timezone.utc)
+    since = now - timedelta(minutes=minutes)
+    in_window = (
         Event.org_id == org_id,
         Event.action == "execute_query",
         Event.created_at >= since,
     )
 
     counted = func.count().label("executions")
-    top_users = (
+    by_user = (
         db.session.query(User.id, User.name, counted)
         .select_from(Event)
         .join(User, User.id == Event.user_id)
-        .filter(
-            Event.org_id == org_id,
-            Event.action == "execute_query",
-            Event.created_at >= since,
-        )
+        .filter(*in_window)
         .group_by(User.id, User.name)
         .order_by(desc(counted))
-        .limit(10)
         .all()
     )
 
+    hit = Event.additional_properties["cache"].astext == "hit"
     minute = func.date_trunc("minute", Event.created_at).label("minute")
     per_minute = (
-        db.session.query(minute, func.count())
-        .filter(
-            Event.org_id == org_id,
-            Event.action == "execute_query",
-            Event.created_at >= since,
-        )
+        db.session.query(minute, func.count(), func.count().filter(hit))
+        .filter(*in_window)
         .group_by(minute)
         .order_by(minute)
         .all()
     )
 
-    total = executions.count()
-    cached = executions.filter(Event.additional_properties["cache"].astext == "hit").count()
+    total = sum(n for _, n, _ in per_minute)
+    cached = sum(c for _, _, c in per_minute)
 
     return {
         "window_minutes": minutes,
         "executions": total,
+        "from_cache": cached,
         # None rather than 0 when nothing ran: a ratio of no executions is not
         # a cache that is missing everything.
         "cache_hit_ratio": (cached / total) if total else None,
-        "top_users": [{"id": uid, "name": name, "executions": n} for uid, name, n in top_users],
-        "per_minute": [[at.isoformat(), n] for at, n in per_minute],
+        "people": len(by_user),
+        "top_users": [{"id": uid, "name": name, "executions": n} for uid, name, n in by_user[:10]],
+        # The hour as `minutes` buckets, oldest first, by this server's clock:
+        # [ran on the warehouse, served from cache] each.
+        "hour": _by_minute(per_minute, now, minutes),
     }
+
+
+def _by_minute(rows, now, minutes):
+    current = now.replace(second=0, microsecond=0)
+    start = current - timedelta(minutes=minutes - 1)
+    hour = [[0, 0] for _ in range(minutes)]
+    for at, n, c in rows:
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=timezone.utc)
+        i = int((at - start).total_seconds() // 60)
+        if 0 <= i < minutes:
+            hour[i] = [n - c, c]
+    return hour
 
 
 def get_audit(org_id, days=30, limit=10):
@@ -465,17 +478,87 @@ def _as_int(value):
         return None
 
 
-def get_overview(org_id):
-    queues = rq_queues()
-    workers = rq_workers()
+def queue_counts():
+    """
+    How many jobs wait on each queue and how many have started: one LLEN and
+    one ZCARD a queue. The overview's gauges need only the counts, where
+    `rq_queues` fetches every started job to describe it.
+    """
     return {
-        "running": get_running_queries(),
-        "queues": {name: {"queued": q["queued"], "started": len(q["started"])} for name, q in queues.items()},
-        "workers": {
-            "total": len(workers),
-            "busy": len([w for w in workers if w["state"] == "busy"]),
-        },
-        "limits": {"postgres": get_postgres_limits(), "redis": get_redis_limits()},
-        "storage": get_storage(),
-        "activity": get_activity(org_id),
+        q.name: {
+            "queued": q.count,
+            "started": rq_redis_connection.zcard(StartedJobRegistry(queue=q).key),
+        }
+        for q in sorted(Queue.all(connection=rq_redis_connection), key=lambda q: q.name)
     }
+
+
+def worker_counts():
+    workers = Worker.all(connection=rq_redis_connection)
+    return {"total": len(workers), "busy": len([w for w in workers if w.state == "busy"])}
+
+
+def get_gauges():
+    """
+    The overview's gauges, read from Redis only, for the refresh every few
+    seconds: the queues, the workers, and both Redis servers' memory.
+    """
+    return {
+        "queues": queue_counts(),
+        "workers": worker_counts(),
+        "redis": get_redis_limits(),
+    }
+
+
+def get_attention(org_id, workers):
+    """
+    What an administrator should know about before anything else, from what
+    is already configured: no worker, no mail, a source paused, a pool set to
+    0. Each is a fact about settings or a row, never a guess about load.
+    """
+    from sqldesk import pools
+    from sqldesk.query_runner import query_runners
+
+    items = []
+    if not workers["total"]:
+        items.append(
+            {"level": "fix", "kind": "workers", "text": "No worker is running: queries wait until one starts."}
+        )
+    if not settings.email_server_is_configured():
+        items.append(
+            {"level": "fix", "kind": "mail", "text": "Mail isn’t set up: alerts and invitations can’t be sent."}
+        )
+    stopped = {}
+    for source in DataSource.query.filter(DataSource.org_id == org_id).order_by(DataSource.name):
+        if source.paused:
+            items.append(
+                {
+                    "level": "note",
+                    "kind": "paused",
+                    "text": "{} is paused{}".format(
+                        source.name, ": {}".format(source.pause_reason) if source.pause_reason else ""
+                    ),
+                    "data_source_id": source.id,
+                }
+            )
+        if getattr(query_runners.get(source.type), "streams_only", False):
+            continue  # consumed rather than queried: no pool applies
+        pool = pools.pool_for(source)
+        if pool not in stopped and pools.budget(pool, source) == pools.STOPPED:
+            stopped[pool] = source.name if pool.startswith("ds:") else pool
+    for name in stopped.values():
+        items.append({"level": "note", "kind": "stopped", "text": "{}’s query pool is stopped: 0 slots".format(name)})
+    return items
+
+
+def get_overview(org_id):
+    """
+    The whole overview, once a minute: the gauges, Postgres, storage, the
+    last hour of executions, and what needs attention.
+    """
+    overview = get_gauges()
+    overview["limits"] = {"postgres": get_postgres_limits(), "redis": overview.pop("redis")}
+    overview["storage"] = get_storage()
+    overview["activity"] = get_activity(org_id)
+    overview["attention"] = get_attention(org_id, overview["workers"])
+    return overview
