@@ -20,16 +20,15 @@ const TABS = [
     title: "Overview",
     path: "admin/overview",
     description:
-      "Where the headroom is going: Postgres connections, Redis memory, how many workers are busy and how deep the queues are. " +
-      "Also who has been running the most queries in the last hour, and how much of that was served from cache. " +
-      "Start here when the instance feels slow and you do not yet know why.",
+      "What runs out first, what needs doing, and the last hour: Postgres connections, Redis memory, busy workers and waiting jobs, " +
+      "then executions a minute, how many came from cache, and who ran them. Start here when the instance feels slow.",
   },
   {
     key: "system_status",
     title: "System Status",
     path: "admin/status",
     description:
-      "The server's report on itself: version and uptime, when the query manager last made a pass, the depth of each queue and the size of each table. " +
+      "The server's report on itself: its version, when the query manager last made a pass, the depth of each queue and the size of each table. " +
       "These are the figures to quote when something has to be escalated.",
   },
   {
