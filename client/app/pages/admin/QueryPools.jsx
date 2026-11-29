@@ -39,7 +39,7 @@ import "./query-pools.less";
 */
 
 const KINDS = ["interactive", "scheduled", "notebook", "mcp"];
-const COLUMNS = "minmax(0, 1.7fr) minmax(0, 1.2fr) minmax(0, 1.3fr) 96px 110px";
+const COLUMNS = "minmax(0, 1.7fr) minmax(0, 1.2fr) minmax(0, 1.3fr) 140px 110px";
 
 export function stateOf(pool) {
   if (pool.stopped) {
