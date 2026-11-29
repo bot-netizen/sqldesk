@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin — System status</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf9}
+a{color:#086476}a:hover{color:#064c59}
+.tab{font-size:14px;color:#6f6b66;text-decoration:none;padding:12px 2px;border-bottom:2px solid transparent;white-space:nowrap}
+.tab:hover{color:#1c1b1a}
+.card{background:#fff;border:1px solid #e8e5e1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:4px}
+.card h2{margin:0 0 8px;font-size:15px;font-weight:700;color:#1c1b1a}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:9px 0;border-top:1px solid #f1efec;font-size:14px}
+.kv dt{color:#6f6b66;margin:0}
+.kv dd{margin:0;color:#1c1b1a;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.btn{height:36px;padding:0 14px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;border:1px solid #d8d3cb;background:#fff;color:#1c1b1a;display:inline-flex;align-items:center;gap:8px}
+.btn:focus-visible{outline:2px solid #6bb4c4;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 900px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
+
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      SQLDesk
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 22px; font-size: 14px; flex-wrap: wrap">
+      <a href="#" style="color: #6f6b66; text-decoration: none">Dashboards</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Queries</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Notebooks</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Catalog</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Alerts</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Settings</a>
+      <a href="#" style="color: #086476; text-decoration: none; font-weight: 600">Admin</a>
+    </nav>
+    <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #9b3a55; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Dev">DE</div>
+  </header>
+
+  <div style="width: 100%; max-width: 1400px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 18px">
+
+    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #1c1b1a">Admin</h1>
+      <span style="font-size: 12px; color: #6f6b66">Read when the page opens · no refresh</span>
+    </div>
+
+    <nav aria-label="Admin sections" style="display: flex; gap: 22px; border-bottom: 1px solid #e8e5e1; overflow-x: auto">
+      <a class="tab" href="#">Overview</a>
+      <a class="tab" href="#" aria-current="page" style="color: #064c59; font-weight: 600; border-bottom-color: #0a7c93">System status</a>
+      <a class="tab" href="#">Running queries</a>
+      <a class="tab" href="#">Query pools</a>
+      <a class="tab" href="#">Streaming queries</a>
+      <a class="tab" href="#">Audit</a>
+      <a class="tab" href="#">Outdated queries</a>
+      <a class="tab" href="#">MCP</a>
+    </nav>
+
+    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap; background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 14px 18px">
+      <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 260px">
+        <span style="font-size: 16px; font-weight: 700; color: #1c1b1a">SQLDesk 0.8.7 · started just now</span>
+        <span style="font-size: 13px; color: #6f6b66">The figures to quote when something has to be escalated.</span>
+      </div>
+      <button class="btn" type="button"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="8" height="9" rx="1.5" stroke="#34302b" stroke-width="1.4"></rect><path d="M3 10.5V3.5A1.5 1.5 0 0 1 4.5 2H10" stroke="#34302b" stroke-width="1.4" stroke-linecap="round"></path></svg>Copy for a bug report</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start">
+
+      <section class="card">
+        <h2>Instance</h2>
+        <dl style="margin: 0">
+          <sc-for list="{{instance}}" as="r" hint-placeholder-count="4"><div class="kv"><dt>{{r.k}}</dt><dd>{{r.v}}</dd></div></sc-for>
+        </dl>
+      </section>
+
+      <section class="card">
+        <h2>Content</h2>
+        <dl style="margin: 0">
+          <sc-for list="{{content}}" as="r" hint-placeholder-count="5"><div class="kv"><dt>{{r.k}}</dt><dd>{{r.v}}</dd></div></sc-for>
+        </dl>
+      </section>
+
+      <section class="card">
+        <h2>Storage</h2>
+        <dl style="margin: 0">
+          <sc-for list="{{storage}}" as="r" hint-placeholder-count="3"><div class="kv"><dt>{{r.k}}</dt><dd>{{r.v}}</dd></div></sc-for>
+        </dl>
+        <a href="#" style="font-size: 13px; font-weight: 600; padding-top: 8px">Storage status</a>
+      </section>
+
+      <section class="card" style="grid-column: 1 / -1">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap"><h2>Queues</h2><span style="font-size: 12px; color: #6f6b66">Jobs waiting for a worker, by queue</span></div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+          <sc-for list="{{queues}}" as="q" hint-placeholder-count="6">
+            <div style="border: 1px solid #e8e5e1; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 13px; color: #6f6b66; font-family: ui-monospace, 'SF Mono', Menlo, monospace">{{q.name}}</span>
+              <span style="font-size: 24px; font-weight: 700; color: #1c1b1a; font-variant-numeric: tabular-nums">{{q.n}}</span>
+              <span style="height: 6px; border-radius: 3px; background: #f1efec; overflow: hidden; display: flex"><span style="width: {{q.pct}}; background: #0a7c93"></span></span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const queues = [['queries', 0], ['schemas', 0], ['periodic', 0], ['default', 0], ['mcp', 0], ['streams', 0]]
+      .map(([name, n]) => ({ name, n, pct: Math.min(100, n * 10) + '%' }));
+    return {
+      instance: [
+        { k: 'Version', v: '0.8.7' },
+        { k: 'Started', v: 'just now' },
+        { k: 'Query manager’s last pass', v: 'just now' },
+        { k: 'Outdated queries', v: '0' }
+      ],
+      content: [
+        { k: 'Dashboards', v: '3' },
+        { k: 'Widgets', v: '31' },
+        { k: 'Queries', v: '24' },
+        { k: 'Query results', v: '33' },
+        { k: 'Results nothing points at', v: '0' }
+      ],
+      storage: [
+        { k: 'SQLDesk database', v: '32.6 MB' },
+        { k: 'Query results in it', v: '20.8 MB' },
+        { k: 'Redis memory', v: '2.6 MB' }
+      ],
+      queues
+    };
+  }
+}
+</script>
+</body>
+</html>

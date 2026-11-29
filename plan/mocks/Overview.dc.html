@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin — Overview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf9}
+a{color:#086476}a:hover{color:#064c59}
+.tab{font-size:14px;color:#6f6b66;text-decoration:none;padding:12px 2px;border-bottom:2px solid transparent;white-space:nowrap}
+.tab:hover{color:#1c1b1a}
+.card{background:#fff;border:1px solid #e8e5e1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0;font-size:16px;font-weight:700;color:#1c1b1a}
+.hrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) 150px 88px;gap:16px;align-items:center;padding:12px 4px;border-top:1px solid #f1efec}
+.colhead{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) 150px 88px;gap:16px;padding:0 4px 6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6f6b66}
+.chip{display:inline-flex;align-items:center;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border:1px solid #d8d3cb;background:#fff;color:#1c1b1a}
+.btn:focus-visible{outline:2px solid #6bb4c4;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 940px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
+
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      SQLDesk
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 22px; font-size: 14px; flex-wrap: wrap">
+      <a href="#" style="color: #6f6b66; text-decoration: none">Dashboards</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Queries</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Notebooks</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Catalog</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Alerts</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Settings</a>
+      <a href="#" style="color: #086476; text-decoration: none; font-weight: 600">Admin</a>
+    </nav>
+    <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #9b3a55; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Dev">DE</div>
+  </header>
+
+  <div style="width: 100%; max-width: 1400px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 18px">
+
+    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #1c1b1a">Admin</h1>
+      <span style="font-size: 12px; color: #6f6b66">SQLDesk 0.8.7 · gauges every 10 s · the last hour every minute</span>
+    </div>
+
+    <nav aria-label="Admin sections" style="display: flex; gap: 22px; border-bottom: 1px solid #e8e5e1; overflow-x: auto">
+      <a class="tab" href="#" aria-current="page" style="color: #064c59; font-weight: 600; border-bottom-color: #0a7c93">Overview</a>
+      <a class="tab" href="#">System status</a>
+      <a class="tab" href="#">Running queries</a>
+      <a class="tab" href="#">Query pools</a>
+      <a class="tab" href="#">Streaming queries</a>
+      <a class="tab" href="#">Audit</a>
+      <a class="tab" href="#">Outdated queries</a>
+      <a class="tab" href="#">MCP</a>
+    </nav>
+
+    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 14px 18px">
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #1e7a4c; flex: none" aria-hidden="true"></span>
+      <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 240px">
+        <span style="font-size: 16px; font-weight: 700; color: #1c1b1a">Healthy · nothing is waiting</span>
+        <span style="font-size: 13px; color: #6f6b66">Every gauge is under 25%, and nothing is waiting in the queues.</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px; min-width: 260px">
+        <sc-for list="{{attention}}" as="n" hint-placeholder-count="2">
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span class="chip" style="color: {{n.color}}; background: {{n.bg}}">{{n.level}}</span><span style="color: #1c1b1a">{{n.text}}</span><a href="#" style="font-size: 12px; margin-left: auto">{{n.action}}</a></div>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start">
+
+      <section class="card" aria-label="Headroom" style="flex: 999 1 600px; min-width: 0">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap"><h2>Headroom</h2><span style="font-size: 12px; color: #6f6b66">What this install runs out of first</span></div>
+        <div>
+          <div class="colhead" aria-hidden="true"><span>Resource</span><span>Use</span><span>Now</span><span>State</span></div>
+          <sc-for list="{{headroom}}" as="h" hint-placeholder-count="5">
+            <div class="hrow">
+              <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 14px; font-weight: 600; color: #1c1b1a">{{h.name}}</span><span style="font-size: 12px; color: #6f6b66">{{h.what}}</span></span>
+              <span style="height: 8px; border-radius: 4px; background: #f1efec; overflow: hidden; display: flex; position: relative"><span style="width: {{h.pct}}; background: {{h.color}}"></span><span style="position: absolute; left: 80%; top: -2px; bottom: -2px; width: 1px; background: #b5afa6" title="Warning at 80%"></span></span>
+              <span style="font-size: 13px; color: #1c1b1a; font-variant-numeric: tabular-nums"><strong>{{h.now}}</strong> <span style="color: #6f6b66">{{h.of}}</span></span>
+              <span><span class="chip" style="color: #1e7a4c; background: #e8f4ec">{{h.state}}</span></span>
+            </div>
+          </sc-for>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 8px"><h2>Storage</h2><a href="#" style="font-size: 12px">Storage status</a></div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+          <sc-for list="{{storage}}" as="s" hint-placeholder-count="3">
+            <div style="border: 1px solid #e8e5e1; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 12px; color: #6f6b66">{{s.name}}</span>
+              <span style="font-size: 20px; font-weight: 700; color: #1c1b1a">{{s.size}}</span>
+              <span style="font-size: 12px; color: #6f6b66">{{s.note}}</span>
+              <sc-if value="{{s.hasAction}}" hint-placeholder-val="{{ false }}"><button class="btn" type="button" style="align-self: flex-start">{{s.action}}</button></sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <aside aria-label="Last 60 minutes" style="flex: 1 1 420px; max-width: 520px; display: flex; flex-direction: column; gap: 14px">
+        <section class="card">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px"><h2>Last 60 minutes</h2><a href="#" style="font-size: 12px">Audit</a></div>
+          <div style="display: flex; gap: 22px">
+            <div style="display: flex; flex-direction: column"><span style="font-size: 26px; font-weight: 700; color: #1c1b1a">64</span><span style="font-size: 12px; color: #6f6b66">executions</span></div>
+            <div style="display: flex; flex-direction: column"><span style="font-size: 26px; font-weight: 700; color: #1c1b1a">31%</span><span style="font-size: 12px; color: #6f6b66">served from cache</span></div>
+            <div style="display: flex; flex-direction: column"><span style="font-size: 26px; font-weight: 700; color: #1c1b1a">3</span><span style="font-size: 12px; color: #6f6b66">people</span></div>
+          </div>
+          <svg viewBox="0 0 460 140" width="100%" height="140" role="img" aria-label="Executions per minute over the last hour, split into ran and served from cache" style="display: block">
+            <line x1="0" y1="120" x2="460" y2="120" stroke="#e8e5e1"></line>
+            <sc-for list="{{bars}}" as="b" hint-placeholder-count="60">
+              <rect x="{{b.x}}" y="{{b.yRan}}" width="5.5" height="{{b.hRan}}" rx="1" fill="#0a7c93"></rect>
+              <rect x="{{b.x}}" y="{{b.yCache}}" width="5.5" height="{{b.hCache}}" rx="1" fill="#a8d5df"></rect>
+            </sc-for>
+            <text x="0" y="136" font-size="11" fill="#6f6b66">60 min</text>
+            <text x="460" y="136" text-anchor="end" font-size="11" fill="#6f6b66">now</text>
+          </svg>
+          <div style="display: flex; gap: 14px; font-size: 12px; color: #6f6b66"><span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #0a7c93"></span>Ran on the warehouse</span><span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #a8d5df"></span>From cache</span></div>
+        </section>
+        <section class="card">
+          <h2 style="font-size: 15px">Who is asking</h2>
+          <sc-for list="{{people}}" as="p" hint-placeholder-count="4">
+            <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 32px; gap: 12px; align-items: center; font-size: 13px; padding: 4px 0">
+              <span style="color: #1c1b1a; font-weight: 500">{{p.name}}</span>
+              <span style="height: 6px; border-radius: 3px; background: #f1efec; overflow: hidden; display: flex"><span style="width: {{p.pct}}; background: #0a7c93"></span></span>
+              <span style="text-align: right; font-variant-numeric: tabular-nums; color: #1c1b1a">{{p.n}}</span>
+            </div>
+          </sc-for>
+          <span style="font-size: 12px; color: #6f6b66">From recorded executions.</span>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const headroom = [
+      { name: 'Postgres connections', what: 'SQLDesk’s own database', used: 17, cap: 100, now: '17', of: 'of 100' },
+      { name: 'Redis, app', what: 'Caches, locks, pool slots', used: 2.6, cap: 768, now: '2.6 MB', of: 'of 768 MB' },
+      { name: 'Redis, jobs', what: 'The queues', used: 2.6, cap: 768, now: '2.6 MB', of: 'of 768 MB' },
+      { name: 'Workers busy', what: 'Running a query or a cell', used: 1, cap: 6, now: '1', of: 'of 6' },
+      { name: 'Waiting in the queues', what: 'Queued, no worker free yet', used: 0, cap: 20, now: '0', of: 'jobs' }
+    ].map((h) => ({ ...h, pct: (100 * h.used / h.cap).toFixed(1) + '%', color: h.used / h.cap >= 0.8 ? '#b4342c' : '#0a7c93', state: 'Fine' }));
+    const storage = [
+      { name: 'SQLDesk database', size: '32.6 MB', note: 'Postgres, everything', hasAction: false, action: '' },
+      { name: 'Query results', size: '20.8 MB', note: 'Kept for queries and cells', hasAction: true, action: 'Clean up now' },
+      { name: 'Events', size: '512 kB', note: 'One row per execution', hasAction: true, action: 'Prune old' }
+    ];
+    const bars = [];
+    for (let i = 0; i < 60; i++) {
+      const total = Math.max(0, Math.round(1 + 1.2 * Math.sin(i / 4) + 0.9 * Math.sin(i / 1.7) + (i > 44 && i < 52 ? 2 : 0)));
+      const cache = Math.round(total * (0.25 + 0.15 * Math.sin(i / 3)));
+      const ran = total - cache;
+      const unit = 18;
+      const hRan = ran * unit, hCache = cache * unit;
+      bars.push({ x: (i * 460 / 60 + 1).toFixed(1), yRan: 120 - hRan, hRan, yCache: 120 - hRan - hCache, hCache });
+    }
+    const raw = [['Dev', 41], ['ana', 12], ['sam', 8]];
+    const people = raw.map(([name, n]) => ({ name, n, pct: (100 * n / 41).toFixed(1) + '%' }));
+    const attention = [
+      { level: 'Fix', color: '#7a2a24', bg: '#f8e5e3', text: 'Mail isn’t set up', action: 'How' },
+      { level: 'Note', color: '#34302b', bg: '#f1efec', text: 'Vertica (dw test) pool is stopped', action: 'Pools' }
+    ];
+    return { headroom, storage, bars, people, attention };
+  }
+}
+</script>
+</body>
+</html>

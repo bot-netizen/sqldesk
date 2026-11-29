@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin — Audit</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf9}
+a{color:#086476}a:hover{color:#064c59}
+.tab{font-size:14px;color:#6f6b66;text-decoration:none;padding:12px 2px;border-bottom:2px solid transparent;white-space:nowrap}
+.tab:hover{color:#1c1b1a}
+.card{background:#fff;border:1px solid #e8e5e1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:15px;font-weight:700;color:#1c1b1a}
+.rank{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 40px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid #f1efec;font-size:13px}
+.seg select{height:36px;border:1px solid #d8d3cb;border-radius:8px;padding:0 12px;font:inherit;font-size:14px;color:#1c1b1a;background:#fff}
+</style>
+</helmet>
+<div style="min-height: 1000px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
+
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      SQLDesk
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 22px; font-size: 14px; flex-wrap: wrap">
+      <a href="#" style="color: #6f6b66; text-decoration: none">Dashboards</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Queries</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Notebooks</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Catalog</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Alerts</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Settings</a>
+      <a href="#" style="color: #086476; text-decoration: none; font-weight: 600">Admin</a>
+    </nav>
+    <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #9b3a55; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Dev">DE</div>
+  </header>
+
+  <div style="width: 100%; max-width: 1400px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 18px">
+
+    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #1c1b1a">Admin</h1>
+      <span style="font-size: 12px; color: #6f6b66">Read when the window changes · no refresh</span>
+    </div>
+
+    <nav aria-label="Admin sections" style="display: flex; gap: 22px; border-bottom: 1px solid #e8e5e1; overflow-x: auto">
+      <a class="tab" href="#">Overview</a>
+      <a class="tab" href="#">System status</a>
+      <a class="tab" href="#">Running queries</a>
+      <a class="tab" href="#">Query pools</a>
+      <a class="tab" href="#">Streaming queries</a>
+      <a class="tab" href="#" aria-current="page" style="color: #064c59; font-weight: 600; border-bottom-color: #0a7c93">Audit</a>
+      <a class="tab" href="#">Outdated queries</a>
+      <a class="tab" href="#">MCP</a>
+    </nav>
+
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+      <span class="seg"><label for="window" style="position: absolute; left: -9999px">Window</label><select id="window"><option>The last 30 days</option><option>The last 7 days</option><option>Today</option><option>The last year</option></select></span>
+      <span style="font-size: 13px; color: #6f6b66">30 Oct – 29 Nov 2026</span>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+      <sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+        <div style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 12px; color: #6f6b66">{{k.label}}</span>
+          <span style="font-size: 26px; font-weight: 700; color: #1c1b1a">{{k.value}}</span>
+          <span style="font-size: 12px; color: #6f6b66">{{k.note}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <section class="card">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap"><h2>Executions a day</h2><span style="font-size: 12px; color: #6f6b66">Busiest: 13 Nov, 22</span></div>
+      <svg viewBox="0 0 1320 170" width="100%" height="170" role="img" aria-label="Executions per day over the last 30 days, peaking at 22 on 13 November" style="display: block">
+        <line x1="0" y1="140" x2="1320" y2="140" stroke="#e8e5e1"></line>
+        <line x1="0" y1="20" x2="1320" y2="20" stroke="#f6f4f1"></line>
+        <text x="0" y="14" font-size="11" fill="#6f6b66">22</text>
+        <sc-for list="{{days}}" as="d" hint-placeholder-count="30">
+          <rect x="{{d.x}}" y="{{d.y}}" width="34" height="{{d.h}}" rx="3" fill="{{d.fill}}"></rect>
+        </sc-for>
+        <sc-for list="{{ticks}}" as="t" hint-placeholder-count="5">
+          <text x="{{t.x}}" y="160" font-size="11" fill="#6f6b66" text-anchor="middle">{{t.label}}</text>
+        </sc-for>
+      </svg>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; align-items: start">
+      <sc-for list="{{lists}}" as="l" hint-placeholder-count="3">
+        <section class="card">
+          <div style="display: flex; justify-content: space-between; align-items: baseline"><h2>{{l.title}}</h2><span style="font-size: 12px; color: #6f6b66">executions</span></div>
+          <sc-for list="{{l.rows}}" as="r" hint-placeholder-count="6">
+            <div class="rank">
+              <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"><sc-if value="{{r.link}}" hint-placeholder-val="{{ true }}"><a href="#" style="font-weight: 500">{{r.name}}</a></sc-if><sc-if value="{{r.plain}}" hint-placeholder-val="{{ false }}"><span style="color: {{r.color}}; font-style: {{r.italic}}">{{r.name}}</span></sc-if></span>
+              <span style="height: 6px; border-radius: 3px; background: #f1efec; overflow: hidden; display: flex"><span style="width: {{r.pct}}; background: {{r.bar}}"></span></span>
+              <span style="text-align: right; font-variant-numeric: tabular-nums; color: #1c1b1a; font-weight: 600">{{r.n}}</span>
+            </div>
+          </sc-for>
+        </section>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const perDay = [0, 1, 0, 2, 3, 1, 0, 0, 4, 2, 6, 3, 8, 5, 22, 9, 4, 2, 0, 1, 3, 2, 0, 0, 1, 2, 1, 0, 3, 10];
+    const top = 22;
+    const days = perDay.map((n, i) => {
+      const h = Math.max(n ? 3 : 0, Math.round((n / top) * 120));
+      return { x: 4 + i * 44, y: 140 - h, h, fill: i === 14 ? '#086476' : '#0a7c93' };
+    });
+    const ticks = [[0, '30 Oct'], [7, '6 Nov'], [14, '13 Nov'], [21, '20 Nov'], [29, '28 Nov']].map(([i, label]) => ({ x: 21 + i * 44, label }));
+    const rows = (items) => {
+      const max = Math.max(...items.map((it) => it[1]));
+      return items.map(([name, n, kind]) => ({
+        name, n, pct: (100 * n / max).toFixed(1) + '%',
+        link: kind === 'link', plain: kind !== 'link',
+        color: kind === 'gone' ? '#8a857e' : '#1c1b1a', italic: kind === 'gone' ? 'italic' : 'normal',
+        bar: kind === 'gone' ? '#d8d3cb' : '#0a7c93'
+      }));
+    };
+    const lists = [
+      { title: 'By person', rows: rows([['Dev', 89, 'link'], ['test.user', 2, 'link']]) },
+      { title: 'By data source', rows: rows([['Trino (dw test)', 35, 'link'], ['ClusterPostgres', 24, 'link'], ['Demo data', 24, 'link'], ['Vertica (dw test)', 4, 'link'], ['StarRocks (dw test)', 1, 'link'], ['A deleted data source', 7, 'gone']]) },
+      { title: 'By query', rows: rows([['Ad-hoc, in the editor', 47, 'kind'], ['Notebook cells', 11, 'kind'], ['Revenue by day', 7, 'link'], ['Toggle check (picture width test)', 5, 'link'], ['Revenue by return flag (Trino usage check)', 5, 'link'], ['Vertica: all orders (budget check)', 3, 'link'], ['Revenue by category', 2, 'link'], ['Bid funnel (sankey check)', 1, 'link'], ['Deleted queries (2)', 6, 'gone']]) }
+    ];
+    const kpis = [
+      { label: 'Executions', value: '95', note: 'what people asked for' },
+      { label: 'Served from cache', value: '32%', note: '30 of 95' },
+      { label: 'People', value: '2', note: 'Dev ran 89' },
+      { label: 'Busiest data source', value: 'Trino', note: '35 executions' }
+    ];
+    return { days, ticks, lists, kpis };
+  }
+}
+</script>
+</body>
+</html>

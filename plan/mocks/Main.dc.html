@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data source settings — Trino (dw test)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf9}
+a{color:#086476}a:hover{color:#064c59}
+.fld{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fld label{font-size:12px;font-weight:600;color:#34302b}
+.fld input,.fld select{height:36px;box-sizing:border-box;border:1px solid #d8d3cb;border-radius:8px;padding:0 12px;font:inherit;font-size:14px;color:#1c1b1a;background:#fff;width:100%}
+.fld input:focus,.fld select:focus{outline:2px solid #6bb4c4;outline-offset:0;border-color:#0a7c93}
+.hint{font-size:12px;color:#6f6b66;line-height:1.45}
+.sw{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;color:#1c1b1a;font-weight:500}
+.sw input{appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:11px;background:#d8d3cb;margin:0;position:relative;cursor:pointer;flex:none}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff;transition:left .15s}
+.sw input:checked{background:#0a7c93}
+.sw input:checked::after{left:21px}
+.sw input:focus-visible{outline:2px solid #6bb4c4;outline-offset:2px}
+.navlink{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:8px;font-size:14px;color:#34302b;text-decoration:none}
+.navlink:hover{background:#f1efec;color:#1c1b1a}
+.btn{height:36px;padding:0 16px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;border:1px solid #d8d3cb;background:#fff;color:#1c1b1a}
+.btn.primary{background:#0a7c93;border-color:#0a7c93;color:#fff}
+.btn:focus-visible{outline:2px solid #6bb4c4;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 1000px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
+
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      SQLDesk
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 22px; font-size: 14px; color: #6f6b66; flex-wrap: wrap">
+      <a href="#" style="color: #6f6b66; text-decoration: none">Dashboards</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Queries</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Notebooks</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Catalog</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Alerts</a>
+      <a href="#" style="color: #086476; text-decoration: none; font-weight: 600">Settings</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Admin</a>
+    </nav>
+    <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #9b3a55; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Dev">DE</div>
+  </header>
+
+  <div style="width: 100%; max-width: 1360px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 18px">
+
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6f6b66">
+      <a href="#" style="color: #6f6b66">Settings</a><span aria-hidden="true">/</span><a href="#" style="color: #6f6b66">Data sources</a><span aria-hidden="true">/</span><span style="color: #1c1b1a">Trino (dw test)</span>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div style="width: 52px; height: 52px; border-radius: 12px; background: #e4f4f7; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #086476; font-size: 15px">Tr</div>
+      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #1c1b1a">Trino (dw test)</h1>
+          <span style="font-size: 12px; font-weight: 600; color: #1e7a4c; background: #e8f4ec; border-radius: 999px; padding: 3px 10px">Connected · tested 2 min ago</span>
+        </div>
+        <div style="font-size: 13px; color: #6f6b66">Trino · dw-trino:8080 · catalog tpch · schema sf1</div>
+      </div>
+      <div style="margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap">
+        <button class="btn" type="button">Test connection</button>
+        <button class="btn" type="button">Pause</button>
+        <button class="btn primary" type="button">Save changes</button>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start">
+
+      <nav aria-label="Data source settings" style="flex: 0 0 200px; display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{sections}}" as="s" hint-placeholder-count="6">
+          <sc-if value="{{s.active}}" hint-placeholder-val="{{ false }}">
+            <a class="navlink" href="#{{s.id}}" aria-current="page" style="background: #e4f4f7; color: #064c59; font-weight: 600">{{s.label}}<span style="font-size: 11px; font-weight: 600; color: #086476">{{s.badge}}</span></a>
+          </sc-if>
+          <sc-if value="{{s.idle}}" hint-placeholder-val="{{ true }}">
+            <a class="navlink" href="#{{s.id}}">{{s.label}}<span style="font-size: 11px; font-weight: 600; color: #086476">{{s.badge}}</span></a>
+          </sc-if>
+        </sc-for>
+      </nav>
+
+      <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+
+        <section id="connection" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+            <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #1c1b1a">Connection</h2>
+            <span class="hint">Saving checks the coordinator answers.</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 16px">
+            <div class="fld"><label for="host">Host</label><input id="host" value="dw-trino"></div>
+            <div class="fld"><label for="port">Port</label><input id="port" value="8080"></div>
+            <div class="fld"><label for="protocol">Protocol</label><select id="protocol"><option>http</option><option>https</option></select></div>
+            <div class="fld"><label for="user">Username</label><input id="user" value="sqldesk"></div>
+            <div class="fld"><label for="pw">Password</label><input id="pw" type="password" value="--------"></div>
+            <div class="fld"><label for="transfer">Result transfer</label><select id="transfer"><option>Automatic</option><option>Direct</option></select></div>
+            <div class="fld"><label for="catalog">Catalog</label><input id="catalog" value="tpch"></div>
+            <div class="fld"><label for="schema">Schema</label><input id="schema" value="sf1"></div>
+          </div>
+          <a href="#" style="font-size: 13px; font-weight: 600">Show advanced: client tags, impersonation</a>
+        </section>
+
+        <section id="pool" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap">
+            <div style="display: flex; flex-direction: column; gap: 4px; max-width: 560px">
+              <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #1c1b1a">Query pool</h2>
+              <span class="hint">Caps how many queries this warehouse is given at once, whatever the workers are doing, and shares them out between people, schedules, notebooks and AI clients.</span>
+            </div>
+            <label class="sw"><input type="checkbox" checked="{{ true }}">Limit queries on this source</label>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 16px">
+            <div class="fld"><label for="slots">Query slots</label><input id="slots" value="8"><span class="hint">0 stops new work.</span></div>
+            <div class="fld"><label for="shared">Shared pool</label><select id="shared"><option>warehouse (shared with 1 source)</option><option>This source’s own</option></select><span class="hint">Two sources on one machine share one budget.</span></div>
+            <div class="fld"><label for="perslot">One slot per</label><input id="perslot" value="50 GB scanned"><span class="hint">Heavier estimated queries take more slots.</span></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <div style="font-size: 12px; font-weight: 600; color: #34302b">How the 8 slots are shared</div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px">
+              <sc-for list="{{shares}}" as="k" hint-placeholder-count="4">
+                <div style="border: 1px solid #e8e5e1; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+                  <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #1c1b1a"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{k.color}}"></span>{{k.name}}</div>
+                  <div style="height: 6px; border-radius: 3px; background: #f1efec; position: relative; overflow: hidden"><div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{k.ceilingPct}}; background: {{k.tint}}"></div><div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{k.floorPct}}; background: {{k.color}}"></div></div>
+                  <div style="font-size: 12px; color: #6f6b66">{{k.text}}</div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </section>
+
+        <section id="cost" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 16px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #1c1b1a">Cost and usage</h2>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px 24px">
+            <label class="sw"><input type="checkbox" checked="{{ true }}">Offer “Estimate cost” in the editor</label>
+            <label class="sw"><input type="checkbox" checked="{{ true }}">Show what each run used</label>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px 16px">
+            <div class="fld"><label for="cpu">Price per CPU hour</label><input id="cpu" value="0.50"></div>
+            <div class="fld"><label for="tb">Price per TB read</label><input id="tb" value="5.00"></div>
+            <div class="fld"><label for="cur">Currency</label><input id="cur" value="CAD"></div>
+            <div class="fld"><label for="ask">Ask AI clients first above</label><input id="ask" value="100 GB"></div>
+          </div>
+        </section>
+      </main>
+
+      <aside aria-label="This source right now" style="flex: 1 1 280px; max-width: 320px; display: flex; flex-direction: column; gap: 14px">
+        <div style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 14px; font-weight: 700; color: #1c1b1a">Right now</h2><a href="#" style="font-size: 12px">All pools</a></div>
+          <div style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: 28px; font-weight: 700; color: #1c1b1a">5</span><span style="font-size: 14px; color: #6f6b66">of 8 slots in use</span></div>
+          <div style="height: 8px; border-radius: 4px; background: #f1efec; overflow: hidden; display: flex"><div style="width: 37.5%; background: #0a7c93"></div><div style="width: 12.5%; background: #c98a2b"></div><div style="width: 12.5%; background: #7a5cc0"></div></div>
+          <svg viewBox="0 0 280 64" width="100%" height="64" role="img" aria-label="Slots in use over the last 60 minutes, peaking at 8">
+            <line x1="0" y1="8" x2="280" y2="8" stroke="#b4342c" stroke-width="1" stroke-dasharray="4 4"></line>
+            <polyline points="{{spark}}" fill="none" stroke="#0a7c93" stroke-width="2" stroke-linejoin="round"></polyline>
+          </svg>
+          <div style="display: flex; justify-content: space-between; font-size: 11px; color: #6f6b66"><span>60 min ago</span><span>now</span></div>
+        </div>
+        <div style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+          <h2 style="margin: 0; font-size: 14px; font-weight: 700; color: #1c1b1a">At a glance</h2>
+          <sc-for list="{{facts}}" as="f" hint-placeholder-count="4">
+            <div style="display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid #f1efec"><span style="color: #6f6b66">{{f.k}}</span><span style="color: #1c1b1a; font-weight: 500; text-align: right">{{f.v}}</span></div>
+          </sc-for>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const sections = [
+      { id: 'connection', label: 'Connection', badge: '' },
+      { id: 'access', label: 'Who can query', badge: '' },
+      { id: 'queues', label: 'Queues', badge: '' },
+      { id: 'pool', label: 'Query pool', badge: 'On' },
+      { id: 'cost', label: 'Cost and usage', badge: '' },
+      { id: 'danger', label: 'Delete this source', badge: '' }
+    ].map((s, i) => ({ ...s, active: i === 0, idle: i !== 0 }));
+    const shares = [
+      { name: 'People', color: '#0a7c93', tint: '#c6e8ee', floorPct: '50%', ceilingPct: '100%', text: 'Kept 4 · up to all 8' },
+      { name: 'Schedules', color: '#c98a2b', tint: '#f3e3c7', floorPct: '25%', ceilingPct: '50%', text: 'Kept 2 · up to 4' },
+      { name: 'Notebooks', color: '#7a5cc0', tint: '#e2dbf3', floorPct: '0%', ceilingPct: '50%', text: 'Kept 0 · up to 4' },
+      { name: 'AI clients', color: '#6f6b66', tint: '#e8e5e1', floorPct: '0%', ceilingPct: '25%', text: 'Kept 0 · up to 2' }
+    ];
+    const pts = [];
+    for (let i = 0; i < 60; i++) {
+      const v = Math.max(0, Math.min(8, 3 + 2.2 * Math.sin(i / 6) + 1.4 * Math.sin(i / 2.3) + (i > 40 && i < 48 ? 2.5 : 0)));
+      pts.push((i * 280 / 59).toFixed(1) + ',' + (8 + (8 - v) * 7).toFixed(1));
+    }
+    const facts = [
+      { k: 'Last test', v: 'OK in 1.2 s' },
+      { k: 'Groups', v: 'admin, default (view only)' },
+      { k: 'Queues', v: 'queries · scheduled_queries' }
+    ];
+    return { sections, shares, spark: pts.join(' '), facts };
+  }
+}
+</script>
+</body>
+</html>

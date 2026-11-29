@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin — Query pools</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf9}
+a{color:#086476}a:hover{color:#064c59}
+.tab{font-size:14px;color:#6f6b66;text-decoration:none;padding:12px 2px;border-bottom:2px solid transparent;white-space:nowrap}
+.tab:hover{color:#1c1b1a}
+.row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1.2fr) minmax(0,1.3fr) 80px 104px;gap:16px;align-items:center;width:100%;padding:14px 16px;border-radius:10px;border:1px solid transparent;cursor:pointer;font-family:inherit}
+.row:hover{background:#f6f4f1}
+.row:focus-visible{outline:2px solid #6bb4c4;outline-offset:1px}
+.colhead{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1.2fr) minmax(0,1.3fr) 80px 104px;gap:16px;padding:0 17px 8px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6f6b66}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.seg{height:100%}
+</style>
+</helmet>
+<div style="min-height: 980px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
+
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      SQLDesk
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 22px; font-size: 14px; flex-wrap: wrap">
+      <a href="#" style="color: #6f6b66; text-decoration: none">Dashboards</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Queries</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Notebooks</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Catalog</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Alerts</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Settings</a>
+      <a href="#" style="color: #086476; text-decoration: none; font-weight: 600">Admin</a>
+    </nav>
+    <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #9b3a55; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Dev">DE</div>
+  </header>
+
+  <div style="width: 100%; max-width: 1400px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 18px">
+
+    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #1c1b1a">Admin</h1>
+      <span style="font-size: 12px; color: #6f6b66">Live · refreshes every 5 s · reads Redis only</span>
+    </div>
+
+    <nav aria-label="Admin sections" style="display: flex; gap: 22px; border-bottom: 1px solid #e8e5e1; overflow-x: auto">
+      <a class="tab" href="#">Overview</a>
+      <a class="tab" href="#">System status</a>
+      <a class="tab" href="#">Running queries</a>
+      <a class="tab" href="#" aria-current="page" style="color: #064c59; font-weight: 600; border-bottom-color: #0a7c93">Query pools</a>
+      <a class="tab" href="#">Streaming queries</a>
+      <a class="tab" href="#">Audit</a>
+      <a class="tab" href="#">Outdated queries</a>
+      <a class="tab" href="#">MCP</a>
+    </nav>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+      <sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+        <div style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: #6f6b66">{{k.label}}</span>
+          <div style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: 26px; font-weight: 700; color: {{k.color}}">{{k.value}}</span><span style="font-size: 13px; color: #6f6b66">{{k.unit}}</span></div>
+          <span style="font-size: 12px; color: #6f6b66">{{k.note}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start">
+
+      <section aria-label="Pools" style="flex: 999 1 620px; min-width: 0; background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 16px 8px 8px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 14px; flex-wrap: wrap">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #1c1b1a">Pools</h2>
+          <div style="display: flex; gap: 14px; font-size: 12px; color: #6f6b66; flex-wrap: wrap">
+            <sc-for list="{{legend}}" as="l" hint-placeholder-count="4"><span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{l.color}}"></span>{{l.name}}</span></sc-for>
+          </div>
+        </div>
+        <div class="colhead" aria-hidden="true"><span>Pool</span><span>In use now</span><span>By kind of work</span><span>Refused · 60 min</span><span>State</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <sc-for list="{{pools}}" as="p" hint-placeholder-count="5">
+            <button class="row" type="button" onClick="{{p.pick}}" aria-pressed="{{p.pressed}}" style="background: {{p.bg}}; border-color: {{p.border}}">
+              <span style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+                <span style="font-size: 14px; font-weight: 600; color: #1c1b1a">{{p.name}}</span>
+                <span style="font-size: 12px; color: #6f6b66; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{p.sources}}</span>
+              </span>
+              <span style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+                <span style="font-size: 13px; color: #1c1b1a"><strong>{{p.useText}}</strong> <span style="color: #6f6b66">{{p.useSub}}</span></span>
+                <span style="height: 6px; border-radius: 3px; background: #f1efec; overflow: hidden; display: flex"><span style="width: {{p.usePct}}; background: {{p.useColor}}"></span></span>
+              </span>
+              <span style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+                <span style="height: 10px; border-radius: 5px; background: #f1efec; overflow: hidden; display: flex">
+                  <sc-for list="{{p.kinds}}" as="s" hint-placeholder-count="4"><span class="seg" style="width: {{s.pct}}; background: {{s.color}}"></span></sc-for>
+                </span>
+                <span style="font-size: 12px; color: #6f6b66">{{p.kindText}}</span>
+              </span>
+              <span style="font-size: 14px; font-weight: 600; color: {{p.refusedColor}}">{{p.refused}}</span>
+              <span><span class="chip" style="color: {{p.stateColor}}; background: {{p.stateBg}}">{{p.state}}</span></span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="margin: 8px 8px 4px; padding: 10px 12px; border-radius: 10px; background: #f6f4f1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px"><span style="color: #6f6b66">No limit set:</span><span style="color: #1c1b1a; font-weight: 500">StarRocks (dw test), Demo data</span><a href="#" style="margin-left: auto; font-size: 12px; font-weight: 600">Turn a pool on</a></div>
+      </section>
+
+      <aside aria-label="Selected pool" style="flex: 1 1 420px; max-width: 520px; display: flex; flex-direction: column; gap: 14px">
+        <section style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap">
+            <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #1c1b1a">{{sel.name}} · last 60 minutes</h2>
+            <span style="font-size: 12px; color: #6f6b66">{{sel.summary}}</span>
+          </div>
+          <sc-if value="{{sel.hasHistory}}" hint-placeholder-val="{{ true }}">
+            <svg viewBox="0 0 480 220" width="100%" height="220" role="img" aria-label="{{sel.chartLabel}}" style="display: block">
+              <line x1="36" y1="20" x2="470" y2="20" stroke="#f1efec"></line>
+              <line x1="36" y1="95" x2="470" y2="95" stroke="#f1efec"></line>
+              <line x1="36" y1="170" x2="470" y2="170" stroke="#e8e5e1"></line>
+              <text x="28" y="24" text-anchor="end" font-size="11" fill="#6f6b66">{{sel.top}}</text>
+              <text x="28" y="99" text-anchor="end" font-size="11" fill="#6f6b66">{{sel.mid}}</text>
+              <text x="28" y="174" text-anchor="end" font-size="11" fill="#6f6b66">0</text>
+              <line x1="36" y1="{{sel.limitY}}" x2="470" y2="{{sel.limitY}}" stroke="#b4342c" stroke-width="1.2" stroke-dasharray="5 4"></line>
+              <text x="470" y="{{sel.limitLabelY}}" text-anchor="end" font-size="11" fill="#b4342c">limit {{sel.limit}}</text>
+              <sc-for list="{{sel.lines}}" as="ln" hint-placeholder-count="5">
+                <polyline points="{{ln.points}}" fill="none" stroke="{{ln.color}}" stroke-width="{{ln.width}}" stroke-linejoin="round" stroke-linecap="round"></polyline>
+              </sc-for>
+              <sc-for list="{{sel.refusals}}" as="r" hint-placeholder-count="3">
+                <circle cx="{{r.x}}" cy="{{sel.limitY}}" r="4" fill="#fff" stroke="#b4342c" stroke-width="2"></circle>
+              </sc-for>
+              <text x="36" y="196" font-size="11" fill="#6f6b66">60 min</text>
+              <text x="145" y="196" font-size="11" fill="#6f6b66">45</text>
+              <text x="253" y="196" font-size="11" fill="#6f6b66">30</text>
+              <text x="362" y="196" font-size="11" fill="#6f6b66">15</text>
+              <text x="470" y="196" text-anchor="end" font-size="11" fill="#6f6b66">now</text>
+            </svg>
+            <div style="display: flex; gap: 14px; font-size: 12px; color: #6f6b66; flex-wrap: wrap">
+              <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 3px; border-radius: 2px; background: #1c1b1a"></span>All work</span>
+              <sc-for list="{{legend}}" as="l" hint-placeholder-count="4"><span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 2px; border-radius: 1px; background: {{l.color}}"></span>{{l.name}}</span></sc-for>
+              <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 4px; border: 2px solid #b4342c; box-sizing: border-box"></span>Refused</span>
+            </div>
+          </sc-if>
+          <sc-if value="{{sel.noHistory}}" hint-placeholder-val="{{ false }}">
+            <div style="height: 220px; border: 1px dashed #d8d3cb; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 0 24px">
+              <span style="font-size: 14px; font-weight: 600; color: #1c1b1a">{{sel.emptyTitle}}</span>
+              <span style="font-size: 13px; color: #6f6b66; max-width: 320px">{{sel.emptyText}}</span>
+            </div>
+          </sc-if>
+        </section>
+
+        <section style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 15px; font-weight: 700; color: #1c1b1a">Holding slots now</h2><span style="font-size: 12px; color: #6f6b66">{{sel.holdingText}}</span></div>
+          <sc-for list="{{sel.holders}}" as="h" hint-placeholder-count="3">
+            <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto 44px 56px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #f1efec; font-size: 13px">
+              <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="color: #1c1b1a; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{h.what}}</span><span style="font-size: 12px; color: #6f6b66">{{h.who}}</span></span>
+              <span class="chip" style="color: {{h.color}}; background: {{h.bg}}">{{h.kind}}</span>
+              <span style="color: #6f6b66; text-align: right" title="Slots this query takes">×{{h.weight}}</span>
+              <span style="color: #1c1b1a; text-align: right; font-variant-numeric: tabular-nums">{{h.for}}</span>
+            </div>
+          </sc-for>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { selected: 'warehouse' };
+  }
+  series(seed, base, swing, spike) {
+    const out = [];
+    for (let i = 0; i < 60; i++) {
+      let v = base + swing * Math.sin((i + seed) / 5.5) + (swing / 2) * Math.sin((i * 1.7 + seed) / 2.1);
+      if (spike && i >= spike[0] && i <= spike[1]) v += spike[2];
+      out.push(Math.max(0, Math.round(v)));
+    }
+    return out;
+  }
+  renderVals() {
+    const K = {
+      people: { name: 'People', color: '#0a7c93', bg: '#e4f4f7', text: '#064c59' },
+      schedules: { name: 'Schedules', color: '#c98a2b', bg: '#f7ecd9', text: '#7a4f0b' },
+      notebooks: { name: 'Notebooks', color: '#7a5cc0', bg: '#ece7f7', text: '#4b3389' },
+      ai: { name: 'AI clients', color: '#8a857e', bg: '#f1efec', text: '#34302b' }
+    };
+    const kindsOf = (used, limit) => Object.keys(K).filter((k) => used[k]).map((k) => ({ pct: (100 * used[k] / limit).toFixed(1) + '%', color: K[k].color }));
+    const kindText = (used) => Object.keys(K).filter((k) => used[k]).map((k) => K[k].name.toLowerCase() + ' ' + used[k]).join(' · ') || 'nothing running';
+
+    const w = {
+      people: this.series(2, 2.4, 1.6, [38, 46, 2]),
+      schedules: this.series(9, 1.4, 1.2, [0, 6, 2]),
+      notebooks: this.series(4, 0.4, 0.6, null),
+      ai: this.series(13, 0.8, 0.9, [40, 47, 1])
+    };
+    const pg = { people: this.series(1, 0.9, 0.8, null), schedules: this.series(6, 0.3, 0.5, [20, 24, 1]), notebooks: this.series(3, 0, 0.3, null), ai: this.series(5, 0, 0.2, null) };
+
+    const raw = [
+      { id: 'warehouse', name: 'warehouse', sources: 'Trino (dw test) · Trino analytics', limit: 8, used: { people: 3, schedules: 2, notebooks: 0, ai: 1 }, refused: 3, refusedAt: [41, 43, 45], hist: w, state: 'Busy', stateColor: '#7a4f0b', stateBg: '#f7ecd9',
+        holders: [
+          { what: 'Weekly revenue by channel', who: 'ana · dashboard', kind: 'people', weight: 1, for: '0:42' },
+          { what: 'Orders by region (refresh)', who: 'scheduled', kind: 'schedules', weight: 2, for: '3:10' },
+          { what: 'Ad-hoc: lineitem by returnflag', who: 'dev · editor', kind: 'people', weight: 1, for: '0:08' },
+          { what: 'run_query from Claude', who: 'dev · MCP', kind: 'ai', weight: 1, for: '0:15' }
+        ] },
+      { id: 'pg', name: 'ClusterPostgres', sources: 'its own pool', limit: 4, used: { people: 1 }, refused: 0, refusedAt: [], hist: pg, state: 'OK', stateColor: '#1e7a4c', stateBg: '#e8f4ec',
+        holders: [{ what: 'Customers by plan', who: 'sam · editor', kind: 'people', weight: 1, for: '0:03' }] },
+      { id: 'vertica', name: 'Vertica (dw test)', sources: 'its own pool · set to 0 slots', limit: 0, used: {}, refused: 5, refusedAt: [], hist: null, stopped: true, state: 'Stopped', stateColor: '#8a2a23', stateBg: '#f8e5e3', holders: [] }
+    ];
+
+    const pools = raw.map((p) => {
+      const inUse = Object.values(p.used).reduce((a, b) => a + b, 0);
+      const on = p.id === this.state.selected;
+      const limited = p.limit && p.limit > 0;
+      return {
+        name: p.name,
+        sources: p.sources,
+        useText: p.stopped ? 'Stopped' : limited ? inUse + ' of ' + p.limit : '—',
+        useSub: p.stopped ? 'no new work' : limited ? 'slots' : 'no limit set',
+        usePct: limited ? (100 * inUse / p.limit).toFixed(1) + '%' : '0%',
+        useColor: limited && inUse / p.limit >= 0.75 ? '#c98a2b' : '#0a7c93',
+        kinds: limited ? kindsOf(p.used, p.limit) : [],
+        kindText: limited ? kindText(p.used) : p.stopped ? 'refusing everything new' : 'not recorded',
+        refused: p.refused === null ? '—' : String(p.refused),
+        refusedColor: p.refused ? '#b4342c' : '#6f6b66',
+        state: p.state, stateColor: p.stateColor, stateBg: p.stateBg,
+        bg: on ? '#f2fafb' : 'transparent',
+        border: on ? '#a8d5df' : 'transparent',
+        pressed: on ? 'true' : 'false',
+        pick: () => this.setState({ selected: p.id })
+      };
+    });
+
+    const s = raw.find((p) => p.id === this.state.selected) || raw[0];
+    const X0 = 36, X1 = 470, Y0 = 20, Y1 = 170;
+    const sel = { name: s.name, holders: [], lines: [], refusals: [] };
+    if (s.hist && s.limit) {
+      const total = s.hist.people.map((_, i) => Object.keys(K).reduce((a, k) => a + s.hist[k][i], 0));
+      const top = Math.max(s.limit + 1, ...total);
+      const y = (v) => (Y1 - (v / top) * (Y1 - Y0)).toFixed(1);
+      const x = (i) => (X0 + (i * (X1 - X0)) / 59).toFixed(1);
+      const pts = (arr) => arr.map((v, i) => x(i) + ',' + y(Math.min(v, top))).join(' ');
+      sel.lines = Object.keys(K).map((k) => ({ points: pts(s.hist[k]), color: K[k].color, width: 1.6 }))
+        .concat([{ points: pts(total.map((v) => Math.min(v, s.limit))), color: '#1c1b1a', width: 2.4 }]);
+      sel.limitY = y(s.limit);
+      sel.limitLabelY = (Number(y(s.limit)) - 6).toFixed(1);
+      sel.limit = s.limit;
+      sel.top = String(top);
+      sel.mid = String(Math.round(top / 2));
+      sel.refusals = s.refusedAt.map((i) => ({ x: x(i) }));
+      const peak = Math.max(...total.map((v) => Math.min(v, s.limit)));
+      sel.summary = 'peak ' + peak + ' of ' + s.limit + ' · ' + s.refused + ' refused';
+      sel.chartLabel = 'Slots in use on ' + s.name + ' over the last hour, by kind of work, against a limit of ' + s.limit;
+      sel.hasHistory = true; sel.noHistory = false;
+    } else {
+      sel.hasHistory = false; sel.noHistory = true;
+      sel.summary = s.stopped ? 'stopped' : 'no limit';
+      sel.emptyTitle = s.stopped ? 'Stopped: no new work' : 'No limit, so nothing recorded';
+      sel.emptyText = s.stopped ? 'An administrator set this pool to 0 slots. Queries already running finish; anything new is refused with a sentence.' : 'Turn the pool on for this data source to cap it and see its last hour here.';
+    }
+    sel.holders = s.holders.map((h) => ({ ...h, kind: K[h.kind].name, color: K[h.kind].text, bg: K[h.kind].bg }));
+    sel.holdingText = sel.holders.length ? sel.holders.reduce((a, h) => a + h.weight, 0) + ' slots, ' + sel.holders.length + ' queries' : 'nothing';
+
+    const legend = Object.keys(K).map((k) => ({ name: K[k].name, color: K[k].color }));
+    const kpis = [
+      { label: 'Slots in use now', value: '7', unit: 'of 12', note: 'across pools with a limit', color: '#1c1b1a' },
+      { label: 'Refused, last 60 min', value: '8', unit: 'queries', note: '3 on warehouse · 5 on Vertica', color: '#b4342c' },
+      { label: 'Busiest pool', value: '75%', unit: 'warehouse', note: '6 of 8 slots', color: '#7a4f0b' },
+      { label: 'Stopped', value: '1', unit: 'pool', note: 'Vertica (dw test)', color: '#1c1b1a' }
+    ];
+    return { pools, sel, legend, kpis };
+  }
+}
+</script>
+</body>
+</html>

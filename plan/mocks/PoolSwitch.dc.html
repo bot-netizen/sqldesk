@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Query pools — per source or for the install</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#086476}a:hover{color:#064c59}
+.fld{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fld label{font-size:12px;font-weight:600;color:#34302b}
+.fld input,.fld select{height:36px;box-sizing:border-box;border:1px solid #d8d3cb;border-radius:8px;padding:0 12px;font:inherit;font-size:14px;color:#1c1b1a;background:#fff;width:100%}
+.hint{font-size:12px;color:#6f6b66;line-height:1.45}
+.sw{display:inline-flex;align-items:center;gap:10px;font-size:14px;color:#1c1b1a;font-weight:500}
+.sw input{appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:11px;background:#d8d3cb;margin:0;position:relative;flex:none}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff}
+.sw input:checked{background:#0a7c93}
+.sw input:checked::after{left:21px}
+.card{background:#fff;border:1px solid #e8e5e1;border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.card h3{margin:0;font-size:15px;font-weight:700;color:#1c1b1a}
+.tag{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#6f6b66}
+</style>
+</helmet>
+<div style="width: 1200px; height: 620px; box-sizing: border-box; padding: 32px; background: #fbfaf9; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; display: flex; flex-direction: column; gap: 20px">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #1c1b1a">Turning query pools on</h2>
+    <span style="font-size: 14px; color: #6f6b66">A switch on each data source, and a default for new ones on the install.</span>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; flex: 1">
+
+    <section class="card">
+      <span class="tag">On a data source · off</span>
+      <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
+        <h3>Query pool</h3>
+        <label class="sw"><input type="checkbox" checked="{{ false }}">Limit queries</label>
+      </div>
+      <span class="hint">Off: queries on this source run as fast as the workers take them, and nothing is recorded for Admin › Query pools.</span>
+      <div style="margin-top: auto; border: 1px dashed #d8d3cb; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #6f6b66">Turn it on to cap this warehouse, share it between people, schedules, notebooks and AI clients, and see its last hour.</div>
+    </section>
+
+    <section class="card">
+      <span class="tag">On a data source · on</span>
+      <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
+        <h3>Query pool</h3>
+        <label class="sw"><input type="checkbox" checked="{{ true }}">Limit queries</label>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+        <div class="fld"><label for="a-slots">Query slots</label><input id="a-slots" value="8"></div>
+        <div class="fld"><label for="a-pool">Shared pool</label><select id="a-pool"><option>Its own</option><option>warehouse</option></select></div>
+      </div>
+      <span class="hint">0 slots stops new work. Started from the install’s default of 8.</span>
+      <div style="margin-top: auto; display: flex; align-items: center; gap: 10px; font-size: 13px">
+        <div style="flex: 1; height: 8px; border-radius: 4px; background: #f1efec; overflow: hidden"><div style="width: 37.5%; height: 100%; background: #0a7c93"></div></div>
+        <span style="color: #1c1b1a; font-weight: 600">3 of 8 in use</span>
+      </div>
+    </section>
+
+    <section class="card" style="border-color: #a8d5df">
+      <span class="tag" style="color: #086476">Admin › Settings · the install</span>
+      <h3>Query pools</h3>
+      <label class="sw"><input type="checkbox" checked="{{ true }}">Turn pools on for new data sources</label>
+      <div class="fld"><label for="b-slots">Slots a new source starts with</label><input id="b-slots" value="8"></div>
+      <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid #f1efec"><span style="color: #6f6b66">Sources with a pool on</span><span style="color: #1c1b1a; font-weight: 600">3 of 6</span></div>
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid #f1efec"><span style="color: #6f6b66">Existing sources</span><span style="color: #1c1b1a; font-weight: 500">keep their own setting</span></div>
+      </div>
+      <div style="margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap">
+        <button type="button" style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #d8d3cb; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: #1c1b1a">Turn on for all sources…</button>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":620}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

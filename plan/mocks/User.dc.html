@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>User settings — Dev</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf9}
+a{color:#086476}a:hover{color:#064c59}
+.fld{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fld label{font-size:12px;font-weight:600;color:#34302b}
+.fld input{height:36px;box-sizing:border-box;border:1px solid #d8d3cb;border-radius:8px;padding:0 12px;font:inherit;font-size:14px;color:#1c1b1a;background:#fff;width:100%}
+.fld input:focus{outline:2px solid #6bb4c4;border-color:#0a7c93}
+.hint{font-size:12px;color:#6f6b66;line-height:1.45}
+.btn{height:36px;padding:0 16px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;border:1px solid #d8d3cb;background:#fff;color:#1c1b1a}
+.btn.primary{background:#0a7c93;border-color:#0a7c93;color:#fff}
+.btn.danger{color:#b4342c;border-color:#e9c4c0}
+.btn.sm{height:32px;padding:0 12px;font-size:13px}
+.btn:focus-visible{outline:2px solid #6bb4c4;outline-offset:2px}
+.card{background:#fff;border:1px solid #e8e5e1;border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.card h2{margin:0;font-size:15px;font-weight:700;color:#1c1b1a}
+</style>
+</helmet>
+<div style="min-height: 900px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
+
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      SQLDesk
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 22px; font-size: 14px; flex-wrap: wrap">
+      <a href="#" style="color: #6f6b66; text-decoration: none">Dashboards</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Queries</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Notebooks</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Catalog</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Alerts</a>
+      <a href="#" style="color: #086476; text-decoration: none; font-weight: 600">Settings</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Admin</a>
+    </nav>
+    <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #9b3a55; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Dev">DE</div>
+  </header>
+
+  <div style="width: 100%; max-width: 1360px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 18px">
+
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6f6b66">
+      <a href="#" style="color: #6f6b66">Settings</a><span aria-hidden="true">/</span><a href="#" style="color: #6f6b66">Users</a><span aria-hidden="true">/</span><span style="color: #1c1b1a">Dev</span>
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #fdf3f1; border: 1px solid #efd3ce; border-radius: 10px; padding: 10px 14px; font-size: 13px; color: #7a2a24">
+      <span>Mail isn’t set up, so invitations and password resets can’t be sent.</span>
+      <a href="#" style="color: #7a2a24; font-weight: 600">How to set it up</a>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div style="width: 60px; height: 60px; border-radius: 30px; background: #9b3a55; color: #fff; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-hidden="true">DE</div>
+      <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #1c1b1a">Dev</h1>
+          <span style="font-size: 12px; font-weight: 600; color: #064c59; background: #e4f4f7; border-radius: 999px; padding: 3px 10px">Admin</span>
+          <span style="font-size: 12px; font-weight: 600; color: #1e7a4c; background: #e8f4ec; border-radius: 999px; padding: 3px 10px">Active · seen 3 min ago</span>
+        </div>
+        <div style="font-size: 13px; color: #6f6b66">dev@localhost · joined 14 Oct 2026</div>
+      </div>
+      <div style="margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap">
+        <button class="btn danger" type="button">Disable user</button>
+        <button class="btn primary" type="button">Save changes</button>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start">
+
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <section class="card">
+          <h2>Profile</h2>
+          <div class="fld"><label for="name">Name</label><input id="name" value="Dev"></div>
+          <div class="fld"><label for="email">Email</label><input id="email" value="dev@localhost"></div>
+        </section>
+        <section class="card">
+          <div style="display: flex; justify-content: space-between; align-items: baseline"><h2>Groups</h2><button class="btn sm" type="button">Add to a group</button></div>
+          <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid #f1efec">
+              <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600; color: #1c1b1a">{{g.name}}</span><span class="hint">{{g.what}}</span></div>
+              <button class="btn sm" type="button" aria-label="Remove from {{g.name}}">Remove</button>
+            </div>
+          </sc-for>
+        </section>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <section class="card">
+          <div style="display: flex; justify-content: space-between; align-items: baseline"><h2>API key</h2><span class="hint">Acts as Dev wherever it is used</span></div>
+          <div style="display: flex; gap: 8px">
+            <div class="fld" style="flex: 1"><label for="key" style="position: absolute; left: -9999px">API key</label><input id="key" value="xWTJkJS1BkY•••••••••••••••••••OUtTuy" readonly="{{ true }}"></div>
+            <button class="btn" type="button">Copy</button>
+          </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn sm" type="button">Show</button><button class="btn sm" type="button">Regenerate</button></div>
+          <span class="hint">Regenerating stops every script and AI client using the old key at once.</span>
+        </section>
+        <section class="card">
+          <h2>Sign-in</h2>
+          <sc-for list="{{security}}" as="r" hint-placeholder-count="2">
+            <div style="display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid #f1efec; font-size: 13px"><span style="color: #6f6b66">{{r.k}}</span><span style="color: #1c1b1a; font-weight: 500">{{r.v}}</span></div>
+          </sc-for>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn sm" type="button">Change password</button><button class="btn sm" type="button">Sign out everywhere</button></div>
+        </section>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <section class="card">
+          <div style="display: flex; justify-content: space-between; align-items: baseline"><h2>What Dev can do</h2><span class="hint">From their groups</span></div>
+          <sc-for list="{{features}}" as="f" hint-placeholder-count="6">
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 4px 0">
+              <sc-if value="{{f.on}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" role="img" aria-label="Allowed"><circle cx="8" cy="8" r="7" fill="#e8f4ec"></circle><path d="M5 8.2l2 2 4-4.4" stroke="#1e7a4c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if>
+              <sc-if value="{{f.off}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" role="img" aria-label="Not allowed"><circle cx="8" cy="8" r="7" fill="#f1efec"></circle><path d="M5.5 8h5" stroke="#8a857e" stroke-width="1.6" stroke-linecap="round"></path></svg></sc-if>
+              <span style="color: #1c1b1a; flex: 1">{{f.name}}</span><span class="hint">{{f.via}}</span>
+            </div>
+          </sc-for>
+        </section>
+        <section class="card">
+          <h2>Last 7 days</h2>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+            <sc-for list="{{activity}}" as="a" hint-placeholder-count="2">
+              <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 700; color: #1c1b1a">{{a.n}}</span><span class="hint">{{a.label}}</span></div>
+            </sc-for>
+          </div>
+          <a href="#" style="font-size: 13px; font-weight: 600">See their queries in the audit</a>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      groups: [
+        { name: 'admin', what: 'Everything, including settings and other users' },
+        { name: 'default', what: 'Every data source, view and query' }
+      ],
+      security: [
+        { k: 'Signs in with', v: 'Password' },
+        { k: 'Last seen', v: 'Today, 9:41' }
+      ],
+      features: [
+        { name: 'Write and run queries', via: 'default', on: true },
+        { name: 'Notebooks', via: 'default', on: true },
+        { name: 'Send dashboards', via: 'admin', on: true },
+        { name: 'MCP and AI clients', via: 'admin', on: true },
+        { name: 'Curate the catalog', via: '', on: false },
+        { name: 'Manage users and settings', via: 'admin', on: true }
+      ].map((f) => ({ ...f, off: !f.on })),
+      activity: [
+        { n: '214', label: 'queries run' },
+        { n: '5', label: 'notebooks' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
