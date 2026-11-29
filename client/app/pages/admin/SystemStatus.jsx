@@ -1,25 +1,213 @@
-import { omit } from "lodash";
-import React, { useCallback, useEffect } from "react";
+import { isFinite, map, toPairs } from "lodash";
+import moment from "moment";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
+import Button from "antd/lib/button";
+import CopyOutlinedIcon from "@ant-design/icons/CopyOutlined";
 
 import Layout from "@/components/admin/Layout";
 import StaleNotice from "@/components/admin/StaleNotice";
-import * as StatusBlock from "@/components/admin/StatusBlock";
+import Link from "@/components/Link";
+import TimeAgo from "@/components/TimeAgo";
+import LoadingState from "@/components/items-list/components/LoadingState";
+import { Card, KeyValues, Meter, DATA_INK } from "@/components/kit";
 
 import { axios } from "@/services/axios";
 import recordEvent from "@/services/recordEvent";
 import usePolledData from "@/lib/hooks/usePolledData";
+import { prettySizeWithUnit } from "@/lib/utils";
 
 import "./system-status.less";
 
 /*
-  Fifteen panels of worker and database figures, refreshed on its own.
+  The figures to quote when something has to be escalated.
 
-  Like the overview, it keeps what it has when a refresh fails: the page is
-  read while something is wrong, which is when a request is most likely to be
-  the thing that breaks.
+  Every figure here is one `/status.json` already returns -- the page asks
+  for nothing new. It refreshes on its own and keeps what it has when a
+  refresh fails: it is read while something is wrong, which is when a request
+  is most likely to be the thing that breaks.
+
+  "Copy for a bug report" exists because the figures were being retyped, or
+  screenshotted, into issues -- and a screenshot of "2 minutes ago" says
+  nothing a day later. The copy carries clock times instead.
 */
 const REFRESH_MS = 60 * 1000;
+const COPIED_MS = 2000;
+
+/* The database sizes the endpoint reports, in words a person would use. */
+const STORAGE_NAMES = {
+  "SQLDesk DB Size": "SQLDesk database",
+  "Query Results Size": "Query results in it",
+};
+
+/** A count, grouped; a dash when the endpoint did not say. */
+function number(value) {
+  return value === undefined || value === null ? "—" : Number(value).toLocaleString();
+}
+
+/** A size to one decimal: "32.6 MB", where the shared helper's default says "32.600 MB". */
+function size(bytes) {
+  const { value, unit } = prettySizeWithUnit(bytes, 1);
+  return value ? `${value} ${unit}` : "—";
+}
+
+/** The manager's times arrive as Unix seconds, often as strings out of a Redis hash. */
+function millis(seconds) {
+  const value = Number(seconds) * 1000;
+  return isFinite(value) && value > 0 ? value : null;
+}
+
+function clock(ms) {
+  return ms ? moment.utc(ms).format("YYYY-MM-DD HH:mm:ss [UTC]") : "not yet";
+}
+
+/**
+ * What the page shows, as plain lists, so the screen and the copied text
+ * cannot disagree about a figure.
+ */
+export function statusFigures(data) {
+  const manager = data.manager || {};
+  const startedAt = millis(manager.started_at);
+  const lastPassAt = millis(manager.last_refresh_at);
+
+  const content = [
+    { k: "Dashboards", v: number(data.dashboards_count) },
+    { k: "Widgets", v: number(data.widgets_count) },
+    { k: "Queries", v: number(data.queries_count) },
+  ];
+  // Both only when the install counts them (FEATURE_SHOW_QUERY_RESULTS_COUNT):
+  // a row reading "—" would look like a fault rather than a setting.
+  if ("query_results_count" in data) {
+    content.push({ k: "Query results", v: number(data.query_results_count) });
+  }
+  if ("unused_query_results_count" in data) {
+    content.push({ k: "Results nothing points at", v: number(data.unused_query_results_count) });
+  }
+
+  const sizes = (data.database_metrics && data.database_metrics.metrics) || [];
+  const storage = map(sizes, ([name, bytes]) => ({ k: STORAGE_NAMES[name] || name, v: size(bytes) }));
+  // The database first, then the part of it that is query results.
+  storage.sort((a, b) => (a.k === "SQLDesk database" ? -1 : b.k === "SQLDesk database" ? 1 : 0));
+  // Once, and in the same units as the database sizes beside it. The endpoint
+  // sends Redis's own "2.60M" as well; this is the same figure.
+  const redis = isFinite(Number(data.redis_used_memory))
+    ? size(Number(data.redis_used_memory))
+    : data.redis_used_memory_human;
+  if (redis) {
+    storage.push({ k: "Redis memory", v: redis });
+  }
+
+  return {
+    version: data.version,
+    startedAt,
+    lastPassAt,
+    instance: [
+      { k: "Version", v: data.version },
+      { k: "Query manager’s last pass", v: lastPassAt },
+      { k: "Last pass started", v: startedAt },
+      { k: "Outdated queries", v: number(manager.outdated_queries_count) },
+    ],
+    content,
+    storage,
+    queues: map(toPairs(manager.queues || {}), ([name, queue]) => ({ name, size: Number(queue.size) || 0 })),
+  };
+}
+
+/** Every figure on the page as plain text, with clock times rather than "2 minutes ago". */
+export function bugReportText(data, readAt) {
+  const figures = statusFigures(data);
+  const lines = (rows) => map(rows, ({ k, v }) => `${k}: ${v}`);
+  const instance = map(figures.instance, ({ k, v }) =>
+    k === "Version" || k === "Outdated queries" ? `${k}: ${v}` : `${k}: ${clock(v)}`
+  );
+  return [
+    `SQLDesk ${figures.version} — system status, read ${clock(readAt)}`,
+    "",
+    "Instance",
+    ...instance,
+    "",
+    "Content",
+    ...lines(figures.content),
+    "",
+    "Storage",
+    ...lines(figures.storage),
+    "",
+    "Queues (jobs waiting for a worker)",
+    ...map(figures.queues, ({ name, size }) => `${name}: ${size.toLocaleString()}`),
+  ].join("\n");
+}
+
+/**
+ * Put `text` on the clipboard. `navigator.clipboard` exists only on a secure
+ * origin, and plenty of installs are plain http inside a company network, so
+ * the old selection-and-execCommand route is the fallback rather than nothing.
+ */
+export function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text);
+  }
+  return new Promise((resolve, reject) => {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch (error) {
+      copied = false;
+    }
+    document.body.removeChild(area);
+    if (copied) {
+      resolve();
+    } else {
+      reject(new Error("Could not copy"));
+    }
+  });
+}
+
+function CopyForBugReport({ data, readAt }) {
+  const [state, setState] = useState(null);
+  const timer = useRef(null);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const copy = useCallback(() => {
+    copyText(bugReportText(data, readAt))
+      .then(() => setState("copied"))
+      .catch(() => setState("failed"))
+      .then(() => {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setState(null), COPIED_MS);
+      });
+  }, [data, readAt]);
+
+  return (
+    <React.Fragment>
+      <Button onClick={copy} icon={<CopyOutlinedIcon />} data-test="CopyForBugReport">
+        {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : "Copy for a bug report"}
+      </Button>
+      {/* Said aloud as well: the button's own label changing is easy to miss. */}
+      <span className="sr-only" role="status" aria-live="polite">
+        {state === "copied" ? "Copied the figures to the clipboard." : state === "failed" ? "Could not copy." : ""}
+      </span>
+    </React.Fragment>
+  );
+}
+
+CopyForBugReport.propTypes = {
+  data: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  readAt: PropTypes.number,
+};
+
+CopyForBugReport.defaultProps = { readAt: null };
+
+function timeRow({ k, v }) {
+  return { k, v: k === "Version" || k === "Outdated queries" ? v : <TimeAgo date={v} placeholder="not yet" /> };
+}
 
 export default function SystemStatus({ onError }) {
   const load = useCallback(() => axios.get("/status.json"), []);
@@ -29,32 +217,73 @@ export default function SystemStatus({ onError }) {
     recordEvent("view", "page", "admin/status");
   }, []);
 
-  const manager = data
-    ? {
-        startedAt: data.manager.started_at * 1000,
-        lastRefreshAt: data.manager.last_refresh_at * 1000,
-        outdatedQueriesCount: data.manager.outdated_queries_count,
-      }
-    : null;
+  const figures = data ? statusFigures(data) : null;
+  // The meters share one scale so two queues can be compared at a glance; ten
+  // at least, so one waiting job is not drawn as a full bar.
+  const queueScale = figures ? Math.max(10, ...map(figures.queues, "size")) : 10;
 
   return (
-    <Layout activeTab="system_status">
-      <div className="system-status-page">
+    <Layout activeTab="system_status" cards>
+      <div className="kit-page system-status" data-test="SystemStatus">
         {failedAt && <StaleNotice loadedAt={loadedAt} onRetry={refresh} />}
-        <div className="system-status-page-blocks">
-          <div className="system-status-page-block">
-            <StatusBlock.General info={data ? omit(data, ["workers", "manager", "database_metrics"]) : {}} />
-          </div>
-          <div className="system-status-page-block">
-            <StatusBlock.Manager info={manager} />
-          </div>
-          <div className="system-status-page-block">
-            <StatusBlock.Queues info={data ? data.manager.queues : []} />
-          </div>
-          <div className="system-status-page-block">
-            <StatusBlock.DatabaseMetrics info={data ? data.database_metrics.metrics || [] : []} />
-          </div>
-        </div>
+        {!figures && <LoadingState />}
+        {figures && (
+          <React.Fragment>
+            <Card className="system-status__head">
+              <div className="system-status__title">
+                <h2 className="kit-card__title">
+                  SQLDesk {figures.version}
+                  {" · "}
+                  <span className="system-status__ran">
+                    query manager ran <TimeAgo date={figures.lastPassAt} placeholder="not yet" />
+                  </span>
+                </h2>
+                <span className="kit-hint">The figures to quote when something has to be escalated.</span>
+              </div>
+              <CopyForBugReport data={data} readAt={loadedAt} />
+            </Card>
+
+            <div className="system-status__grid">
+              <Card title="Instance">
+                <KeyValues items={map(figures.instance, timeRow)} />
+              </Card>
+              <Card title="Content">
+                <KeyValues items={figures.content} />
+              </Card>
+              <Card title="Storage">
+                <KeyValues items={figures.storage} />
+                <Link href="admin/storage" className="system-status__link">
+                  Storage status
+                </Link>
+              </Card>
+              <Card
+                title="Queues"
+                aside="Jobs waiting for a worker, by queue"
+                className="system-status__queues"
+                data-test="SystemStatusQueues"
+              >
+                {figures.queues.length === 0 ? (
+                  <span className="kit-hint">No queues reported.</span>
+                ) : (
+                  <div className="system-status__queue-tiles">
+                    {map(figures.queues, ({ name, size }) => (
+                      <div className="system-status__queue" key={name}>
+                        <span className="system-status__queue-name">{name}</span>
+                        <span className="system-status__queue-size">{size.toLocaleString()}</span>
+                        <Meter
+                          thin
+                          segments={[{ value: size, color: DATA_INK }]}
+                          total={queueScale}
+                          label={`${size.toLocaleString()} waiting`}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+          </React.Fragment>
+        )}
       </div>
     </Layout>
   );

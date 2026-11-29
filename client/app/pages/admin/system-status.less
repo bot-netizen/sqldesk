@@ -1,53 +1,78 @@
-.system-status-page {
-  @gutter: 15px;
+@import (reference) "../../assets/less/inc/tokens";
 
-  overflow: hidden;
-  /* The layout pads every tab now (see .admin-tab-content); doing it here
-     as well put System Status 15px further in than its neighbours. */
-
-  .system-status-page-blocks {
-    display: flex;
-    align-items: stretch;
+/*
+  System Status, built from the shared cards (components/kit). Only the
+  pieces the kit does not have live here: the header's row, the grid the
+  cards sit on, and the queue tiles.
+*/
+.system-status {
+  .system-status__head {
+    flex-direction: row;
     flex-wrap: wrap;
-    margin: -@gutter / 2;
+    align-items: center;
+    gap: @sp-5;
+    padding: 14px 18px;
+  }
 
-    .system-status-page-block {
-      flex: 0 0 auto;
-      padding: @gutter / 2;
-      width: 100%;
+  .system-status__title {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
 
-      display: flex;
-      align-items: stretch;
+  .system-status__ran {
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
 
-      > div {
-        width: 100%;
-      }
+  .system-status__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: @sp-5;
+    align-items: start;
+  }
 
-      @media (min-width: 768px) {
-        & {
-          width: 50%;
-        }
-      }
+  .system-status__queues {
+    grid-column: 1 / -1;
+  }
 
-      @media (min-width: 1600px) {
-        & {
-          width: 25%;
-        }
-      }
-    }
+  .system-status__link {
+    font-size: 13px;
+    font-weight: 600;
+    align-self: flex-start;
+  }
 
-    .ant-list-item {
-      &:first-child {
-        padding-top: 0;
-      }
+  .system-status__queue-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: @sp-4;
+  }
 
-      &:last-child {
-        padding-bottom: 0;
-      }
+  .system-status__queue {
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: @sp-4 14px;
+    display: flex;
+    flex-direction: column;
+    gap: @sp-2;
+    min-width: 0;
+  }
 
-      &-content {
-        margin: 0;
-      }
-    }
+  .system-status__queue-name {
+    font-family: @font-mono;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .system-status__queue-size {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
   }
 }
