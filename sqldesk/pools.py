@@ -40,6 +40,7 @@ a ceiling that does not cap.
 """
 
 import logging
+import threading
 import time
 
 from sqldesk import redis_connection, settings
@@ -63,6 +64,17 @@ LOCK_WAIT_SECONDS = 2
 #: Unlimited. The default, so that upgrading does not suddenly cap an install
 #: that has been running a nightly batch of thirty refreshes for a year.
 NO_LIMIT = 0
+
+#: A pool an administrator set to 0: it takes no new work. The kill switch
+#: for a warehouse in trouble -- the data source keeps its queries,
+#: dashboards, schema and permissions, and is simply given nothing new to do.
+#:
+#: Not NO_LIMIT, though both are written "0". `SQLDESK_QUERY_SLOTS_DEFAULT=0`
+#: means nobody configured anything, which must stay unlimited; a 0 typed on a
+#: named pool or on a data source's own Query slots is somebody deciding. Until
+#: this existed both meant unlimited, and an administrator who typed 0 to stop
+#: a warehouse removed its limit instead.
+STOPPED = -1
 
 #: What each kind of work may take of a pool, as `(floor, ceiling)` percentages.
 #:
@@ -104,6 +116,10 @@ SHARES = {
 #: What work that named no kind counts as. Interactive, because a person is
 #: the thing most likely to be waiting for it.
 DEFAULT_FEATURE = "interactive"
+
+#: A notebook's SQL cell. A query against a warehouse like any other, drawing
+#: on the notebooks' share rather than on the one people at a dashboard need.
+NOTEBOOK = "notebook"
 
 
 def shares(feature):
@@ -176,13 +192,16 @@ def budget(pool, data_source=None):
     """
     configured = settings.QUERY_POOLS.get(pool)
     if configured is not None:
-        return configured
+        return STOPPED if configured == 0 else configured
 
     if data_source is not None and pool == "ds:{}".format(data_source.id):
         own = (data_source.options or {}).get("query_slots")
         try:
             if own is not None:
-                return max(NO_LIMIT, int(own))
+                own = int(own)
+                # 0 is somebody stopping this source; below it is a value the
+                # form never sends, read as no limit rather than a block.
+                return STOPPED if own == 0 else max(NO_LIMIT, own)
         except (TypeError, ValueError):
             logger.warning("data source %s has an unreadable query_slots", data_source.id)
 
@@ -305,6 +324,9 @@ def acquire(pool, holder, weight=1, owner=None, limit=None, ttl=None, now=None, 
     ttl = ttl or settings.QUERY_SLOT_TTL_SECONDS
     feature = feature or DEFAULT_FEATURE
 
+    if limit == STOPPED:
+        return stopped(pool)
+
     if limit == NO_LIMIT:
         _write(pool, holder, weight, feature, owner, ttl, now)
         return None
@@ -334,6 +356,70 @@ def acquire(pool, holder, weight=1, owner=None, limit=None, ttl=None, now=None, 
 
         _write(pool, holder, weight, feature, owner, ttl, now)
         return None
+
+
+def stopped(pool):
+    """What a refusal on a stopped pool says."""
+    return (
+        "Nothing new runs on {}: an administrator set its query slots to 0. "
+        "It runs again when they raise it.".format(pool)
+    )
+
+
+def take(pool, holder, weight=1, owner=None, limit=None, feature=None, wait=None):
+    """
+    Wait briefly for room, then give up and say so. None once there is room,
+    or the sentence to show.
+
+    What a worker calls when work is about to start -- a query, a notebook
+    cell -- so both take a slot on the same terms. The wait is short on
+    purpose (`SQLDESK_QUERY_SLOT_WAIT_SECONDS`): a worker blocked here is a
+    worker doing nothing, and telling somebody the warehouse is busy in a few
+    seconds beats holding a process for a minute to discover it.
+
+    An unlimited pool records nothing, and a stopped one refuses at once:
+    waiting would not change either answer.
+    """
+    limit = budget(pool) if limit is None else limit
+    if limit == NO_LIMIT:
+        return None
+    if limit == STOPPED:
+        return stopped(pool)
+
+    deadline = time.time() + (settings.QUERY_SLOT_WAIT_SECONDS if wait is None else wait)
+    while True:
+        refusal = acquire(pool, holder, weight=weight, owner=owner, limit=limit, feature=feature)
+        if refusal is None or time.time() >= deadline:
+            return refusal
+        time.sleep(0.25)
+
+
+def keep(pool, holder, limit):
+    """
+    Hold a slot for as long as its work runs: renew it from a daemon thread,
+    a third of the way through each lifetime, so two renewals have to be
+    missed before a running query loses it.
+
+    Returns the event that stops the renewing. Daemon, so it is never the
+    reason a worker will not exit: if the process is going down, the slot
+    expiring on its own is exactly the right outcome.
+    """
+    stop = threading.Event()
+    if limit in (NO_LIMIT, STOPPED):
+        stop.set()
+        return stop
+
+    every = max(1, settings.QUERY_SLOT_TTL_SECONDS // 3)
+
+    def renewing():
+        while not stop.wait(every):
+            try:
+                renew(pool, holder)
+            except Exception:
+                logger.warning("could not renew the slot for %s", holder, exc_info=True)
+
+    threading.Thread(target=renewing, name="pool-renew", daemon=True).start()
+    return stop
 
 
 def renew(pool, holder, now=None):
@@ -387,6 +473,8 @@ def overview(data_sources, now=None):
     pools = []
     for name, entry in sorted(by_pool.items()):
         limit = budget(name, entry.pop("_source"))
+        is_stopped = limit == STOPPED
+        sized = limit if limit and limit > 0 else None
         holders = held(name, now)
         in_use_now = sum(weight for weight, _, _ in holders.values())
         features = {}
@@ -394,15 +482,18 @@ def overview(data_sources, now=None):
             floor, ceiling = shares(kind)
             features[kind] = {
                 "in_use": 0,
-                "floor": _slots(floor, limit) if limit else None,
-                "ceiling": _slots(ceiling, limit) if limit else None,
+                "floor": _slots(floor, sized) if sized else None,
+                "ceiling": _slots(ceiling, sized) if sized else None,
             }
         for weight, feature, _ in holders.values():
             features.setdefault(feature, {"in_use": 0, "floor": None, "ceiling": None})
             features[feature]["in_use"] += weight
         entry.update(
             {
-                "limit": limit if limit and limit > 0 else None,
+                # 0 for a stopped pool, None for an unlimited one: the page
+                # must not show a stopped warehouse as having no limit.
+                "limit": 0 if is_stopped else sized,
+                "stopped": is_stopped,
                 "in_use": in_use_now,
                 "features": features,
                 "holders": sorted(

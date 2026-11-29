@@ -10,6 +10,7 @@ and touches no data source.
 
 import shutil
 import tempfile
+import time
 from unittest import mock
 
 from sqldesk import models, pools
@@ -28,9 +29,22 @@ class CellJobTestCase(BaseTestCase):
         self.addCleanup(patch.stop)
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
 
+        # A refusal is waited on briefly, as a query's is; not in a test.
+        wait = mock.patch("sqldesk.settings.QUERY_SLOT_WAIT_SECONDS", 0)
+        wait.start()
+        self.addCleanup(wait.stop)
+
         self.notebook = models.Notebook(org=self.factory.org, user=self.factory.user, name="Quarter")
         db.session.add(self.notebook)
         db.session.flush()
+
+    def a_limited_source(self, slots=4):
+        """A data source whose pool has a budget: an unlimited pool holds no slots to count."""
+        source = self.factory.data_source
+        source.options["query_slots"] = slots
+        db.session.add(source)
+        db.session.commit()
+        return source
 
     def a_cell(self, kind=models.NotebookCell.SQL, source="SELECT 1", data_source=None, name="orders"):
         cell = models.NotebookCell(
@@ -47,8 +61,69 @@ class CellJobTestCase(BaseTestCase):
 
 
 class TestThePoolSlot(CellJobTestCase):
+    def test_a_sql_cell_draws_on_the_notebook_share(self):
+        """Not on the one kept for people at a dashboard."""
+        source = self.a_limited_source()
+        cell = self.a_cell(data_source=source)
+        pool = pools.pool_for(source)
+        during = {}
+
+        def note(*args, **kwargs):
+            during["held"] = dict(pools.held(pool))
+            return _ok()
+
+        with mock.patch.object(cell_runner, "run_sql_cell", side_effect=note):
+            run_cell(cell.id, self.factory.user.id)
+
+        (weight, feature, owner) = list(during["held"].values())[0]
+        self.assertEqual(pools.NOTEBOOK, feature)
+
+    def test_it_is_held_to_the_notebook_ceiling(self):
+        # 50% of 4 is 2: with two notebook cells running, a third is refused
+        # though the pool has room.
+        source = self.a_limited_source(4)
+        pool = pools.pool_for(source)
+        for other in ("cell-a", "cell-b"):
+            pools.acquire(pool, other, limit=4, feature=pools.NOTEBOOK)
+        cell = self.a_cell(data_source=source)
+
+        with mock.patch.object(cell_runner, "run_sql_cell") as ran:
+            answer = run_cell(cell.id, self.factory.user.id)
+
+        self.assertIn("notebook work may take no more", answer["error"])
+        ran.assert_not_called()
+
+    def test_a_long_cell_keeps_its_slot_past_one_lifetime(self):
+        """Renewed while it runs: before, a cell past two minutes stopped being counted."""
+        source = self.a_limited_source()
+        cell = self.a_cell(data_source=source)
+        pool = pools.pool_for(source)
+        during = {}
+
+        def slow(*args, **kwargs):
+            time.sleep(4.5)  # past the 3-second lifetime set below
+            during["held"] = dict(pools.held(pool))
+            return _ok()
+
+        with mock.patch("sqldesk.settings.QUERY_SLOT_TTL_SECONDS", 3):
+            with mock.patch.object(cell_runner, "run_sql_cell", side_effect=slow):
+                run_cell(cell.id, self.factory.user.id)
+
+        self.assertEqual(1, len(during["held"]), "the slot lapsed while the cell was still running")
+        self.assertEqual({}, dict(pools.held(pool)), "the slot was not given back")
+
+    def test_a_stopped_source_runs_no_cell(self):
+        source = self.a_limited_source(0)
+        cell = self.a_cell(data_source=source)
+
+        with mock.patch.object(cell_runner, "run_sql_cell") as ran:
+            answer = run_cell(cell.id, self.factory.user.id)
+
+        self.assertIn("set its query slots to 0", answer["error"])
+        ran.assert_not_called()
+
     def test_a_sql_cell_takes_a_slot_and_gives_it_back(self):
-        source = self.factory.data_source
+        source = self.a_limited_source()
         cell = self.a_cell(data_source=source)
         pool = pools.pool_for(source)
 
@@ -76,7 +151,7 @@ class TestThePoolSlot(CellJobTestCase):
         self.assertEqual({}, dict(pools.held("ds:{}".format(self.factory.data_source.id))))
 
     def test_a_full_pool_is_reported_in_the_pools_own_words(self):
-        source = self.factory.data_source
+        source = self.a_limited_source()
         cell = self.a_cell(data_source=source)
 
         with mock.patch.object(pools, "acquire", return_value="All 8 slots on warehouse are in use."):
@@ -90,7 +165,7 @@ class TestThePoolSlot(CellJobTestCase):
         """
         Releasing a slot we never took would hand somebody else's slot back.
         """
-        source = self.factory.data_source
+        source = self.a_limited_source()
         cell = self.a_cell(data_source=source)
 
         with mock.patch.object(pools, "acquire", return_value="no room"):
@@ -261,10 +336,11 @@ class TestRunningTheWholeNotebook(CellJobTestCase):
         The warehouse's connection limit does not get larger because a
         notebook is running itself rather than a person pressing Run.
         """
+        source = self.a_limited_source()
         cells = self.chain(2)
-        cells[1].data_source = self.factory.data_source
+        cells[1].data_source = source
         db.session.commit()
-        pool = pools.pool_for(self.factory.data_source)
+        pool = pools.pool_for(source)
         held = []
 
         with mock.patch("sqldesk.tasks.notebooks._run") as ran:

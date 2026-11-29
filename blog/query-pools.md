@@ -83,6 +83,12 @@ rate-limited HTTP API is the same kind of scarce.
 The default is **unlimited**. An upgrade must not suddenly cap an install that has run thirty
 refreshes every night for a year.
 
+And a pool set to **0** takes no new work at all. That is the kill switch for a warehouse in trouble:
+queries already running finish, everything new is refused with a sentence, and the data source keeps
+its queries, dashboards and permissions. Getting that right took one more value than you might think.
+The install-wide default is also written `0`, and there it has to mean "nothing configured", so
+unlimited. A `0` somebody types on a pool is a decision, so the code keeps the two apart.
+
 ## Enforced in the worker, held in Redis
 
 Airflow enforces pools in its scheduler, one process deciding what may run. SQLDesk has no such
@@ -162,10 +168,6 @@ for it, and a **ceiling** it may not pass:
 | Scheduled refreshes | 25% | 50% |
 | Notebooks | 10% | 50% |
 | AI agents, through MCP | **0%** | 25% |
-
-<!-- BEFORE PUBLISHING: notebook SQL cells currently take their slot as "interactive" and do not renew
-     their lease (sqldesk/tasks/notebooks.py). Fix that, or drop the Notebooks row and the notebook
-     numbers below. -->
 
 You can change the table with `SQLDESK_QUERY_POOL_SHARES="interactive=50:100,mcp=0:25,..."`.
 

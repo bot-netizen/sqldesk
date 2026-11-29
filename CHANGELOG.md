@@ -120,6 +120,18 @@ Connect. Query pools weighed by cost and shown live. No migrations.
 
 ### Fixed
 
+- **A pool or data source set to 0 query slots now stops new work**, as the
+  data source form and this guide always said. Until now 0 removed the limit
+  instead, so an administrator who typed 0 to stop a warehouse in trouble got
+  the opposite. Running queries finish; new ones, notebook cells included, are
+  refused at once with a sentence, and the pool's page says "Stopped".
+  `SQLDESK_QUERY_SLOTS_DEFAULT=0` still means unlimited.
+- **Notebook SQL cells draw on the notebooks' share of a pool** (10% floor,
+  50% ceiling) instead of counting as people at a dashboard. They now hold
+  their slot for as long as they run: a cell running past two minutes used to
+  drop out of the count while still using the warehouse. They also wait
+  briefly for room, as queries do, instead of being refused at once.
+
 - **Bar chart tooltip bolded the wrong series.** On a stacked bar, the
   segment above the one under the cursor was bolded (pointing at red bolded
   green). Grouped and horizontal bars could do the same, and moving up a
@@ -141,6 +153,10 @@ Connect. Query pools weighed by cost and shown live. No migrations.
 ### Upgrading
 
 - No database migrations.
+- **Check for pools set to 0 before upgrading.** A data source whose *Query
+  slots* is `0`, or a `SQLDESK_QUERY_POOLS` entry of `name=0`, used to mean
+  unlimited and now stops that source. Clear the field, or remove the entry,
+  to keep it unlimited.
 - Nothing new is on by default except the usage line, which shows what the
   engine already sent with the result. Estimates, prices, the MCP question
   and cost-weighted pools all need an administrator to turn them on per data

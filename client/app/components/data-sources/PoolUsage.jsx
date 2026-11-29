@@ -46,6 +46,11 @@ export function usePoolOverview(dataSourceId = null, everyMs = 5000) {
 }
 
 export function describeUse(pool) {
+  // Set to 0 by an administrator: nothing new runs. Never "no limit", which
+  // is what a limit of 0 used to be read as.
+  if (pool.stopped) {
+    return pool.in_use ? `Stopped: no new work, ${pool.in_use} still running` : "Stopped: no new work";
+  }
   if (!pool.limit) {
     return `${pool.in_use} in use, no limit`;
   }
@@ -82,6 +87,7 @@ PoolUsage.propTypes = {
   pool: PropTypes.shape({
     name: PropTypes.string.isRequired,
     limit: PropTypes.number,
+    stopped: PropTypes.bool,
     in_use: PropTypes.number.isRequired,
     features: PropTypes.object, // eslint-disable-line react/forbid-prop-types
   }).isRequired,

@@ -1,3 +1,5 @@
+import threading
+import time
 from unittest import mock
 
 from sqldesk import models, pools, settings
@@ -105,6 +107,24 @@ class TestWhatAPoolIsWorth(PoolTestCase):
                     settings.QUERY_SLOTS_DEFAULT,
                     pools.budget(pools.pool_for(source), source),
                 )
+
+    def test_a_named_pool_set_to_zero_is_stopped(self):
+        with mock.patch.object(settings, "QUERY_POOLS", {"snowflake": 0}):
+            self.assertEqual(pools.STOPPED, pools.budget("snowflake"))
+
+    def test_a_source_set_to_zero_is_stopped(self):
+        # What the data source form has always said 0 does -- and before
+        # STOPPED, 0 removed the limit instead.
+        source = self.factory.create_data_source()
+        source.options["query_slots"] = 0
+
+        self.assertEqual(pools.STOPPED, pools.budget(pools.pool_for(source), source))
+
+    def test_the_install_default_of_zero_stays_unlimited(self):
+        # Nobody configured anything: upgrading must still cap nothing.
+        source = self.factory.create_data_source()
+        with mock.patch.object(settings, "QUERY_SLOTS_DEFAULT", 0):
+            self.assertEqual(pools.NO_LIMIT, pools.budget(pools.pool_for(source), source))
 
     def test_a_negative_size_is_unlimited_rather_than_a_blocked_source(self):
         source = self.factory.create_data_source()
@@ -512,3 +532,101 @@ class TestWhatIsHoldingEachPool(PoolTestCase):
     def test_and_only_an_admin(self):
         rv = self.make_request("get", "/api/admin/query_pools", user=self.factory.user, org=False)
         self.assertEqual(403, rv.status_code)
+
+
+def expiry(pool, holder):
+    from sqldesk import redis_connection
+
+    value = redis_connection.hget("pool:{}".format(pool), holder)
+    return float((value.decode() if isinstance(value, bytes) else value).split(":")[0])
+
+
+class TestAStoppedPool(PoolTestCase):
+    """A pool set to 0: the kill switch for a warehouse in trouble."""
+
+    def test_it_takes_nothing_new_and_says_why(self):
+        refusal = pools.acquire("warehouse", "job-1", limit=pools.STOPPED)
+
+        self.assertIn("set its query slots to 0", refusal)
+        self.assertEqual({}, pools.held("warehouse"))
+
+    def test_take_refuses_at_once_rather_than_waiting(self):
+        started = time.monotonic()
+        refusal = pools.take("warehouse", "job-1", limit=pools.STOPPED, wait=30)
+
+        self.assertIn("Nothing new runs on warehouse", refusal)
+        self.assertLess(time.monotonic() - started, 1)
+
+    def test_what_was_already_running_keeps_its_slot(self):
+        # A stop takes nothing back: nothing here preempts a running query.
+        pools.acquire("warehouse", "job-1", limit=4)
+        pools.acquire("warehouse", "job-2", limit=pools.STOPPED)
+
+        self.assertEqual(["job-1"], list(pools.held("warehouse")))
+
+    def test_the_page_shows_it_stopped_and_never_unlimited(self):
+        source = self.factory.create_data_source(
+            name="Warehouse", options=ConfigurationContainer({"dbname": "x", "query_slots": 0})
+        )
+        entry = pools.overview([source])[0]
+
+        self.assertTrue(entry["stopped"])
+        self.assertEqual(0, entry["limit"])
+        self.assertIsNone(entry["features"]["interactive"]["floor"])
+
+    def test_an_unlimited_pool_is_not_stopped(self):
+        source = self.factory.create_data_source(name="Toy")
+        with mock.patch.object(settings, "QUERY_SLOTS_DEFAULT", 0):
+            entry = pools.overview([source])[0]
+
+        self.assertFalse(entry["stopped"])
+        self.assertIsNone(entry["limit"])
+
+
+class TestTakingAndKeepingASlot(PoolTestCase):
+    """`take` and `keep`: how a query and a notebook cell both hold a slot."""
+
+    def test_an_unlimited_pool_records_nothing(self):
+        self.assertIsNone(pools.take("warehouse", "job-1", limit=pools.NO_LIMIT))
+        self.assertEqual({}, pools.held("warehouse"))
+
+    def test_room_is_taken_at_once_under_the_kind_asked_for(self):
+        self.assertIsNone(pools.take("warehouse", "job-1", limit=4, feature=pools.NOTEBOOK))
+        self.assertEqual(pools.NOTEBOOK, pools.held("warehouse")["job-1"][1])
+
+    def test_a_full_pool_is_waited_on_briefly_then_refused(self):
+        pools.acquire("warehouse", "job-1", limit=1)
+
+        started = time.monotonic()
+        refusal = pools.take("warehouse", "job-2", limit=1, wait=0.6)
+
+        self.assertIn("1 of 1 slots on warehouse", refusal)
+        self.assertGreaterEqual(time.monotonic() - started, 0.5)
+
+    def test_room_freed_during_the_wait_is_taken(self):
+        pools.acquire("warehouse", "job-1", limit=1)
+        timer = threading.Timer(0.3, pools.release, args=("warehouse", "job-1"))
+        timer.start()
+        self.addCleanup(timer.cancel)
+
+        self.assertIsNone(pools.take("warehouse", "job-2", limit=1, wait=3))
+        self.assertEqual(["job-2"], list(pools.held("warehouse")))
+
+    def test_a_kept_slot_is_renewed_while_the_work_runs(self):
+        with mock.patch.object(settings, "QUERY_SLOT_TTL_SECONDS", 3):
+            pools.acquire("warehouse", "job-1", limit=2)
+            first = expiry("warehouse", "job-1")
+            stop = pools.keep("warehouse", "job-1", 2)
+            try:
+                deadline = time.monotonic() + 4
+                while expiry("warehouse", "job-1") <= first and time.monotonic() < deadline:
+                    time.sleep(0.1)
+            finally:
+                stop.set()
+
+        self.assertGreater(expiry("warehouse", "job-1"), first)
+
+    def test_nothing_is_kept_for_a_pool_with_no_slots_to_hold(self):
+        for limit in (pools.NO_LIMIT, pools.STOPPED):
+            with self.subTest(limit=limit):
+                self.assertTrue(pools.keep("warehouse", "job-1", limit).is_set())

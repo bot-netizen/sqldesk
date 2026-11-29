@@ -85,6 +85,18 @@ class TestAQueryTakesASlot(QueryPoolTestCase):
 
         self.assertEqual(0, pools.in_use(self.pool))
 
+    def test_a_source_set_to_zero_runs_nothing_and_says_why(self):
+        # The kill switch the data source form promises: 0 stops new work.
+        self.source.options["query_slots"] = 0
+        models.db.session.commit()
+        runner = a_runner()
+
+        result = self.run_with(runner, QUERY_SLOT_WAIT_SECONDS=30)
+
+        self.assertFalse(runner.run_query.called)
+        self.assertIn("set its query slots to 0", str(result))
+        self.assertEqual(0, pools.in_use(self.pool))
+
     def test_a_full_pool_refuses_before_the_data_source_is_touched(self):
         # The point of the whole feature: the warehouse is not asked.
         self.source.options["query_slots"] = 1

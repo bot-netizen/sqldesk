@@ -325,7 +325,7 @@ scarce.</p>
 <table>
   <tr><th>Setting</th><th>What it does</th></tr>
   <tr><td><code>SQLDESK_QUERY_POOLS</code></td><td>Named pools and their sizes, as
-    <code>name=slots</code> pairs.</td></tr>
+    <code>name=slots</code> pairs. A size of <code>0</code> stops that pool: no new work.</td></tr>
   <tr><td><code>SQLDESK_QUERY_SLOTS_DEFAULT</code></td><td>What a pool nobody configured is worth.
     <code>0</code> &mdash; unlimited &mdash; by default, so upgrading caps nothing. Set it to put a
     ceiling under everything at once.</td></tr>
@@ -337,7 +337,11 @@ scarce.</p>
 <p>A query that finds the pool full is refused with a sentence naming the pool and the numbers, rather
 than queueing behind it. <strong>A pool set to zero accepts no new work at all</strong>, which is the
 kill switch for a warehouse in trouble: the data source keeps its queries, dashboards, schema and
-permissions, and simply stops being given anything to do.</p>
+permissions, and simply stops being given anything to do. Queries already running finish; anything new,
+notebook cells included, is refused at once with a sentence saying so, and the pool&rsquo;s page shows it
+as stopped. That is a <code>0</code> on a named pool or on a data source&rsquo;s own <em>Query slots</em>;
+<code>SQLDESK_QUERY_SLOTS_DEFAULT=0</code> still means unlimited, because it is what an install that has
+configured nothing has.</p>
 <p>Nothing is capped until you configure it. Unlimited is the default deliberately &mdash; an upgrade
 must not suddenly cap an install that has run a nightly batch of thirty refreshes for a year.</p>
 

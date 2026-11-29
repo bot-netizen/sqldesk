@@ -809,6 +809,8 @@ ALERT_EMAIL_FALLBACK = parse_boolean(os.environ.get("SQLDESK_ALERT_EMAIL_FALLBAC
 #:
 #: A data source draws from a pool of its own unless its `query_pool` option
 #: names another, so two sources on one machine can be made to share a budget.
+#: A size of 0 stops a pool -- no new work -- unlike QUERY_SLOTS_DEFAULT below,
+#: where 0 means nothing was configured and so no limit.
 def _parse_pools(raw):
     pools = {}
     for pair in (raw or "").split(","):

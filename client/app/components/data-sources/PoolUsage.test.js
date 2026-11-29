@@ -24,6 +24,11 @@ describe("PoolUsage", () => {
     expect(describeUse({ ...pool, limit: null })).toBe("3 in use, no limit");
   });
 
+  it("says a pool set to 0 is stopped, never that it has no limit", () => {
+    expect(describeUse({ ...pool, limit: 0, stopped: true, in_use: 0 })).toBe("Stopped: no new work");
+    expect(describeUse({ ...pool, limit: 0, stopped: true, in_use: 2 })).toBe("Stopped: no new work, 2 still running");
+  });
+
   it("names the kinds of work holding it, and only those", () => {
     const text = mount(<PoolUsage pool={pool} />).text();
     expect(text).toContain("people: 2 of at most 8");

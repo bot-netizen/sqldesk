@@ -12,8 +12,10 @@ the cancel the client already has all work here unchanged.
 
 **A SQL cell takes a pool slot like any other query.** It is a query against a
 warehouse; the fact that it was typed into a notebook does not make the
-warehouse's connection limit any larger. A Python cell takes none: it runs on
-the interpreter and touches no data source at all.
+warehouse's connection limit any larger. It draws on the notebooks' share of
+the pool (`pools.NOTEBOOK`), not on the one kept for people at a dashboard, and
+holds its slot for as long as it runs. A Python cell takes none: it runs on the
+interpreter and touches no data source at all.
 """
 
 import logging
@@ -77,18 +79,24 @@ def _guarded(cell, user, user_id):
     warehouse's connection limit does not get larger because a notebook is
     running itself.
     """
-    slot = None
+    pool = slot = renewing = None
     try:
         if cell.reaches_a_data_source and cell.data_source:
             pool = pools.pool_for(cell.data_source)
-            slot = "notebook-cell-{}".format(cell.id)
-            # `acquire` answers None on success and a sentence on refusal --
-            # a sentence because somebody reads it, and a better one than
-            # anything invented here.
-            refusal = pools.acquire(pool, slot, owner=user_id, limit=pools.budget(pool, cell.data_source))
+            limit = pools.budget(pool, cell.data_source)
+            holder = "notebook-cell-{}".format(cell.id)
+            # On the same terms as a query: a short wait for room, then the
+            # pool's own sentence -- a sentence because somebody reads it,
+            # and a better one than anything invented here.
+            refusal = pools.take(pool, holder, owner=user_id, limit=limit, feature=pools.NOTEBOOK)
             if refusal:
-                slot = None
                 return None, refusal
+            if limit not in (pools.NO_LIMIT, pools.STOPPED):
+                slot = holder
+                # Renewed while the cell runs. Without it a cell longer than a
+                # slot's lifetime (two minutes) stopped being counted while it
+                # still held a connection to the warehouse.
+                renewing = pools.keep(pool, slot, limit)
         return _run(cell, user), None
     except run.CannotRun as e:
         # The sentence the page was already showing. Not a failure of ours.
@@ -98,8 +106,10 @@ def _guarded(cell, user, user_id):
         models.db.session.rollback()
         return None, str(e)
     finally:
+        if renewing is not None:
+            renewing.set()
         if slot:
-            pools.release(pools.pool_for(cell.data_source), slot)
+            pools.release(pool, slot)
 
 
 @job("queries", timeout=WHOLE_NOTEBOOK_TIMEOUT, ttl=WHOLE_NOTEBOOK_TIMEOUT)

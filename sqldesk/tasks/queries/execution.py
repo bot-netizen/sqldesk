@@ -1,5 +1,4 @@
 import signal
-import threading
 import time
 
 import redis
@@ -413,36 +412,22 @@ class QueryExecutor:
 
     def _take_a_slot(self):
         """
-        Wait briefly for room on the pool, then give up and say so.
-
-        A worker blocked on a semaphore is a worker doing nothing, so the wait
-        is deliberately short. Contention means the resource is busy, and
-        telling somebody that in a few seconds beats holding a process for a
-        minute to discover it.
-
-        Returns None once there is room, or the sentence to show.
+        Wait briefly for room on the pool, then give up and say so -- see
+        `pools.take`, which notebook cells use too. Returns None once there is
+        room, or the sentence to show.
         """
         limit = pools.budget(self.pool, self.data_source)
-        if limit == pools.NO_LIMIT:
-            return None
-
-        weight = self._weight(limit)
-        deadline = time.time() + settings.QUERY_SLOT_WAIT_SECONDS
-        refusal = None
-        while True:
-            refusal = pools.acquire(
-                self.pool,
-                self._slot_holder(),
-                weight=weight,
-                owner=str(self.metadata.get("Username") or ""),
-                limit=limit,
-                feature=self.feature,
-            )
-            if refusal is None:
-                return None
-            if time.time() >= deadline:
-                return refusal
-            time.sleep(0.25)
+        if limit in (pools.NO_LIMIT, pools.STOPPED):
+            # Nothing to weigh: unlimited takes no slot, stopped takes none.
+            return pools.take(self.pool, self._slot_holder(), limit=limit)
+        return pools.take(
+            self.pool,
+            self._slot_holder(),
+            weight=self._weight(limit),
+            owner=str(self.metadata.get("Username") or ""),
+            limit=limit,
+            feature=self.feature,
+        )
 
     def _weight(self, limit):
         """
@@ -471,31 +456,10 @@ class QueryExecutor:
 
     def _renew_in_background(self):
         """
-        Hold this query's slot for as long as the query runs.
-
-        Returns the event that stops it. A daemon thread because it must never
-        be the reason a worker will not exit: if the process is going down the
-        slot expiring on its own is exactly the right outcome.
+        Hold this query's slot for as long as the query runs. Returns the
+        event that stops it -- see `pools.keep`.
         """
-        stop = threading.Event()
-        if pools.budget(self.pool, self.data_source) == pools.NO_LIMIT:
-            stop.set()
-            return stop
-
-        # A third of the lifetime, so two renewals have to be missed before a
-        # slot is lost.
-        every = max(1, settings.QUERY_SLOT_TTL_SECONDS // 3)
-        pool, holder = self.pool, self._slot_holder()
-
-        def renew():
-            while not stop.wait(every):
-                try:
-                    pools.renew(pool, holder)
-                except Exception:
-                    logger.warning("could not renew the slot for %s", holder, exc_info=True)
-
-        threading.Thread(target=renew, name="pool-renew", daemon=True).start()
-        return stop
+        return pools.keep(self.pool, self._slot_holder(), pools.budget(self.pool, self.data_source))
 
     def _refuse(self, message):
         """
