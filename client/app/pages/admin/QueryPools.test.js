@@ -2,7 +2,7 @@ import React from "react";
 import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
 
-import QueryPools, { hourOf, stateOf } from "./QueryPools";
+import QueryPools, { holdersLine, hourOf, stateOf } from "./QueryPools";
 import { axios } from "@/services/axios";
 
 /*
@@ -51,6 +51,13 @@ describe("the state of a pool", () => {
     expect(stateOf(pool({ in_use: 6 })).label).toBe("Busy");
     expect(stateOf(pool({ in_use: 8 })).label).toBe("Full");
     expect(stateOf(pool({ limit: 0, stopped: true, in_use: 0 })).label).toBe("Stopped");
+  });
+});
+
+describe("who holds a pool", () => {
+  test("is counted in slots and queries, one or many", () => {
+    expect(holdersLine([{ weight: 1 }])).toBe("1 slot, 1 query");
+    expect(holdersLine([{ weight: 2 }, { weight: 1 }])).toBe("3 slots, 2 queries");
   });
 });
 

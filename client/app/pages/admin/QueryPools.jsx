@@ -139,6 +139,14 @@ PoolRow.propTypes = {
   onSelect: PropTypes.func.isRequired,
 };
 
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+export function holdersLine(holders) {
+  return `${plural(sumBy(holders, "weight"), "slot", "slots")}, ${plural(holders.length, "query", "queries")}`;
+}
+
 const X_LABELS = [
   { at: 0, text: "60 min" },
   { at: 15, text: "45" },
@@ -191,12 +199,7 @@ function SelectedPool({ pool }) {
           </div>
         )}
       </Card>
-      <Card
-        title="Holding slots now"
-        aside={
-          pool.holders.length ? `${sumBy(pool.holders, "weight")} slots, ${pool.holders.length} queries` : "nothing"
-        }
-      >
+      <Card title="Holding slots now" aside={pool.holders.length ? holdersLine(pool.holders) : "nothing"}>
         {map(pool.holders, (holder) => (
           <div className="query-pools-holder" key={holder.holder}>
             <Primary title={holder.owner || "unknown"} sub={<code>{holder.holder}</code>} />

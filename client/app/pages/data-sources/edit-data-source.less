@@ -149,6 +149,24 @@
     grid-column: ~"1 / -1"; // escaped: Less does the division otherwise and leaves -1
   }
 
+  // The shared form puts a divider after Name; in a grid it is only a gap.
+  > hr {
+    display: none;
+  }
+
+  // antd 4.4, on phones, gives a vertical item `flex-wrap: wrap` and its
+  // label and input `flex: 0 0 100%`; in a column that wraps the input into
+  // a second column beside its label. Label above input, at every width.
+  .ant-form-item {
+    flex-wrap: nowrap;
+
+    > .ant-form-item-label,
+    > .ant-form-item-control {
+      flex: 0 0 auto;
+      max-width: 100%;
+    }
+  }
+
   .extra-options {
     margin-top: @sp-3;
   }
