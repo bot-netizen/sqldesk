@@ -478,34 +478,48 @@ def _as_int(value):
         return None
 
 
-def queue_counts():
+def queue_counts(workers=None):
     """
     How many jobs wait on each queue and how many have started: one LLEN and
     one ZCARD a queue. The overview's gauges need only the counts, where
     `rq_queues` fetches every started job to describe it.
+
+    Given the workers, also how many of them take each queue -- read from
+    the worker list already fetched, so it costs nothing more -- and the
+    queues a worker serves that nothing has used yet, which RQ does not list.
     """
-    return {
+    counts = {
         q.name: {
             "queued": q.count,
             "started": rq_redis_connection.zcard(StartedJobRegistry(queue=q).key),
         }
-        for q in sorted(Queue.all(connection=rq_redis_connection), key=lambda q: q.name)
+        for q in Queue.all(connection=rq_redis_connection)
     }
+    if workers is not None:
+        for queue in counts.values():
+            queue["workers"] = 0
+        for worker in workers:
+            for name in worker.queue_names():
+                counts.setdefault(name, {"queued": 0, "started": 0, "workers": 0})["workers"] += 1
+    return dict(sorted(counts.items()))
 
 
-def worker_counts():
-    workers = Worker.all(connection=rq_redis_connection)
+def worker_counts(workers=None):
+    if workers is None:
+        workers = Worker.all(connection=rq_redis_connection)
     return {"total": len(workers), "busy": len([w for w in workers if w.state == "busy"])}
 
 
 def get_gauges():
     """
     The overview's gauges, read from Redis only, for the refresh every few
-    seconds: the queues, the workers, and both Redis servers' memory.
+    seconds: the queues (waiting, running, and the workers that take each),
+    the workers, and both Redis servers' memory.
     """
+    workers = Worker.all(connection=rq_redis_connection)
     return {
-        "queues": queue_counts(),
-        "workers": worker_counts(),
+        "queues": queue_counts(workers),
+        "workers": worker_counts(workers),
         "redis": get_redis_limits(),
     }
 

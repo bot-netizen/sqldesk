@@ -89,9 +89,11 @@ function KindSplit({ pool }) {
     .map((kind) => `${KIND_NAMES[kind].toLowerCase()} ${used[kind].in_use}`)
     .join(" · ");
   return (
+    // Words over a thin bar, like "In use now" beside it, so the two
+    // columns read on the same lines.
     <span className="query-pools-cell">
-      <Meter segments={segments} total={pool.limit || 1} label={text || "nothing running"} />
-      <span className="kit-hint">{pool.stopped ? "refusing everything new" : text || "nothing running"}</span>
+      <span className="query-pools-kinds">{pool.stopped ? "refusing everything new" : text || "nothing running"}</span>
+      <Meter segments={segments} total={pool.limit || 1} label={text || "nothing running"} thin />
     </span>
   );
 }

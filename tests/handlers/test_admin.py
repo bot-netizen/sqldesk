@@ -279,7 +279,24 @@ class TestOverviewGauges(AdminEndpointTestMixin, BaseTestCase):
         finally:
             queue.delete(delete_jobs=True)
 
-        self.assertEqual(rv.json["queues"]["gauge_test"], {"queued": 1, "started": 0})
+        self.assertEqual(rv.json["queues"]["gauge_test"], {"queued": 1, "started": 0, "workers": 0})
+
+    def test_counts_the_workers_that_take_each_queue_even_one_never_used(self):
+        # RQ lists a queue only once something has been put on it; a worker
+        # waiting on a quiet queue is still capacity the page should show.
+        from rq import Queue, Worker
+
+        admin = self.factory.create_admin()
+        db.session.commit()
+        worker = Worker([Queue("gauge_quiet", connection=rq_redis_connection)], connection=rq_redis_connection)
+        worker.register_birth()
+        try:
+            rv = self._get(admin)
+        finally:
+            worker.register_death()
+
+        self.assertEqual(rv.json["queues"]["gauge_quiet"], {"queued": 0, "started": 0, "workers": 1})
+        self.assertGreaterEqual(rv.json["workers"]["total"], 1)
 
 
 class TestOverviewRunningQueries(BaseTestCase):

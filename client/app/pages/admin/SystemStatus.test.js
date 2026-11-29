@@ -17,7 +17,7 @@ const mockGet = jest.fn();
 jest.mock("@/services/axios", () => ({ axios: { get: (...args) => mockGet(...args) } }));
 
 // eslint-disable-next-line import/first
-import SystemStatus, { bugReportText, statusFigures } from "./SystemStatus";
+import SystemStatus, { bugReportText, queueRows, queueState, statusFigures } from "./SystemStatus";
 
 // What /status.json returns, with the manager's times as Redis hands them back: strings.
 const STATUS = {
@@ -45,6 +45,22 @@ const STATUS = {
   workers: [],
 };
 
+/**
+ * Answers `/status.json` with each of `answers` in turn (the last one from
+ * then on), and leaves the gauges unanswered: these tests are about the
+ * status refresh, which the gauges' own ten-second refresh must not consume.
+ */
+function statusAnswers(...answers) {
+  const queue = [...answers];
+  return (url) => {
+    if (url !== "/status.json") {
+      return new Promise(() => {});
+    }
+    const next = queue.length > 1 ? queue.shift() : queue[0];
+    return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+  };
+}
+
 describe("admin System Status", () => {
   let logged;
 
@@ -69,7 +85,7 @@ describe("admin System Status", () => {
   }
 
   test("a failed refresh keeps the page, and says the figures are old", async () => {
-    mockGet.mockResolvedValueOnce(STATUS).mockRejectedValueOnce(new Error("Bad gateway"));
+    mockGet.mockImplementation(statusAnswers(STATUS, new Error("Bad gateway")));
     const onError = jest.fn();
     const shown = await render(onError);
     expect(shown.find('[data-test="StaleNotice"]').exists()).toBe(false);
@@ -87,7 +103,7 @@ describe("admin System Status", () => {
   });
 
   test("and the next refresh that works takes the notice away", async () => {
-    mockGet.mockResolvedValueOnce(STATUS).mockRejectedValueOnce(new Error("Bad gateway")).mockResolvedValue(STATUS);
+    mockGet.mockImplementation(statusAnswers(STATUS, new Error("Bad gateway"), STATUS));
     const shown = await render();
 
     for (let tick = 0; tick < 2; tick += 1) {
@@ -137,19 +153,45 @@ describe("admin System Status", () => {
     expect(shown.find(".badge").exists()).toBe(false);
   });
 
-  test("draws a tile and a meter for each queue", async () => {
-    mockGet.mockResolvedValue(STATUS);
+  test("before the gauges are read, shows each queue's waiting count from the status", async () => {
+    mockGet.mockImplementation((url) => (url === "/status.json" ? Promise.resolve(STATUS) : new Promise(() => {})));
     const shown = await render();
     const queues = shown.find('[data-test="SystemStatusQueues"]').hostNodes();
 
-    expect(queues.find(".system-status__queue")).toHaveLength(3);
     expect(queues.find(".system-status__queue-name").map((name) => name.text())).toEqual([
       "queries",
       "schemas",
       "periodic",
     ]);
-    // On one scale of at least ten, so four waiting is not a full bar.
-    expect(queues.find(".kit-meter__segment").first().prop("style").width).toBe("40%");
+    expect(queues.find('[data-test="Queue-queries"]').hostNodes().text()).toContain("4 waiting");
+  });
+
+  test("with the gauges, each queue says who takes it, what runs and what waits", async () => {
+    const gauges = {
+      queues: {
+        notebooks: { queued: 0, started: 0, workers: 0 },
+        queries: { queued: 5, started: 2, workers: 2 },
+        schemas: { queued: 0, started: 0, workers: 1 },
+      },
+      workers: { total: 3, busy: 2 },
+      redis: {},
+    };
+    mockGet.mockImplementation((url) => Promise.resolve(url === "/status.json" ? STATUS : gauges));
+    const shown = await render();
+    await act(async () => {});
+    shown.update();
+    const queues = shown.find('[data-test="SystemStatusQueues"]').hostNodes();
+    const row = (name) => queues.find(`[data-test="Queue-${name}"]`).hostNodes().text();
+
+    expect(mockGet).toHaveBeenCalledWith("/api/admin/overview/gauges");
+    expect(queues.find(".kit-card__aside").text()).toBe("3 workers · 2 running · 5 waiting");
+    expect(row("queries")).toContain("2 workers take it");
+    expect(row("queries")).toContain("2 of 2 workers busy");
+    expect(row("queries")).toContain("5 waiting");
+    expect(row("queries")).toContain("Backing up");
+    expect(row("notebooks")).toContain("no worker takes it");
+    expect(row("notebooks")).toContain("No worker");
+    expect(row("schemas")).toContain("Idle");
   });
 
   test("copies every figure for a bug report, and says it did", async () => {
@@ -233,5 +275,24 @@ describe("the bug report text", () => {
     const storage = statusFigures(noBytes).storage.filter(({ k }) => k === "Redis memory");
 
     expect(storage).toEqual([{ k: "Redis memory", v: "2.60M" }]);
+  });
+});
+
+describe("a queue's state", () => {
+  test("is said from what waits, what runs and who takes it", () => {
+    expect(queueState({ waiting: 0, running: 0, workers: 2 }).label).toBe("Idle");
+    expect(queueState({ waiting: 0, running: 1, workers: 2 }).label).toBe("Working");
+    expect(queueState({ waiting: 2, running: 2, workers: 2 }).label).toBe("Waiting");
+    expect(queueState({ waiting: 3, running: 2, workers: 2 }).label).toBe("Backing up");
+    expect(queueState({ waiting: 0, running: 0, workers: 0 })).toEqual({ label: "No worker", tone: "warning" });
+    expect(queueState({ waiting: 1, running: 0, workers: 0 })).toEqual({ label: "No worker", tone: "critical" });
+    // From /status.json alone the workers are unknown: waiting is all it can say.
+    expect(queueState({ waiting: 4, running: null, workers: null }).label).toBe("Waiting");
+  });
+
+  test("falls back to the status's waiting counts until the gauges are read", () => {
+    expect(queueRows(null, [{ name: "queries", size: 4 }])).toEqual([
+      { name: "queries", waiting: 4, running: null, workers: null },
+    ]);
   });
 });

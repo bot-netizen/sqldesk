@@ -3,7 +3,7 @@
 /*
   System Status, built from the shared cards (components/kit). Only the
   pieces the kit does not have live here: the header's row, the grid the
-  cards sit on, and the queue tiles.
+  cards sit on, and the queue rows.
 */
 .system-status {
   .system-status__head {
@@ -50,35 +50,34 @@
     align-self: flex-start;
   }
 
-  .system-status__queue-tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: @sp-4;
-  }
-
-  .system-status__queue {
-    border: 1px solid var(--color-border);
-    border-radius: 10px;
-    padding: @sp-4 14px;
-    display: flex;
-    flex-direction: column;
-    gap: @sp-2;
-    min-width: 0;
-  }
-
+  // A queue's name in the face its workers are configured with.
   .system-status__queue-name {
     font-family: @font-mono;
     font-size: 13px;
-    color: var(--color-text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--color-text);
+    background: none;
+    padding: 0;
   }
 
-  .system-status__queue-size {
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--color-text);
+  // A figure over its meter, like a pool's "in use now".
+  .system-status__cell {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
+  }
+
+  .system-status__waiting {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+
+    &--warning strong {
+      color: var(--color-warning);
+    }
+    &--critical strong {
+      color: var(--color-critical);
+    }
   }
 }
