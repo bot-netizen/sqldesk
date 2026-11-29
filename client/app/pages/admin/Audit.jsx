@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import Alert from "antd/lib/alert";
 import Select from "antd/lib/select";
@@ -8,7 +8,7 @@ import moment from "moment";
 import Layout from "@/components/admin/Layout";
 import Link from "@/components/Link";
 import LoadingState from "@/components/items-list/components/LoadingState";
-import { AlignedRow, AlignedRows, BarChart, Card, Meter, StatTile, Stats, DATA_INK } from "@/components/kit";
+import { AlignedRow, AlignedRows, BarChart, Card, Meter, StatTile, Stats, DATA_INK, useWidth } from "@/components/kit";
 import { axios } from "@/services/axios";
 import recordEvent from "@/services/recordEvent";
 
@@ -159,32 +159,6 @@ export function ticks(days) {
   }
   at.push(n - 1);
   return map(at, (i) => ({ at: i, text: dayLabel(days[i][0]) }));
-}
-
-/**
- * The width of the element `ref` is on, so a chart can be drawn at it rather
- * than scaled to it -- scaled, an 1100px chart on a phone draws 4px text.
- * Measured again when the window resizes, which is what changes this card's
- * width; ResizeObserver is newer than the browsers the build still targets.
- */
-function useWidth(fallback) {
-  const ref = useRef(null);
-  const [width, setWidth] = useState(fallback);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) {
-      return undefined;
-    }
-    const measure = () => {
-      if (element.clientWidth > 0) {
-        setWidth(element.clientWidth);
-      }
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
-  return [ref, width];
 }
 
 function ExecutionsADay({ days, executions }) {

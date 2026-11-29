@@ -48,6 +48,21 @@
   }
 }
 
+/* The hour's three figures in one row of the side column, where three
+   full-size tiles stacked took half a screen to say three numbers. */
+.admin-hour-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: @sp-3;
+
+  .kit-stat {
+    padding: @sp-3 @sp-4;
+  }
+  .kit-stat__value {
+    font-size: 22px;
+  }
+}
+
 .admin-now {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

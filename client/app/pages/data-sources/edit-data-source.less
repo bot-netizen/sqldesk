@@ -146,7 +146,7 @@
   > .ant-form-item:has(textarea),
   > hr,
   > .extra-options {
-    grid-column: 1 / -1;
+    grid-column: ~"1 / -1"; // escaped: Less does the division otherwise and leaves -1
   }
 
   .extra-options {
@@ -176,7 +176,7 @@
   min-width: 0;
 
   &--wide {
-    grid-column: 1 / -1;
+    grid-column: ~"1 / -1"; // escaped: Less does the division otherwise and leaves -1
   }
 
   &__label {

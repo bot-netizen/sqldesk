@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 
 /*
@@ -8,6 +8,33 @@ import PropTypes from "prop-types";
 */
 
 const PAD = { left: 36, right: 10, top: 14, bottom: 26 };
+
+/**
+ * The width of the element `ref` is on, so a chart can be drawn at it rather
+ * than scaled to it -- scaled, a 460-unit chart in a 280px card draws 7px
+ * text, and a wide one on a phone draws 4px. Measured again when the window
+ * resizes, which is what changes a card's width; ResizeObserver is newer than
+ * the browsers the build still targets.
+ */
+export function useWidth(fallback) {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) {
+      return undefined;
+    }
+    const measure = () => {
+      if (element.clientWidth > 0) {
+        setWidth(element.clientWidth);
+      }
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return [ref, width];
+}
 
 /** The top of the y axis: the largest value or limit, rounded up to a whole number, at least 1. */
 export function scaleFor(series, limit) {
@@ -32,8 +59,7 @@ export function linePoints(values, top, width, height) {
     .join(" ");
 }
 
-export function LineChart({ series, limit, markers, xLabels, height, label }) {
-  const width = 460;
+export function LineChart({ series, limit, markers, xLabels, height, width, label }) {
   const plotW = width - PAD.left - PAD.right;
   const plotH = height - PAD.top - PAD.bottom;
   const top = scaleFor(series, limit);
@@ -114,10 +140,11 @@ LineChart.propTypes = {
   markers: PropTypes.arrayOf(PropTypes.number),
   xLabels: PropTypes.arrayOf(PropTypes.shape({ at: PropTypes.number, text: PropTypes.string })),
   height: PropTypes.number,
+  width: PropTypes.number,
   label: PropTypes.string.isRequired,
 };
 
-LineChart.defaultProps = { limit: null, markers: [], xLabels: [], height: 220 };
+LineChart.defaultProps = { limit: null, markers: [], xLabels: [], height: 220, width: 460 };
 
 /**
  * Bars over time. Each bar is a stack of `parts` (bottom first), so one

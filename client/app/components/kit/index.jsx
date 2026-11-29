@@ -5,7 +5,7 @@ import cx from "classnames";
 import "./kit.less";
 
 export { SERIES, KIND_COLORS, KIND_NAMES, DATA_INK, DATA_INK_LIGHT } from "./series";
-export { LineChart, BarChart, Sparkline, linePoints, scaleFor } from "./charts";
+export { LineChart, BarChart, Sparkline, linePoints, scaleFor, useWidth } from "./charts";
 
 /*
   The pieces the redesigned settings and admin pages share, so a card on the

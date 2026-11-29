@@ -20,6 +20,7 @@ import {
   Primary,
   StatTile,
   Stats,
+  useWidth,
 } from "@/components/kit";
 
 import "./query-pools.less";
@@ -147,6 +148,7 @@ const X_LABELS = [
 ];
 
 function SelectedPool({ pool }) {
+  const [chartRef, chartWidth] = useWidth(320);
   if (!pool) {
     return null;
   }
@@ -163,12 +165,14 @@ function SelectedPool({ pool }) {
         }
       >
         {hour ? (
-          <>
+          <div ref={chartRef}>
             <LineChart
               series={hour.series}
               limit={pool.limit}
               markers={hour.markers}
               xLabels={X_LABELS}
+              width={chartWidth}
+              height={200}
               label={`Slots in use on ${name} over the last hour, by kind of work, against a limit of ${pool.limit}`}
             />
             <Legend
@@ -176,7 +180,7 @@ function SelectedPool({ pool }) {
                 .map((s) => ({ name: s.name, color: s.color }))
                 .concat([{ name: "Refused", color: "var(--color-critical)", shape: "ring" }])}
             />
-          </>
+          </div>
         ) : (
           <div className="query-pools-empty">
             <strong>Stopped: no new work</strong>

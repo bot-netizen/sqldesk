@@ -17,7 +17,7 @@ import {
   Meter,
   Primary,
   StatTile,
-  Stats,
+  useWidth,
 } from "@/components/kit";
 import { axios } from "@/services/axios";
 import notification from "@/services/notification";
@@ -146,9 +146,8 @@ function Summary({ rows, attention }) {
   return (
     <Card className={`admin-summary admin-summary--${summary.tone}`} data-test="OverviewSummary">
       <div className="admin-summary__head">
-        <Chip tone={summary.tone}>
-          {summary.tone === "good" ? "Healthy" : summary.tone === "critical" ? "Fix" : "Watch"}
-        </Chip>
+        {/* Each item below carries its own chip; one more here says it twice. */}
+        {attention.length === 0 && <Chip tone={summary.tone}>{summary.tone === "good" ? "Healthy" : "Watch"}</Chip>}
         <strong>{summary.title}</strong>
       </div>
       {attention.length > 0 ? (
@@ -253,16 +252,17 @@ Storage.propTypes = { storage: PropTypes.object.isRequired }; // eslint-disable-
 function LastHour({ activity }) {
   const most = Math.max(1, ...activity.top_users.map((user) => user.executions));
   const hour = activity.hour || [];
+  const [chartRef, chartWidth] = useWidth(320);
   return (
     <>
       <Card title="Last 60 minutes" aside={<Link href="admin/audit">Audit</Link>} data-test="OverviewHour">
-        <Stats>
+        <div className="admin-hour-stats">
           <StatTile label="Executions" value={activity.executions} />
           <StatTile label="Served from cache" value={formatRatio(activity.cache_hit_ratio)} />
           <StatTile label="People" value={activity.people || 0} />
-        </Stats>
+        </div>
         {hour.length > 0 && (
-          <div className="admin-hour">
+          <div className="admin-hour" ref={chartRef}>
             <BarChart
               bars={hour}
               colors={[DATA_INK, DATA_INK_LIGHT]}
@@ -271,6 +271,7 @@ function LastHour({ activity }) {
                 { at: hour.length - 1, text: "now" },
               ]}
               height={140}
+              width={chartWidth}
               label={`Executions a minute over the last hour: ${activity.executions} in all, ${activity.from_cache || 0} from cache`}
             />
             <Legend
