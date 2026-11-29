@@ -1,0 +1,22 @@
+@import (reference) "../assets/less/inc/tokens";
+
+/*
+  Settings pages built from cards: the same gutter as Admin's, so the two
+  sections sit on the same line, and the cards below the tab strip.
+*/
+.settings-screen--cards {
+  padding: var(--sp-6) var(--sp-7) var(--sp-7);
+
+  .container {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  > .container > .bg-white.tiled {
+    overflow: hidden;
+  }
+
+  .settings-cards-content {
+    padding-top: @sp-5;
+  }
+}
