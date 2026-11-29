@@ -18,6 +18,7 @@ from sqldesk.handlers.base import json_response, record_event
 from sqldesk.monitor import (
     get_audit,
     get_db_sizes,
+    get_gauges,
     get_overview,
     get_running_queries,
     rq_status,
@@ -101,6 +102,17 @@ def admin_overview():
     contradicting itself.
     """
     return json_response(get_overview(current_org.id))
+
+
+@routes.route("/api/admin/overview/gauges", methods=["GET"])
+@login_required
+@require_super_admin
+def admin_overview_gauges():
+    """
+    The overview's gauges alone, from Redis: the page reads these every ten
+    seconds and the rest of the overview once a minute.
+    """
+    return json_response(get_gauges())
 
 
 @routes.route("/api/admin/audit", methods=["GET"])
