@@ -7,15 +7,17 @@ import Modal from "antd/lib/modal";
 import Row from "antd/lib/row";
 import Skeleton from "antd/lib/skeleton";
 import DynamicComponent from "@/components/DynamicComponent";
+import { Info } from "@/components/kit";
 import { axios } from "@/services/axios";
 import notification from "@/services/notification";
 import { SettingsEditorPropTypes, SettingsEditorDefaultProps } from "../prop-types";
 
 /*
   Query pools for the install: whether a new data source starts with its pool
-  switched on, and with how many slots. Each source keeps its own switch
-  (its page, "Query pool"), so this only decides how new ones begin -- plus a
-  one-off to switch every source on at once.
+  switched on, and the one default size -- what every pool that is on with no
+  size of its own uses, so changing it here changes all of them. Each source
+  keeps its own switch (its page, "Query pool"), plus a one-off to switch
+  every source on at once.
 */
 export default function QueryPoolSettings(props) {
   const { values, onChange, loading } = props;
@@ -25,13 +27,13 @@ export default function QueryPoolSettings(props) {
   const turnOnForAll = () =>
     Modal.confirm({
       title: "Turn query pools on for every data source?",
-      content: `Each source without a pool gets one with ${slots} slots. Sources that already have a pool keep their own size.`,
+      content: `Every data source without a pool gets one. Those with no size of their own use the default, ${slots} slots. Sources that already have a pool keep it.`,
       okText: "Turn them on",
       cancelText: "Cancel",
       onOk: () => {
         setTurning(true);
         return axios
-          .post("api/admin/query_pools/turn_on", { slots })
+          .post("api/admin/query_pools/turn_on")
           .then((answer) => {
             const count = (answer.turned_on || []).length;
             notification.success(
@@ -62,7 +64,16 @@ export default function QueryPoolSettings(props) {
               </Checkbox>
             </Row>
             <Row className="m-t-10" style={{ alignItems: "center", gap: 10 }}>
-              <label htmlFor="query_pool_default_slots">Slots a new source starts with</label>
+              <label htmlFor="query_pool_default_slots" className="m-b-0">
+                Default pool size
+              </label>
+              <Info title="Default pool size">
+                <p>
+                  The size of every pool that is on and has no size of its own. Change it, and they all change, without
+                  a redeploy.
+                </p>
+                <p>A data source with its own slots, or in a shared pool, keeps its own size.</p>
+              </Info>
               <InputNumber
                 id="query_pool_default_slots"
                 min={1}
@@ -70,6 +81,7 @@ export default function QueryPoolSettings(props) {
                 value={slots}
                 onChange={(value) => onChange({ query_pool_default_slots: value })}
               />
+              <span className="text-muted">slots</span>
             </Row>
             <Row className="m-t-10">
               <Button onClick={turnOnForAll} loading={turning} data-test="TurnOnAllPools">

@@ -3,7 +3,7 @@ import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
 
 import { DataSourceLayout, initialSettings, settingsToSave, splitLimits } from "./EditDataSource";
-import { poolIsOn } from "./DataSourceCards";
+import { poolIsOn, shareLine } from "./DataSourceCards";
 import { axios } from "@/services/axios";
 
 describe("the pool and cost settings on a data source's form", () => {
@@ -13,7 +13,6 @@ describe("the pool and cost settings on a data source's form", () => {
     query_slots: "8",
     query_pool: "",
     confirm_cost_above: 1024,
-    cost_per_slot: "",
   };
 
   it("are taken out of the connection's own settings", () => {
@@ -29,7 +28,6 @@ describe("the pool and cost settings on a data source's form", () => {
       query_slots: 8,
       query_pool: null,
       confirm_cost_above: 1024 * 1024 ** 3,
-      cost_per_slot: null,
     });
   });
 
@@ -94,17 +92,16 @@ describe("what the cards save", () => {
       usage_reported: ["cpu"],
       queue_name: "queries",
       scheduled_queue_name: "scheduled_queries",
-      limits: { query_slots: 4, cost_per_slot: 2 * 1024 ** 3, show_usage: false },
+      limits: { query_slots: 4, confirm_cost_above: 2 * 1024 ** 3, show_usage: false },
     };
     const settings = initialSettings(source);
-    expect(settings.cost_per_slot).toBe(2);
+    expect(settings.confirm_cost_above).toBe(2);
     expect(settings.show_usage).toBe(false);
 
     const { limits, connection } = splitLimits(source, settingsToSave(source, settings));
     expect(Object.keys(limits).sort()).toEqual(
       [
         "confirm_cost_above",
-        "cost_per_slot",
         "estimate_cost",
         "price_currency",
         "price_per_cpu_hour",
@@ -113,7 +110,7 @@ describe("what the cards save", () => {
         "show_usage",
       ].sort()
     );
-    expect(limits.cost_per_slot).toBe(2 * 1024 ** 3);
+    expect(limits.confirm_cost_above).toBe(2 * 1024 ** 3);
     expect(connection).toEqual({ queue_name: "queries", scheduled_queue_name: "scheduled_queries" });
   });
 });
@@ -161,8 +158,12 @@ describe("a data source's page", () => {
     refused_last_hour: 0,
   };
 
-  async function render(dataSource, pools) {
-    jest.spyOn(axios, "get").mockResolvedValue({ pools });
+  async function render(dataSource, pools, shared = []) {
+    jest
+      .spyOn(axios, "get")
+      .mockImplementation((url) =>
+        Promise.resolve(url === "api/admin/query_pools/shared" ? { pools: shared, default_slots: 8 } : { pools })
+      );
     const props = {
       dataSource,
       type,
@@ -209,7 +210,7 @@ describe("a data source's page", () => {
 
     expect(wrapper.find('[data-test="DataSourceRightNow"]').hostNodes()).toHaveLength(0);
     expect(wrapper.find('[data-test="QuerySlots"]').hostNodes()).toHaveLength(0);
-    expect(wrapper.text()).toContain("Off: queries on this source run as fast as the workers take them.");
+    expect(wrapper.text()).toContain("Off: queries run as fast as the workers take them.");
   });
 
   it("the switch says what changed, and the header's Save submits the connection form", async () => {
@@ -221,5 +222,32 @@ describe("a data source's page", () => {
     const save = wrapper.find('button[data-test="SaveDataSource"]');
     expect(save.prop("type")).toBe("submit");
     expect(save.prop("form")).toBe(wrapper.find("form").prop("id"));
+  });
+
+  it("a source in a shared pool shows the pool's size, set on the admin page, not slots of its own", async () => {
+    const { wrapper } = await render(
+      source({ pool_enabled: true, query_pool: "warehouse" }),
+      [],
+      [{ name: "warehouse", slots: 6, set_in: "app", data_sources: [] }]
+    );
+
+    expect(wrapper.find('[data-test="QuerySlots"]').hostNodes()).toHaveLength(0);
+    expect(wrapper.find('[data-test="SharedPoolSize"]').hostNodes().text()).toContain("6");
+    expect(wrapper.find('[data-test="SharedPoolSize"]').hostNodes().text()).toContain("Admin › Query Pools");
+  });
+
+  it("an own pool's slots say what empty means: the default", async () => {
+    const { wrapper } = await render(source({ pool_enabled: true }), [pool]);
+    const slots = wrapper.find('[data-test="QuerySlots"]').hostNodes().find("input");
+
+    expect(slots.prop("placeholder")).toBe("default, 8");
+  });
+});
+
+describe("how a pool's slots are shared, in words", () => {
+  it("says what each kind always has and the most it may use", () => {
+    expect(shareLine(4, null, 8)).toBe("Always has 4 · up to all 8");
+    expect(shareLine(2, 4, 8)).toBe("Always has 2 · up to 4");
+    expect(shareLine(0, 2, 8)).toBe("Spare slots only · up to 2");
   });
 });

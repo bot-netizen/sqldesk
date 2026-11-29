@@ -1,6 +1,8 @@
 import React from "react";
 import PropTypes from "prop-types";
 import cx from "classnames";
+import Popover from "antd/lib/popover";
+import InfoCircleOutlined from "@ant-design/icons/InfoCircleOutlined";
 
 import "./kit.less";
 
@@ -125,9 +127,10 @@ export function AlignedRows({ columns, header, children, className }) {
   return (
     <div className={cx("kit-rows", className)} style={{ "--kit-cols": columns }}>
       {header && (
-        <div className="kit-rows__head" aria-hidden="true">
-          {header.map((label) => (
-            <span key={label}>{label}</span>
+        <div className="kit-rows__head">
+          {header.map((label, i) => (
+            // eslint-disable-next-line react/no-array-index-key
+            <span key={i}>{label}</span>
           ))}
         </div>
       )}
@@ -138,7 +141,7 @@ export function AlignedRows({ columns, header, children, className }) {
 
 AlignedRows.propTypes = {
   columns: PropTypes.string.isRequired,
-  header: PropTypes.arrayOf(PropTypes.string),
+  header: PropTypes.arrayOf(PropTypes.node),
   children: PropTypes.node,
   className: PropTypes.string,
 };
@@ -232,3 +235,50 @@ Legend.propTypes = {
     })
   ).isRequired,
 };
+
+/**
+ * An "i" beside a label that says what it means, with an example. Opens on
+ * hover, on a tap (phones have no hover) and on keyboard focus, and its text
+ * is in the page for a screen reader -- so the label can stay short without
+ * hiding the explanation from anyone.
+ */
+export function Info({ title, children, placement }) {
+  return (
+    <Popover
+      title={title}
+      content={<div className="kit-info__body">{children}</div>}
+      trigger={["hover", "click", "focus"]}
+      placement={placement}
+      overlayClassName="kit-info__overlay"
+    >
+      <button
+        type="button"
+        className="kit-info"
+        aria-label={typeof title === "string" ? `About ${title.toLowerCase()}` : "More about this"}
+        onClick={(event) => event.preventDefault()}
+      >
+        <InfoCircleOutlined aria-hidden="true" />
+      </button>
+    </Popover>
+  );
+}
+
+Info.propTypes = { title: PropTypes.node, children: PropTypes.node.isRequired, placement: PropTypes.string };
+Info.defaultProps = { title: null, placement: "top" };
+
+/** A label with its "i", for a field or a column header. */
+export function LabelWithInfo({ children, info, title }) {
+  return (
+    <span className="kit-label-info">
+      {children}
+      <Info title={title || (typeof children === "string" ? children : null)}>{info}</Info>
+    </span>
+  );
+}
+
+LabelWithInfo.propTypes = {
+  children: PropTypes.node.isRequired,
+  info: PropTypes.node.isRequired,
+  title: PropTypes.node,
+};
+LabelWithInfo.defaultProps = { title: null };

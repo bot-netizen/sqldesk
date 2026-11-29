@@ -74,4 +74,44 @@
       font-size: 11px;
     }
   }
+
+  // A pool's size and its Save, on one line.
+  .query-pools-size {
+    display: flex;
+    align-items: center;
+    gap: @sp-3;
+
+    .ant-input-number {
+      width: 90px;
+    }
+  }
+
+  .query-pools-size__note {
+    margin: @sp-3 0 0;
+  }
+
+  .query-pools-users {
+    font-size: 13px;
+    min-width: 0;
+  }
+
+  .query-pools-actions {
+    justify-self: end;
+  }
+
+  // Making a shared pool: name, slots, and the two buttons.
+  .query-pools-new {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: @sp-3;
+    margin-bottom: @sp-4;
+
+    .ant-input {
+      width: 220px;
+    }
+    .ant-input-number {
+      width: 90px;
+    }
+  }
 }

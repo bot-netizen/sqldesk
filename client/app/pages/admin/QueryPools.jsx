@@ -1,11 +1,16 @@
 import { map, maxBy, sumBy } from "lodash";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
 import cx from "classnames";
+import Button from "antd/lib/button";
+import Input from "antd/lib/input";
+import InputNumber from "antd/lib/input-number";
 
 import Layout from "@/components/admin/Layout";
 import Link from "@/components/Link";
 import { usePoolOverview } from "@/components/data-sources/PoolUsage";
+import { axios } from "@/services/axios";
+import notification from "@/services/notification";
 import {
   AlignedRow,
   AlignedRows,
@@ -14,6 +19,7 @@ import {
   DATA_INK,
   KIND_COLORS,
   KIND_NAMES,
+  LabelWithInfo,
   Legend,
   LineChart,
   Meter,
@@ -146,7 +152,7 @@ function plural(n, one, many) {
 }
 
 export function holdersLine(holders) {
-  return `${plural(sumBy(holders, "weight"), "slot", "slots")}, ${plural(holders.length, "query", "queries")}`;
+  return plural(holders.length, "query", "queries");
 }
 
 const X_LABELS = [
@@ -157,7 +163,82 @@ const X_LABELS = [
   { at: 59, text: "now" },
 ];
 
-function SelectedPool({ pool }) {
+const SET_IN = {
+  own: "This data source’s own pool. Also set on its page.",
+  app: "A shared pool, made here. Every source in it shares these slots.",
+  deployment: "Set by the deployment (SQLDESK_QUERY_POOLS). Change it there.",
+  undefined: "A shared pool nobody has made yet: it uses the default size.",
+};
+
+export function resize(pool, slots) {
+  return axios.post("api/admin/query_pools/resize", { pool, slots });
+}
+
+/** The selected pool's size, changed here; no redeploy. */
+function PoolSize({ pool, onChanged }) {
+  const [slots, setSlots] = useState(pool.limit || 0);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setSlots(pool.limit || 0), [pool.name, pool.limit]);
+  const editable = pool.set_in === "own" || pool.set_in === "app";
+  const save = () => {
+    setSaving(true);
+    resize(pool.name, slots)
+      .then(() => {
+        notification.success(
+          slots === 0 ? `${displayName(pool)} is stopped.` : `${displayName(pool)} has ${slots} slots.`
+        );
+        onChanged();
+      })
+      .catch((error) =>
+        notification.error(
+          (error.response && error.response.data && error.response.data.message) || "Could not resize the pool."
+        )
+      )
+      .finally(() => setSaving(false));
+  };
+  return (
+    <Card
+      title={
+        <LabelWithInfo
+          title="Size"
+          info={
+            <>
+              <p>How many queries run on this pool at once. A query takes a slot while it runs.</p>
+              <p>0 stops new work, like Pause: queries already running finish, anything new is refused.</p>
+            </>
+          }
+        >
+          Size
+        </LabelWithInfo>
+      }
+      data-test="PoolSize"
+    >
+      {editable ? (
+        <div className="query-pools-size">
+          <InputNumber min={0} precision={0} value={slots} onChange={(value) => setSlots(value)} aria-label="Slots" />
+          <span className="kit-hint">slots</span>
+          <Button
+            onClick={save}
+            loading={saving}
+            disabled={slots === pool.limit || slots === null || slots === undefined}
+          >
+            Save
+          </Button>
+        </div>
+      ) : (
+        <strong>{pool.stopped ? "Stopped" : `${pool.limit} slots`}</strong>
+      )}
+      <p className="kit-hint query-pools-size__note">{SET_IN[pool.set_in] || SET_IN.own}</p>
+    </Card>
+  );
+}
+
+PoolSize.propTypes = {
+  pool: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  onChanged: PropTypes.func.isRequired,
+};
+
+function SelectedPool({ pool, onChanged }) {
   const [chartRef, chartWidth] = useWidth(320);
   if (!pool) {
     return null;
@@ -166,6 +247,7 @@ function SelectedPool({ pool }) {
   const hour = pool.history ? hourOf(pool) : null;
   return (
     <>
+      <PoolSize pool={pool} onChanged={onChanged} />
       <Card
         title={`${name} · last 60 minutes`}
         aside={
@@ -206,9 +288,6 @@ function SelectedPool({ pool }) {
           <div className="query-pools-holder" key={holder.holder}>
             <Primary title={holder.owner || "unknown"} sub={<code>{holder.holder}</code>} />
             <Chip tone="neutral">{KIND_NAMES[holder.feature] || holder.feature}</Chip>
-            <span className="kit-hint" title="Slots this query takes">
-              ×{holder.weight}
-            </span>
           </div>
         ))}
       </Card>
@@ -216,12 +295,202 @@ function SelectedPool({ pool }) {
   );
 }
 
-SelectedPool.propTypes = { pool: PropTypes.object }; // eslint-disable-line react/forbid-prop-types
+SelectedPool.propTypes = {
+  pool: PropTypes.object, // eslint-disable-line react/forbid-prop-types
+  onChanged: PropTypes.func.isRequired,
+};
 SelectedPool.defaultProps = { pool: null };
 
+/** One shared pool: its size, changed in place, and who is in it. */
+function SharedPoolRow({ pool, onChanged }) {
+  const [slots, setSlots] = useState(pool.slots);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setSlots(pool.slots), [pool.slots]);
+  const fromApp = pool.set_in === "app";
+  const fail = (error, fallback) =>
+    notification.error((error.response && error.response.data && error.response.data.message) || fallback);
+  const save = () => {
+    setBusy(true);
+    resize(pool.name, slots)
+      .then(() => onChanged())
+      .catch((error) => fail(error, "Could not resize the pool."))
+      .finally(() => setBusy(false));
+  };
+  const remove = () => {
+    setBusy(true);
+    axios
+      .delete(`api/admin/query_pools/shared/${encodeURIComponent(pool.name)}`)
+      .then(() => onChanged())
+      .catch((error) => fail(error, "Could not remove the pool."))
+      .finally(() => setBusy(false));
+  };
+  const users = pool.data_sources;
+  return (
+    <AlignedRow data-test={`SharedPool-${pool.name}`}>
+      <Primary title={pool.name} sub={fromApp ? "made here" : "set by the deployment"} />
+      {fromApp ? (
+        <span className="query-pools-size">
+          <InputNumber min={0} precision={0} value={slots} onChange={setSlots} aria-label={`Slots for ${pool.name}`} />
+          {slots !== pool.slots && slots !== null && slots !== undefined && (
+            <Button size="small" onClick={save} loading={busy}>
+              Save
+            </Button>
+          )}
+        </span>
+      ) : (
+        <strong>{pool.slots === 0 ? "Stopped" : pool.slots}</strong>
+      )}
+      <span className="query-pools-users">
+        {users.length ? (
+          users.map((ds, i) => (
+            <span key={ds.id}>
+              {i > 0 && ", "}
+              <Link href={`data_sources/${ds.id}`}>{ds.name}</Link>
+            </span>
+          ))
+        ) : (
+          <span className="kit-hint">no data source yet</span>
+        )}
+      </span>
+      <span className="query-pools-actions">
+        {fromApp && (
+          <Button
+            size="small"
+            onClick={remove}
+            disabled={busy || users.length > 0}
+            title={users.length ? "Move its data sources to another pool first." : null}
+          >
+            Remove
+          </Button>
+        )}
+      </span>
+    </AlignedRow>
+  );
+}
+
+SharedPoolRow.propTypes = {
+  pool: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  onChanged: PropTypes.func.isRequired,
+};
+
+/** Shared pools: made, resized and removed here. A data source joins one from its page. */
+function SharedPools({ shared, onChanged }) {
+  const [making, setMaking] = useState(false);
+  const [name, setName] = useState("");
+  const [slots, setSlots] = useState(8);
+  const [saving, setSaving] = useState(false);
+  const make = () => {
+    setSaving(true);
+    axios
+      .post("api/admin/query_pools/shared", { name: name.trim(), slots })
+      .then(() => {
+        setMaking(false);
+        setName("");
+        onChanged();
+      })
+      .catch((error) =>
+        notification.error(
+          (error.response && error.response.data && error.response.data.message) || "Could not make the pool."
+        )
+      )
+      .finally(() => setSaving(false));
+  };
+  return (
+    <Card
+      title={
+        <LabelWithInfo
+          title="Shared pools"
+          info={
+            <>
+              <p>
+                One limit for several data sources on the same warehouse. Two sources with 8 slots each would give the
+                warehouse 16 queries at once; in one shared pool of 8, they share 8.
+              </p>
+              <p>Make a pool here, then choose it under Query pool on each data source’s page.</p>
+            </>
+          }
+        >
+          Shared pools
+        </LabelWithInfo>
+      }
+      aside={
+        !making && (
+          <Button size="small" onClick={() => setMaking(true)} data-test="NewSharedPool">
+            New shared pool
+          </Button>
+        )
+      }
+      data-test="SharedPools"
+    >
+      {making && (
+        <div className="query-pools-new">
+          <Input
+            placeholder="Name, like warehouse"
+            value={name}
+            maxLength={40}
+            onChange={(event) => setName(event.target.value)}
+            aria-label="Pool name"
+          />
+          <InputNumber min={0} precision={0} value={slots} onChange={setSlots} aria-label="Slots" />
+          <span className="kit-hint">slots</span>
+          <Button type="primary" onClick={make} loading={saving} disabled={!name.trim()}>
+            Make it
+          </Button>
+          <Button onClick={() => setMaking(false)}>Cancel</Button>
+        </div>
+      )}
+      {shared && shared.length > 0 ? (
+        <AlignedRows
+          columns="minmax(0, 1fr) 160px minmax(0, 1.4fr) 100px"
+          header={["Pool", "Slots", "Data sources", ""]}
+        >
+          {shared.map((pool) => (
+            <SharedPoolRow key={pool.name} pool={pool} onChanged={onChanged} />
+          ))}
+        </AlignedRows>
+      ) : (
+        !making && <p className="kit-hint">None yet. Every data source has a pool of its own until you make one.</p>
+      )}
+    </Card>
+  );
+}
+
+SharedPools.propTypes = {
+  shared: PropTypes.arrayOf(PropTypes.object), // eslint-disable-line react/forbid-prop-types
+  onChanged: PropTypes.func.isRequired,
+};
+SharedPools.defaultProps = { shared: null };
+
+const INFO = {
+  inUse: "Queries running now in pools that have a limit, out of all their slots together.",
+  refused:
+    "Queries that found their pool full, waited a few seconds for a slot, then were refused with a message. Each counts once.",
+  busiest: "The pool with the largest share of its slots in use right now.",
+  stopped: "Pools set to 0 slots. They take no new work, like Pause, and say so to anyone who tries.",
+  kinds:
+    "Who holds the slots in use: people, scheduled refreshes, notebooks or AI clients. Each kind always has some slots and may borrow spare ones.",
+  state: "OK under three quarters full, Busy from three quarters, Full when every slot is taken, Stopped at 0 slots.",
+};
+
 export default function QueryPools() {
-  const { pools, failed } = usePoolOverview();
+  const { pools, failed, reload } = usePoolOverview();
   const [selectedName, setSelectedName] = useState(null);
+  const [shared, setShared] = useState(null);
+  const loadShared = useCallback(
+    () =>
+      axios
+        .get("api/admin/query_pools/shared")
+        .then((answer) => setShared(answer.pools))
+        .catch(() => setShared([])),
+    []
+  );
+  useEffect(() => {
+    loadShared();
+  }, [loadShared]);
+  const changed = useCallback(() => {
+    loadShared();
+    reload();
+  }, [loadShared, reload]);
 
   const { counted, unlimited } = useMemo(
     () => ({
@@ -243,13 +512,13 @@ export default function QueryPools() {
         <div className="kit-page query-pools">
           <Stats>
             <StatTile
-              label="Slots in use now"
+              label={<LabelWithInfo info={INFO.inUse}>Slots in use now</LabelWithInfo>}
               value={sumBy(limited, "in_use")}
               unit={`of ${sumBy(limited, "limit")}`}
               note={limited.length ? "across pools with a limit" : "no pool has a limit"}
             />
             <StatTile
-              label="Refused, last hour"
+              label={<LabelWithInfo info={INFO.refused}>Refused, last hour</LabelWithInfo>}
               value={refusedTotal}
               unit={refusedTotal === 1 ? "query" : "queries"}
               tone={refusedTotal ? "critical" : null}
@@ -261,14 +530,14 @@ export default function QueryPools() {
               }
             />
             <StatTile
-              label="Busiest pool"
+              label={<LabelWithInfo info={INFO.busiest}>Busiest pool</LabelWithInfo>}
               value={busiest ? `${Math.round((100 * busiest.in_use) / busiest.limit)}%` : "—"}
               unit={busiest ? displayName(busiest) : null}
               tone={busiest && busiest.in_use / busiest.limit >= 0.75 ? "warning" : null}
               note={busiest ? `${busiest.in_use} of ${busiest.limit} slots` : "no pool has a limit"}
             />
             <StatTile
-              label="Stopped"
+              label={<LabelWithInfo info={INFO.stopped}>Stopped</LabelWithInfo>}
               value={stoppedPools.length}
               unit={stoppedPools.length === 1 ? "pool" : "pools"}
               note={stoppedPools.map(displayName).join(", ") || "none"}
@@ -288,7 +557,19 @@ export default function QueryPools() {
                 {counted.length ? (
                   <AlignedRows
                     columns={COLUMNS}
-                    header={["Pool", "In use now", "By kind of work", "Refused · hour", "State"]}
+                    header={[
+                      "Pool",
+                      "In use now",
+                      <LabelWithInfo key="kinds" title="By kind of work" info={INFO.kinds}>
+                        By kind of work
+                      </LabelWithInfo>,
+                      <LabelWithInfo key="refused" title="Refused in the last hour" info={INFO.refused}>
+                        Refused · hour
+                      </LabelWithInfo>,
+                      <LabelWithInfo key="state" title="State" info={INFO.state}>
+                        State
+                      </LabelWithInfo>,
+                    ]}
                   >
                     {map(counted, (pool) => (
                       <PoolRow
@@ -319,9 +600,10 @@ export default function QueryPools() {
                   </div>
                 )}
               </Card>
+              <SharedPools shared={shared} onChanged={changed} />
             </div>
             <div className="kit-split__side">
-              <SelectedPool pool={selected} />
+              <SelectedPool pool={selected} onChanged={changed} />
             </div>
           </div>
         </div>

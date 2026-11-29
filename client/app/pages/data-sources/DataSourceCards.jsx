@@ -4,10 +4,12 @@ import PropTypes from "prop-types";
 import Checkbox from "antd/lib/checkbox";
 import Input from "antd/lib/input";
 import InputNumber from "antd/lib/input-number";
+import Select from "antd/lib/select";
 import Switch from "antd/lib/switch";
 
 import Link from "@/components/Link";
-import { Card, Chip, KIND_COLORS, KIND_NAMES } from "@/components/kit";
+import { useUniqueId } from "@/lib/hooks/useUniqueId";
+import { Card, Chip, Info, KIND_COLORS, KIND_NAMES, LabelWithInfo } from "@/components/kit";
 
 /*
   The cards on a data source's page that are SQLDesk's settings about the
@@ -18,23 +20,28 @@ import { Card, Chip, KIND_COLORS, KIND_NAMES } from "@/components/kit";
 
 const KINDS = ["interactive", "scheduled", "notebook", "mcp"];
 
-function Field({ label, help, wide, children }) {
+function Field({ label, help, info, wide, children }) {
+  const id = useUniqueId("ds-field");
   return (
-    <label className={wide ? "ds-field ds-field--wide" : "ds-field"}>
-      <span className="ds-field__label">{label}</span>
-      {children}
+    <div className={wide ? "ds-field ds-field--wide" : "ds-field"}>
+      <span className="ds-field__label">
+        <label htmlFor={id}>{label}</label>
+        {info && <Info title={typeof label === "string" ? label : null}>{info}</Info>}
+      </span>
+      {React.isValidElement(children) ? React.cloneElement(children, { id }) : children}
       {help && <span className="kit-hint">{help}</span>}
-    </label>
+    </div>
   );
 }
 
 Field.propTypes = {
   label: PropTypes.node.isRequired,
   help: PropTypes.node,
+  info: PropTypes.node,
   wide: PropTypes.bool,
   children: PropTypes.node,
 };
-Field.defaultProps = { help: null, wide: false, children: null };
+Field.defaultProps = { help: null, info: null, wide: false, children: null };
 
 function Toggle({ label, help, checked, onChange, testId }) {
   return (
@@ -109,25 +116,58 @@ export function poolIsOn(settings, pool) {
   return !!(settings.query_slots || settings.query_slots === 0 || settings.query_pool);
 }
 
+const KIND_INFO = {
+  interactive: "People at a dashboard or the editor. First in line: the others leave their slots alone.",
+  scheduled: "Scheduled refreshes. Capped so a burst of refreshes cannot crowd people out.",
+  notebook: "Notebook SQL cells.",
+  mcp: "AI clients. They only use slots nobody else needs, and never more than a quarter.",
+};
+
+/** "Always has 4 · up to all 8", or "Spare slots only · up to 2" for a kind with nothing held back. */
+export function shareLine(floor, ceiling, limit) {
+  const most = ceiling || limit;
+  const upTo = most >= limit ? `up to all ${limit}` : `up to ${most}`;
+  return floor ? `Always has ${floor} · ${upTo}` : `Spare slots only · ${upTo}`;
+}
+
 function Shares({ pool }) {
   const features = pool.features || {};
-  const limit = pool.limit;
+  const { limit } = pool;
   return (
     <div className="ds-shares" data-test="PoolShares">
-      <div className="ds-shares__title">How the {limit} slots are shared</div>
+      <div className="ds-shares__title">
+        <LabelWithInfo
+          title="How the slots are shared"
+          info={
+            <>
+              <p>
+                Each kind of work always has some slots, and can use more when they are free. The kinds are in order:
+                people first, then schedules, notebooks and AI clients.
+              </p>
+              <p>
+                A kind may borrow spare slots, but never the ones held for a kind above it. Nothing already running is
+                stopped.
+              </p>
+              <p>The split is the same for every pool.</p>
+            </>
+          }
+        >
+          How the {limit} slots are shared
+        </LabelWithInfo>
+      </div>
       {KINDS.filter((kind) => features[kind]).map((kind) => {
         const { floor, ceiling } = features[kind];
         const most = ceiling || limit;
         return (
           <div className="ds-shares__row" key={kind}>
-            <span>{KIND_NAMES[kind]}</span>
+            <span>
+              <LabelWithInfo info={KIND_INFO[kind]}>{KIND_NAMES[kind]}</LabelWithInfo>
+            </span>
             <span className="ds-shares__bar" aria-hidden="true">
               <span style={{ width: `${(100 * most) / limit}%`, background: KIND_COLORS[kind], opacity: 0.25 }} />
               <span style={{ width: `${(100 * (floor || 0)) / limit}%`, background: KIND_COLORS[kind] }} />
             </span>
-            <span className="kit-hint">
-              Kept {floor || 0} · up to {most >= limit ? `all ${limit}` : most}
-            </span>
+            <span className="kit-hint">{shareLine(floor, ceiling, limit)}</span>
           </div>
         );
       })}
@@ -137,69 +177,114 @@ function Shares({ pool }) {
 
 Shares.propTypes = { pool: PropTypes.object.isRequired }; // eslint-disable-line react/forbid-prop-types
 
-export function PoolCard({ dataSource, settings, pool, onChange }) {
+const OWN = "";
+
+export function PoolCard({ settings, pool, shared, defaultSlots, onChange }) {
   const on = poolIsOn(settings, pool);
-  const shared = pool && !pool.name.startsWith("ds:") ? pool : null;
+  const chosen = settings.query_pool || OWN;
+  const sharedPool = chosen ? (shared || []).find((one) => one.name === chosen) : null;
   return (
     <Card
-      title="Query pool"
+      title={
+        <LabelWithInfo
+          title="Query pool"
+          info={
+            <>
+              <p>A cap on how many queries run on this warehouse at the same time, however many workers there are.</p>
+              <p>
+                With 8 slots, at most 8 queries run at once. A ninth waits a few seconds for one to finish, then is
+                refused with a message, instead of piling onto the warehouse.
+              </p>
+            </>
+          }
+        >
+          Query pool
+        </LabelWithInfo>
+      }
       id="ds-pool"
       aside={<Chip tone={on ? "accent" : "neutral"}>{on ? "On" : "Off"}</Chip>}
       data-test="DataSourcePool"
     >
-      <p className="kit-hint ds-card-lede">
-        Caps how many queries this warehouse is given at once, whatever the workers are doing, and shares them out
-        between people, schedules, notebooks and AI clients.
-      </p>
       <div className="ds-switch">
         <Switch checked={on} onChange={(checked) => onChange({ pool_enabled: checked })} data-test="PoolEnabled" />
         <span>
-          <strong>Limit queries on this source</strong>
+          <strong>Limit how many queries run at once</strong>
           <span className="kit-hint">
             {on
               ? " Its last hour shows on Admin › Query pools."
-              : " Off: queries on this source run as fast as the workers take them."}
+              : " Off: queries run as fast as the workers take them."}
           </span>
         </span>
       </div>
       {on && (
         <div className="ds-fields">
-          <Field label="Query slots" help="0 stops new work, like Pause. Empty is the install’s default.">
-            <InputNumber
-              min={0}
-              precision={0}
-              value={settings.query_slots}
-              placeholder="the install’s default"
-              onChange={(value) => onChange({ query_slots: value })}
-              data-test="QuerySlots"
-            />
-          </Field>
           <Field
-            label="Shared pool"
-            help={
-              shared
-                ? `Shared with ${shared.data_sources.length - 1} other source${shared.data_sources.length === 2 ? "" : "s"}.`
-                : "Two sources on one machine share one budget, set in SQLDESK_QUERY_POOLS."
+            label="Pool"
+            info={
+              <>
+                <p>
+                  Its own pool, or a shared one. Two data sources on the same warehouse should share a pool, so the
+                  warehouse gets one limit rather than one each.
+                </p>
+                <p>Shared pools are made and resized on Admin › Query Pools.</p>
+              </>
             }
+            help={<Link href="admin/query_pools">Shared pools are on Admin › Query Pools</Link>}
           >
-            <Input
-              value={settings.query_pool || ""}
-              placeholder="this source’s own"
-              onChange={(event) => onChange({ query_pool: event.target.value })}
+            <Select
+              value={chosen}
+              onChange={(value) => onChange({ query_pool: value })}
               data-test="QueryPool"
-            />
+              className="ds-pool-select"
+            >
+              <Select.Option value={OWN}>This source’s own</Select.Option>
+              {(shared || []).map((one) => (
+                <Select.Option key={one.name} value={one.name}>
+                  {one.name} · shared, {one.slots === 0 ? "stopped" : `${one.slots} slots`}
+                  {one.set_in === "deployment" ? " (deployment)" : ""}
+                </Select.Option>
+              ))}
+              {chosen && !sharedPool && shared && <Select.Option value={chosen}>{chosen} · not made yet</Select.Option>}
+            </Select>
           </Field>
-          {dataSource.cost_unit && (
+          {chosen ? (
+            <Field label="Slots">
+              <span className="ds-pool-size" data-test="SharedPoolSize">
+                {sharedPool ? (
+                  <>
+                    <strong>{sharedPool.slots === 0 ? "Stopped" : sharedPool.slots}</strong>
+                    <span className="kit-hint">
+                      {" "}
+                      {sharedPool.set_in === "deployment"
+                        ? "set by the deployment (SQLDESK_QUERY_POOLS)"
+                        : "set on Admin › Query Pools, for every source in it"}
+                    </span>
+                  </>
+                ) : (
+                  <span className="kit-hint">Make this pool on Admin › Query Pools, or choose another.</span>
+                )}
+              </span>
+            </Field>
+          ) : (
             <Field
-              label={`One slot per (${costUnitLabel(dataSource)})`}
-              help="A query somebody estimated takes a slot for each of these. One nobody estimated is one slot."
+              label="Slots"
+              info={
+                <>
+                  <p>How many of this source’s queries run at once.</p>
+                  <p>
+                    Empty follows the default on Settings › General ({defaultSlots}), and changes when it does. 0 stops
+                    new work, like Pause.
+                  </p>
+                </>
+              }
             >
               <InputNumber
                 min={0}
-                value={settings.cost_per_slot}
-                placeholder="every query is one slot"
-                onChange={(value) => onChange({ cost_per_slot: value })}
-                data-test="CostPerSlot"
+                precision={0}
+                value={settings.query_slots}
+                placeholder={`default, ${defaultSlots}`}
+                onChange={(value) => onChange({ query_slots: value })}
+                data-test="QuerySlots"
               />
             </Field>
           )}
@@ -211,12 +296,13 @@ export function PoolCard({ dataSource, settings, pool, onChange }) {
 }
 
 PoolCard.propTypes = {
-  dataSource: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
   settings: SettingsType.isRequired,
   pool: PropTypes.object, // eslint-disable-line react/forbid-prop-types
+  shared: PropTypes.arrayOf(PropTypes.object), // eslint-disable-line react/forbid-prop-types
+  defaultSlots: PropTypes.number,
   onChange: PropTypes.func.isRequired,
 };
-PoolCard.defaultProps = { pool: null };
+PoolCard.defaultProps = { pool: null, shared: null, defaultSlots: 8 };
 
 /** Shown only where the engine estimates a query or reports what a run used. */
 export function hasCostSettings(dataSource) {

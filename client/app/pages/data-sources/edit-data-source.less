@@ -198,9 +198,29 @@
   }
 
   &__label {
+    display: inline-flex;
+    align-items: center;
     font-size: 13px;
     font-weight: 600;
     color: var(--color-text);
+
+    label {
+      margin: 0;
+      font-weight: inherit;
+    }
+  }
+
+  .ds-pool-select {
+    width: 100%;
+  }
+
+  .ds-pool-size {
+    min-height: 32px;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 5px;
   }
 
   .ant-input-number {

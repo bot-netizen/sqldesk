@@ -35,8 +35,12 @@ function pool(overrides) {
   };
 }
 
-async function render(pools) {
-  jest.spyOn(axios, "get").mockResolvedValue({ pools });
+async function render(pools, shared = []) {
+  jest
+    .spyOn(axios, "get")
+    .mockImplementation((url) =>
+      Promise.resolve(url === "api/admin/query_pools/shared" ? { pools: shared, default_slots: 8 } : { pools })
+    );
   let wrapper;
   await act(async () => {
     wrapper = mount(<QueryPools />);
@@ -55,9 +59,9 @@ describe("the state of a pool", () => {
 });
 
 describe("who holds a pool", () => {
-  test("is counted in slots and queries, one or many", () => {
-    expect(holdersLine([{ weight: 1 }])).toBe("1 slot, 1 query");
-    expect(holdersLine([{ weight: 2 }, { weight: 1 }])).toBe("3 slots, 2 queries");
+  test("is counted in queries, one or many: a query is one slot", () => {
+    expect(holdersLine([{ weight: 1 }])).toBe("1 query");
+    expect(holdersLine([{ weight: 1 }, { weight: 1 }])).toBe("2 queries");
   });
 });
 
@@ -97,14 +101,13 @@ describe("the Query Pools page", () => {
     expect(wrapper.find('[data-test="UnlimitedPools"]').text()).toContain("Postgres");
   });
 
-  test("shows who holds slots by what is recorded: owner, kind, slots and job", async () => {
+  test("shows who holds slots by what is recorded: owner, kind and job", async () => {
     const wrapper = await render([pool()]);
     const text = wrapper.text();
 
     expect(text).toContain("Holding slots now");
     expect(text).toContain("ana@example.com");
     expect(text).toContain("job-1");
-    expect(text).toContain("×2");
     expect(wrapper.find("svg.kit-chart")).toHaveLength(1);
   });
 
@@ -139,5 +142,77 @@ describe("the Query Pools page", () => {
     });
     wrapper.update();
     expect(wrapper.text()).toContain("lake · last 60 minutes");
+  });
+});
+
+describe("changing pools on the page", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("the selected pool's size is changed here", async () => {
+    const post = jest.spyOn(axios, "post").mockResolvedValue({});
+    const wrapper = await render([pool({ name: "ds:7", set_in: "own", data_sources: [{ id: 7, name: "Trino" }] })]);
+    const size = wrapper.find('[data-test="PoolSize"]').hostNodes();
+
+    expect(size.text()).toContain("This data source’s own pool");
+    await act(async () => {
+      size.find("input").simulate("change", { target: { value: "12" } });
+    });
+    wrapper.update();
+    await act(async () => {
+      wrapper
+        .find('[data-test="PoolSize"]')
+        .hostNodes()
+        .find("button")
+        .filterWhere((b) => b.text() === "Save")
+        .simulate("click");
+    });
+    expect(post).toHaveBeenCalledWith("api/admin/query_pools/resize", { pool: "ds:7", slots: 12 });
+  });
+
+  test("a pool set by the deployment shows its size and cannot be changed here", async () => {
+    const wrapper = await render([pool({ name: "warehouse", set_in: "deployment" })]);
+    const size = wrapper.find('[data-test="PoolSize"]').hostNodes();
+
+    expect(size.find("input")).toHaveLength(0);
+    expect(size.text()).toContain("SQLDESK_QUERY_POOLS");
+  });
+
+  test("shared pools are listed with who is in them, and a new one is made here", async () => {
+    const post = jest.spyOn(axios, "post").mockResolvedValue({});
+    const wrapper = await render(
+      [pool()],
+      [
+        { name: "warehouse", slots: 8, set_in: "app", data_sources: [{ id: 1, name: "Trino" }] },
+        { name: "vendor-api", slots: 2, set_in: "deployment", data_sources: [] },
+      ]
+    );
+    const card = () => wrapper.find('[data-test="SharedPools"]').hostNodes();
+
+    expect(card().find('[data-test="SharedPool-warehouse"]').hostNodes().text()).toContain("Trino");
+    expect(card().find('[data-test="SharedPool-vendor-api"]').hostNodes().text()).toContain("set by the deployment");
+    // A pool somebody is in cannot be removed until they move.
+    expect(card().find('[data-test="SharedPool-warehouse"]').hostNodes().find("button").last().prop("disabled")).toBe(
+      true
+    );
+
+    await act(async () => {
+      card().find('button[data-test="NewSharedPool"]').simulate("click");
+    });
+    wrapper.update();
+    await act(async () => {
+      card()
+        .find('input[aria-label="Pool name"]')
+        .simulate("change", { target: { value: "reporting" } });
+    });
+    wrapper.update();
+    await act(async () => {
+      card()
+        .find("button")
+        .filterWhere((b) => b.text() === "Make it")
+        .simulate("click");
+    });
+    expect(post).toHaveBeenCalledWith("api/admin/query_pools/shared", { name: "reporting", slots: 8 });
   });
 });

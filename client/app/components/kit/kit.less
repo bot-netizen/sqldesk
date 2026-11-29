@@ -336,3 +336,55 @@
     fill: var(--color-critical);
   }
 }
+
+/*
+  The "i" beside a label. A real button, so it takes focus and a tap; quiet
+  until it is wanted.
+*/
+.kit-info {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-text);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-action-border);
+  }
+}
+
+.kit-info__overlay {
+  max-width: 340px;
+}
+
+.kit-info__body {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text);
+
+  p {
+    margin: 0 0 6px;
+  }
+  p:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.kit-label-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}

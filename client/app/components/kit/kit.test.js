@@ -1,6 +1,18 @@
 import React from "react";
 import { mount } from "enzyme";
-import { AlignedRow, AlignedRows, Chip, KeyValues, LineChart, Meter, StatTile, linePoints, scaleFor } from ".";
+import { act } from "react-dom/test-utils";
+import {
+  AlignedRow,
+  AlignedRows,
+  Chip,
+  KeyValues,
+  LabelWithInfo,
+  LineChart,
+  Meter,
+  StatTile,
+  linePoints,
+  scaleFor,
+} from ".";
 
 describe("the shared page pieces", () => {
   it("scales a chart to the larger of its values and its limit", () => {
@@ -73,5 +85,22 @@ describe("the shared page pieces", () => {
     expect(page.find(".kit-stat--warning")).toHaveLength(1);
     expect(page.find(".kit-chip--critical").text()).toBe("Stopped");
     expect(page.find("dd").text()).toBe("0.8.7");
+  });
+});
+
+describe("the info mark", () => {
+  test("is a button that says what it is about, and shows its text when pressed", async () => {
+    const wrapper = mount(
+      <LabelWithInfo info="With 8 slots, at most 8 queries run at once.">Query slots</LabelWithInfo>
+    );
+    const button = wrapper.find("button.kit-info");
+
+    expect(button.prop("aria-label")).toBe("About query slots");
+    await act(async () => {
+      button.simulate("click");
+    });
+    wrapper.update();
+    expect(document.body.textContent).toContain("With 8 slots, at most 8 queries run at once.");
+    wrapper.unmount();
   });
 });

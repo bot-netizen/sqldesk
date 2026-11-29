@@ -15,6 +15,7 @@ import { Card, Chip } from "@/components/kit";
 import { usePoolOverview } from "@/components/data-sources/PoolUsage";
 
 import DataSource, { IMG_ROOT } from "@/services/data-source";
+import { axios } from "@/services/axios";
 import Group from "@/services/group";
 import TypeLogo from "@/components/TypeLogo";
 import notification from "@/services/notification";
@@ -62,7 +63,6 @@ const LIMIT_FIELD_NAMES = [
   "estimate_cost",
   "show_usage",
   "confirm_cost_above",
-  "cost_per_slot",
   "price_per_cpu_hour",
   "price_per_tb_read",
   "price_currency",
@@ -127,7 +127,6 @@ export function initialSettings(dataSource) {
     pool_enabled: typeof limits.pool_enabled === "boolean" ? limits.pool_enabled : undefined,
     query_slots: shown(limits.query_slots),
     query_pool: limits.query_pool || "",
-    cost_per_slot: toShown(dataSource, limits.cost_per_slot),
     estimate_cost: !!limits.estimate_cost,
     confirm_cost_above: toShown(dataSource, limits.confirm_cost_above),
     show_usage: limits.show_usage !== false,
@@ -145,7 +144,7 @@ export function settingsToSave(dataSource, settings) {
     names.push("pool_enabled");
   }
   if (dataSource.cost_unit) {
-    names.push("cost_per_slot", "estimate_cost", "confirm_cost_above");
+    names.push("estimate_cost", "confirm_cost_above");
   }
   if (reported.length) {
     names.push("show_usage", "price_currency");
@@ -236,6 +235,14 @@ export function DataSourceLayout({
   onDelete,
 }) {
   const { pools, reload } = usePoolOverview(dataSource.id);
+  // The shared pools a source can join, and the default size: once, on load.
+  const [shared, setShared] = useState({ pools: null, default_slots: 8 });
+  useEffect(() => {
+    axios
+      .get("api/admin/query_pools/shared")
+      .then((answer) => setShared(answer))
+      .catch(() => setShared({ pools: [], default_slots: 8 }));
+  }, []);
   const pool = (pools || [])[0] || null;
   useEffect(() => {
     if (savedAt) {
@@ -318,7 +325,13 @@ export function DataSourceLayout({
           )}
           <GroupsCard dataSource={dataSource} groupNames={groupNames} />
           <QueuesCard settings={settings} onChange={onSettingsChange} />
-          <PoolCard dataSource={dataSource} settings={settings} pool={pool} onChange={onSettingsChange} />
+          <PoolCard
+            settings={settings}
+            pool={pool}
+            shared={shared.pools}
+            defaultSlots={shared.default_slots}
+            onChange={onSettingsChange}
+          />
           {costs && <CostCard dataSource={dataSource} settings={settings} onChange={onSettingsChange} />}
           <Card title="Delete this source" id="ds-danger" className="ds-danger">
             <div className="ds-danger__row">
