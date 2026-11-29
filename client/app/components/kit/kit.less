@@ -1,0 +1,337 @@
+@import (reference) "../../assets/less/inc/tokens";
+
+/*
+  The pieces the redesigned settings and admin pages are built from: cards on
+  the page ground, stat tiles, chips, meters, and rows that line up like a
+  table without being one. One file so the pages cannot drift apart.
+*/
+
+.kit-page {
+  display: flex;
+  flex-direction: column;
+  gap: @sp-5;
+}
+
+.kit-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: @sp-6;
+  align-items: flex-start;
+
+  > .kit-split__main {
+    flex: 999 1 560px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: @sp-5;
+  }
+
+  > .kit-split__side {
+    flex: 1 1 320px;
+    max-width: 520px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: @sp-4;
+  }
+}
+
+.kit-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: @radius-card;
+  padding: @sp-5 @sp-6;
+  display: flex;
+  flex-direction: column;
+  gap: @sp-4;
+  min-width: 0;
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: @sp-4;
+    flex-wrap: wrap;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+
+  &__aside {
+    font-size: 12px;
+    color: var(--color-text-muted);
+  }
+}
+
+.kit-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.kit-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: @sp-4;
+}
+
+.kit-stat {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: @radius-card;
+  padding: 14px @sp-5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  &__label,
+  &__note {
+    font-size: 12px;
+    color: var(--color-text-muted);
+  }
+
+  &__value {
+    display: flex;
+    align-items: baseline;
+    gap: @sp-2;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__unit {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+
+  &--critical .kit-stat__value {
+    color: var(--color-critical);
+  }
+  &--warning .kit-stat__value {
+    color: var(--color-warning);
+  }
+}
+
+.kit-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: @radius-pill;
+  padding: 2px 10px;
+  white-space: nowrap;
+  line-height: 1.6;
+
+  &--good {
+    color: var(--color-good);
+    background: var(--color-good-wash);
+  }
+  &--warning {
+    color: var(--color-warning);
+    background: var(--color-warning-wash);
+  }
+  &--critical {
+    color: var(--color-critical);
+    background: var(--color-critical-wash);
+  }
+  &--neutral {
+    color: var(--color-text);
+    background: var(--color-neutral-wash);
+  }
+  &--accent {
+    color: var(--color-action-text);
+    background: var(--color-accent-wash);
+  }
+}
+
+.kit-meter {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+  display: flex;
+  position: relative;
+
+  &--thin {
+    height: 6px;
+  }
+
+  &__segment {
+    height: 100%;
+  }
+
+  &__marker {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 1px;
+    background: var(--color-text-subtle);
+  }
+}
+
+/*
+  Rows that line up like a table, without the table's borders: a header of
+  small labels and rows on one CSS grid template, set per list with
+  `--kit-cols`.
+*/
+.kit-rows {
+  display: flex;
+  flex-direction: column;
+
+  &__head,
+  &__row {
+    display: grid;
+    grid-template-columns: var(--kit-cols);
+    gap: @sp-5;
+    align-items: center;
+  }
+
+  &__head {
+    padding: 0 @sp-5 @sp-3;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  &__row {
+    padding: @sp-4 @sp-5;
+    border-top: 1px solid var(--color-border-subtle);
+    min-width: 0;
+  }
+
+  button&__row {
+    all: unset;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: var(--kit-cols);
+    gap: @sp-5;
+    align-items: center;
+    padding: @sp-4 @sp-5;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    width: 100%;
+
+    &:hover {
+      background: var(--color-surface-sunken);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--color-action-border);
+      outline-offset: 1px;
+    }
+    &[aria-pressed="true"] {
+      background: var(--color-accent-wash);
+      border-color: var(--color-action-border);
+    }
+  }
+
+  &__primary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+
+    > :first-child {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--color-text);
+    }
+    > :nth-child(2) {
+      font-size: 12px;
+      color: var(--color-text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  @media (max-width: 720px) {
+    &__head {
+      display: none;
+    }
+    &__row,
+    button&__row {
+      grid-template-columns: 1fr;
+      gap: @sp-2;
+    }
+  }
+}
+
+.kit-kv {
+  margin: 0;
+
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: @sp-5;
+    padding: 9px 0;
+    border-top: 1px solid var(--color-border-subtle);
+    font-size: 14px;
+  }
+
+  dt {
+    color: var(--color-text-muted);
+    font-weight: 400;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--color-text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+}
+
+.kit-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: @sp-4;
+  font-size: 12px;
+  color: var(--color-text-muted);
+
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: @sp-2;
+  }
+
+  &__swatch {
+    width: 14px;
+    height: 3px;
+    border-radius: 2px;
+  }
+}
+
+.kit-chart {
+  display: block;
+  width: 100%;
+  overflow: visible;
+
+  text {
+    font-size: 11px;
+    fill: var(--color-text-muted);
+  }
+  .kit-chart__grid {
+    stroke: var(--color-border-subtle);
+  }
+  .kit-chart__axis {
+    stroke: var(--color-border);
+  }
+  .kit-chart__limit {
+    stroke: var(--color-critical);
+  }
+  .kit-chart__limit-label {
+    fill: var(--color-critical);
+  }
+}

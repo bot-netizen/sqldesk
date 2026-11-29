@@ -7,7 +7,7 @@ import { adminTab, adminTabs } from "@/pages/admin/adminTabs";
 
 import "./layout.less";
 
-export default function Layout({ activeTab, children }) {
+export default function Layout({ activeTab, cards, children }) {
   const tabs = adminTabs();
   const current = adminTab(activeTab);
 
@@ -36,8 +36,14 @@ export default function Layout({ activeTab, children }) {
             not at all -- so Audit's controls started at the panel's edge
             while the caption above them did not.
           */}
-          <div className="admin-tab-content">{children}</div>
+          {!cards && <div className="admin-tab-content">{children}</div>}
         </div>
+        {/*
+          A tab built from cards (components/kit) puts them on the page
+          ground below the strip, where a card reads as a card -- inside the
+          white panel it would be a box drawn on a box.
+        */}
+        {cards && <div className="admin-cards-content">{children}</div>}
       </div>
     </div>
   );
@@ -45,10 +51,12 @@ export default function Layout({ activeTab, children }) {
 
 Layout.propTypes = {
   activeTab: PropTypes.string,
+  cards: PropTypes.bool,
   children: PropTypes.node,
 };
 
 Layout.defaultProps = {
   activeTab: "overview",
+  cards: false,
   children: null,
 };
