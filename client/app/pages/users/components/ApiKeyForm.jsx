@@ -1,10 +1,10 @@
 import React, { useState, useCallback } from "react";
 import PropTypes from "prop-types";
 import Button from "antd/lib/button";
-import Form from "antd/lib/form";
 import Modal from "antd/lib/modal";
 import DynamicComponent from "@/components/DynamicComponent";
 import InputWithCopy from "@/components/InputWithCopy";
+import { Card } from "@/components/kit";
 import { UserProfile } from "@/components/proptypes";
 import User from "@/services/user";
 import useImmutableCallback from "@/lib/hooks/useImmutableCallback";
@@ -33,7 +33,7 @@ export default function ApiKeyForm(props) {
 
     Modal.confirm({
       title: "Regenerate API Key",
-      content: "Are you sure you want to regenerate?",
+      content: "Are you sure you want to regenerate? Anything using the current key stops working at once.",
       okText: "Regenerate",
       onOk: doRegenerate,
       maskClosable: true,
@@ -43,15 +43,18 @@ export default function ApiKeyForm(props) {
 
   return (
     <DynamicComponent name="UserProfile.ApiKeyForm" {...props}>
-      <Form layout="vertical">
-        <hr />
-        <Form.Item label="API Key" className="m-b-10">
-          <InputWithCopy id={apiKeyInputId} className="hide-in-percy" value={user.apiKey} data-test="ApiKey" readOnly />
-        </Form.Item>
-        <Button className="w-100" onClick={regenerateApiKey} loading={loading} data-test="RegenerateApiKey">
-          Regenerate
-        </Button>
-      </Form>
+      <Card title="API key" aside={`Acts as ${user.name} wherever it is used`} data-test="UserApiKey">
+        <label htmlFor={apiKeyInputId} className="sr-only">
+          API key
+        </label>
+        <InputWithCopy id={apiKeyInputId} className="hide-in-percy" value={user.apiKey} data-test="ApiKey" readOnly />
+        <div className="user-profile__card-actions">
+          <Button onClick={regenerateApiKey} loading={loading} data-test="RegenerateApiKey">
+            Regenerate
+          </Button>
+        </div>
+        <span className="kit-hint">Regenerating stops every script and AI client using the old key at once.</span>
+      </Card>
     </DynamicComponent>
   );
 }

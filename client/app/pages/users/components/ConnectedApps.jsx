@@ -4,6 +4,7 @@ import Button from "antd/lib/button";
 import Popconfirm from "antd/lib/popconfirm";
 
 import TimeAgo from "@/components/TimeAgo";
+import { Card } from "@/components/kit";
 import { axios } from "@/services/axios";
 import { currentUser } from "@/services/auth";
 import notification from "@/services/notification";
@@ -62,20 +63,18 @@ export default function ConnectedApps({ user }) {
   }
 
   return (
-    <React.Fragment>
-      <hr />
-      <h5>Connected apps</h5>
-      <p className="text-muted">
+    <Card title="Connected apps" data-test="ConnectedApps">
+      <span className="kit-hint">
         Apps you have signed in to with your SQLDesk account. Each can read what you can read, and nothing else.
         Disconnecting takes effect immediately.
-      </p>
+      </span>
       <ul className="list-unstyled connected-apps">
         {tokens.map((token) => (
           <li key={token.id} className="connected-app">
             <div>
               {/* The app's own claim about its name, as on the consent page. */}
               <strong>{token.client_name}</strong>
-              <div className="text-muted">
+              <div className="kit-hint">
                 connected <TimeAgo date={token.connected_at} />
                 {token.last_used_at ? (
                   <span>
@@ -100,7 +99,7 @@ export default function ConnectedApps({ user }) {
           </li>
         ))}
       </ul>
-    </React.Fragment>
+    </Card>
   );
 }
 

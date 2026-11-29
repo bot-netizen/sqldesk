@@ -1,32 +1,182 @@
-.profile__image {
-  float: left;
-  margin-right: 10px;
-  border-radius: 100%;
+@import (reference) "../../assets/less/inc/tokens";
+
+/*
+  A person's profile: a header with who they are and the page's actions,
+  then three columns of cards (components/kit) that stack on a narrow
+  screen. The header is the data source page's, so the two settings pages
+  that are built from cards look like one product.
+*/
+.user-profile {
+  display: flex;
+  flex-direction: column;
+  gap: @sp-5;
 }
 
-.profile__h3 {
-  margin: 8px 0 0 0;
+.user-profile__head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: @sp-4 @sp-5;
+  padding: @sp-4 @sp-5;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
 }
 
-.profile__container {
-  .well {
-    .form-group:last-of-type {
-      margin-bottom: 0;
-    }
+.user-profile__avatar {
+  flex: none;
+  border-radius: 50%;
+}
+
+.user-profile__who {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: @sp-1;
+}
+
+.user-profile__name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: @sp-2 @sp-4;
+}
+
+.user-profile__name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.user-profile__chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: @sp-2;
+}
+
+.user-profile__sub {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.user-profile__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: @sp-3;
+}
+
+.user-profile__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: @sp-5;
+  align-items: start;
+}
+
+.user-profile__column {
+  display: flex;
+  flex-direction: column;
+  gap: @sp-5;
+  min-width: 0;
+}
+
+/* The name and email form: its last field ends the card, not 24px above it. */
+.user-profile .dynamic-form .ant-form-item:last-of-type {
+  margin-bottom: 0;
+}
+
+.user-profile__card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: @sp-3;
+
+  /* The "mail is not set up, send this link" notice goes under the button. */
+  > .ant-alert {
+    flex: 1 1 100%;
+    margin-top: @sp-2 !important;
   }
 }
 
-.profile__dl {
-    dd {
-        margin-bottom: 12px;
-    }
+/* A list of names with something at the far end: groups, data sources. */
+.user-profile__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.alert-invited {
-  .form-control {
-    cursor: text !important;
-    background: #fff !important;
+.user-profile__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: @sp-4;
+  padding: @sp-3 0;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 14px;
+
+  &:first-child {
+    border-top: 0;
   }
+}
+
+.user-profile__row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--color-text);
+
+  > a {
+    font-weight: 600;
+  }
+}
+
+.user-profile__add {
+  display: flex;
+  gap: @sp-3;
+}
+
+.user-profile__add-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.user-profile__features {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.user-profile__feature {
+  display: flex;
+  align-items: center;
+  gap: @sp-3;
+  padding: @sp-1 0;
+  font-size: 13px;
+
+  > svg {
+    flex: none;
+  }
+}
+
+.user-profile__feature-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--color-text);
+}
+
+.user-profile__subhead {
+  margin: @sp-3 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 // The connected MCP clients. Each row is a name, when it was connected and
@@ -44,6 +194,6 @@
   padding: 8px 0;
 
   & + & {
-    border-top: 1px solid #f0f0f0;
+    border-top: 1px solid var(--color-border-subtle);
   }
 }

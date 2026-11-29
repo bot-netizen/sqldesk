@@ -7,6 +7,8 @@ import { currentUser } from "@/services/auth";
 import User from "@/services/user";
 import useImmutableCallback from "@/lib/hooks/useImmutableCallback";
 
+import toProfileUser from "../profileUser";
+
 export default function ToggleUserForm(props) {
   const { user, onChange } = props;
 
@@ -19,7 +21,7 @@ export default function ToggleUserForm(props) {
     action(user)
       .then((data) => {
         if (data) {
-          handleChange(User.convertUserInfo(data));
+          handleChange(toProfileUser(data));
         }
       })
       .finally(() => {
@@ -31,14 +33,17 @@ export default function ToggleUserForm(props) {
     return null;
   }
 
-  const buttonProps = {
-    type: user.isDisabled ? "primary" : "danger",
-    children: user.isDisabled ? "Enable User" : "Disable User",
-  };
-
   return (
     <DynamicComponent name="UserProfile.ToggleUserForm">
-      <Button className="w-100 m-t-10" onClick={toggleUser} loading={loading} {...buttonProps} />
+      <Button
+        type={user.isDisabled ? "primary" : "default"}
+        danger={!user.isDisabled}
+        onClick={toggleUser}
+        loading={loading}
+        data-test="ToggleUser"
+      >
+        {user.isDisabled ? "Enable user" : "Disable user"}
+      </Button>
     </DynamicComponent>
   );
 }
