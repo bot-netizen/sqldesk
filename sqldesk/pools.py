@@ -22,9 +22,9 @@ of scarce, and so is anything else somebody decides to protect.
 
 **A request may weigh more than one slot.** A four-terabyte scan and a
 four-gigabyte one are not the same load, and counting both as "one query"
-makes a ceiling that is either far too loose or far too tight. Nothing
-estimates cost yet, so everything weighs one today -- the weight is here
-because the mechanism is cheaper to build with it than to retrofit around it.
+makes a ceiling that is either far too loose or far too tight. A query
+weighs one slot per `cost_per_slot` of the engine's estimate, where somebody
+asked for an estimate; otherwise one (see `QueryExecutor._weight`).
 
 This is `streams/slots.py` generalised, and it keeps that module's two good
 properties:
