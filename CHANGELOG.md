@@ -65,13 +65,47 @@ Connect. Query pools weighed by cost and shown live. No migrations.
   asked for is remembered for 15 minutes.
 - **Never heavier than its kind of work may hold.** Found live: an MCP query
   weighed more than the MCP share of the pool, so it could never start.
-- **On screen.** A data source's page shows its pool as it is now ("3 of 8
-  slots in use", and how much people, scheduled refreshes, notebooks and AI
-  clients each hold). **Admin → Query Pools** shows every pool, the sources
-  that share it, and every query holding a slot. It refreshes every five
-  seconds and reads only Redis.
+- **A switch on each data source.** *Limit queries on this source* turns its
+  pool on or off. Off, nothing caps it, whatever else is set. A source nobody
+  has switched keeps the cap it had before.
+- **A default for new data sources.** Settings → General → Query pools
+  decides whether a new source starts with its pool on, and with how many
+  slots (8). **Turn on for all data sources…** switches on every source
+  that has no pool on, and leaves sources with their own slots alone.
+- **The last hour of each pool**, recorded in Redis only: one sample a
+  minute of what each pool used this hour holds, and refused queries
+  counted once each. Nothing is recorded for a pool with no limit.
+- **Admin → Query Pools** shows each pool with a limit as a row (in use, by
+  kind of work, refused this hour, state) and the selected pool's last 60
+  minutes as a chart beside it, with who holds a slot now. It refreshes
+  every five seconds and reads only Redis.
 - **Set on the data source's page**, apart from its connection settings, so
   saving the connection no longer drops them.
+
+### Settings and admin pages, redesigned
+
+- **Full width, in cards**, on one set of shared pieces (stat tiles, rows
+  that line up like a table, meters, small charts), so the pages match.
+- **A data source's page**: a header with Test connection, Pause and Save
+  changes; a list of sections; the connection's fields two or three to a
+  row; cards for who can query, the queues, the query pool, and cost and
+  usage, saved together; and on the right what its pool holds now and held
+  this hour.
+- **A user's page**: the whole profile at once. Name and email, groups, sign-in
+  and API key in cards, with their role and when they were last seen in the
+  header. An administrator adds someone to a group, or removes them, with
+  one click each, saved at once.
+- **Admin → Overview**: what needs attention (no worker, no mail, a paused
+  source, a stopped pool), headroom as rows, storage, and the last hour of
+  executions split into ran and from cache. Gauges refresh every ten
+  seconds from Redis. The rest refreshes once a minute, with two Postgres
+  queries for the hour where there were four. It no longer fetches every
+  running job.
+- **Admin → System Status** and **Admin → Audit** in the same cards. Audit
+  shows every day in its window, including empty ones, and folds deleted
+  queries and data sources into one row.
+- Only figures SQLDesk records are shown. Nothing new is counted on each
+  page view.
 
 ### Notebooks: Scala cells
 

@@ -345,8 +345,26 @@ configured nothing has.</p>
 <p>Nothing is capped until you configure it. Unlimited is the default deliberately &mdash; an upgrade
 must not suddenly cap an install that has run a nightly batch of thirty refreshes for a year.</p>
 
+<h3 id="pools-switch">Turning pools on</h3>
+<ul>
+  <li><strong>On each data source</strong>, <em>Limit queries on this source</em> switches its pool on or
+    off. Off, its queries run as fast as the workers take them, whatever slots or shared pool it names. A
+    source nobody has switched keeps the cap it had before the switch existed.</li>
+  <li><strong>For new data sources</strong>, <strong>Settings &rarr; General &rarr; Query pools</strong>
+    decides whether a new source starts with its pool on, and with how many slots (8 unless you change
+    it).</li>
+  <li><strong>Turn on for all data sources&hellip;</strong>, on the same settings page, switches on every
+    source that has no pool on and gives it that many slots. A source with slots of its own keeps them.
+    Stream-only sources are left out: a Kafka cluster is consumed, not queried.</li>
+</ul>
+
 <h3 id="pools-per-source">On the data source&rsquo;s page</h3>
-<p>Under its extra settings, beside the queues:</p>
+<p>The page is in cards: the connection, who can query, the queues, the query pool, and cost and usage,
+with a list of them down the left. One <strong>Save changes</strong>, at the top beside
+<strong>Test connection</strong> and <strong>Pause</strong>, saves all of them. On the right,
+<strong>Right now</strong> shows what the source&rsquo;s pool holds and its last hour, for a pool that is
+on; a pool that is off records nothing, so there is nothing to show.</p>
+<p>The pool and cost settings:</p>
 <ul>
   <li><strong>Query slots</strong> &mdash; this source&rsquo;s own pool size. <code>0</code> stops new work,
     like Pause.</li>
@@ -372,13 +390,37 @@ must not suddenly cap an install that has run a nightly batch of thirty refreshe
     bill in. Where both prices are set, they add up. A price is applied when a query runs, so changing
     it does not change older results.</li>
 </ul>
-<p>Below the form, the pool as it is now: &ldquo;3 of 8 slots in use&rdquo;, and how much each kind of work
-&mdash; people, scheduled refreshes, notebooks, AI clients &mdash; is holding.</p>
+<p>Under the pool&rsquo;s settings, how its slots are shared: what each kind of work &mdash; people,
+scheduled refreshes, notebooks, AI clients &mdash; is always kept, and the most it may take.</p>
 
 <h3 id="pools-page">Admin &rarr; Query Pools</h3>
-<p>Every pool, the sources that share it, what is in use against its budget, and every query holding a slot:
-who, for what, and how many slots. It refreshes every five seconds and reads Redis only, so it is the page
-to have open while somebody&rsquo;s query is waiting for a slot.</p>
+<p>Every pool with a limit, as a row: what is in use now against its size, split by kind of work, how many
+queries it refused in the last hour, and whether it is OK, busy, full or stopped. Select one and the right
+side shows its last 60 minutes, a line for each kind of work against the limit with the minutes that
+refused a query marked, and who holds a slot now: whose query, what kind, how many slots and the job.
+Pools with no limit record nothing, so they are listed by name on one line.</p>
+<p>It refreshes every five seconds and reads Redis only. The hour costs no more than that: the scheduler
+takes one sample of each pool used this hour once a minute, and a refused query adds one to a counter
+that expires after the hour.</p>
+
+<h3 id="overview">Admin &rarr; Overview</h3>
+<p>What runs out first, what needs doing, and the last hour.</p>
+<ul>
+  <li><strong>Needs attention</strong>: no worker running, mail not set up, a data source paused, a query
+    pool set to 0. Each comes from what is configured, not a guess about load. With none of these and
+    every gauge fine, it says healthy.</li>
+  <li><strong>Headroom</strong>: Postgres connections, both Redis servers&rsquo; memory, busy workers and
+    jobs waiting, each against what it runs out at. Waiting jobs are measured against the workers that
+    would take them.</li>
+  <li><strong>Storage</strong>: the database, stored query results and events, with the clean-up
+    actions.</li>
+  <li><strong>The last 60 minutes</strong>: executions a minute, split into ran on the warehouse and
+    served from cache, and who ran them. These come from recorded executions, which cover what people
+    ran; the scheduler&rsquo;s refreshes are not among them.</li>
+</ul>
+<p>The gauges come from Redis every ten seconds. Postgres connections, table sizes and the hour, which
+are what cost Postgres anything, are read once a minute. What is running now is the <em>Running
+queries</em> tab.</p>
 
 <h2 id="streams">Streams, operationally</h2>
 <p>What a stream costs is different in kind from everything else here: a query costs when somebody runs it,
