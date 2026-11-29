@@ -244,6 +244,13 @@ class TestTheLimitsOnADataSource(BaseTestCase):
         self.assertIsNone(source.limits["show_usage"])
         self.assertEqual(400, self.save(limits={"show_usage": "maybe"}).status_code)
 
+    def test_the_pool_switch_is_true_or_false_and_kept_either_way(self):
+        self.assertEqual(200, self.save(limits={"pool_enabled": False}).status_code)
+        self.assertIs(False, models.DataSource.query.get(self.source.id).limits["pool_enabled"])
+        self.save(limits={"pool_enabled": True})
+        self.assertIs(True, models.DataSource.query.get(self.source.id).limits["pool_enabled"])
+        self.assertEqual(400, self.save(limits={"pool_enabled": "yes"}).status_code)
+
     def test_the_form_is_told_what_the_engine_reports_a_run_used(self):
         rv = self.make_request("get", "/api/data_sources/{}".format(self.source.id), user=self.admin)
         # Postgres keeps no account a query can be priced by.
@@ -253,3 +260,56 @@ class TestTheLimitsOnADataSource(BaseTestCase):
         rv = self.make_request("get", "/api/data_sources", user=self.admin)
         mine = [ds for ds in rv.json if ds["id"] == self.source.id][0]
         self.assertEqual("cost", mine["cost_unit"])
+
+
+class TestTheInstallsQueryPools(BaseTestCase):
+    """Settings -> General: whether new data sources start with a pool, and turning them all on."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.factory.create_admin()
+
+    def new_source(self):
+        rv = self.make_request(
+            "post",
+            "/api/data_sources",
+            data={"name": "Fresh", "type": "pg", "options": {"dbname": "x"}},
+            user=self.admin,
+        )
+        self.assertEqual(200, rv.status_code, rv.json)
+        return models.DataSource.query.get(rv.json["id"])
+
+    def test_a_new_source_has_no_pool_unless_the_install_says_so(self):
+        self.assertIsNone(self.new_source().limits["pool_enabled"])
+
+    def test_with_the_install_setting_a_new_source_starts_with_a_pool(self):
+        self.factory.org.set_setting("query_pools_for_new_sources", True)
+        self.factory.org.set_setting("query_pool_default_slots", 6)
+        models.db.session.commit()
+
+        limits = self.new_source().limits
+        self.assertIs(True, limits["pool_enabled"])
+        self.assertEqual(6, limits["query_slots"])
+
+    def test_turning_them_all_on_leaves_a_sized_pool_alone(self):
+        sized = self.factory.create_data_source(
+            name="Sized", options=ConfigurationContainer({"dbname": "x", "pool_enabled": True, "query_slots": 3})
+        )
+        off = self.factory.create_data_source(
+            name="Off", options=ConfigurationContainer({"dbname": "x", "pool_enabled": False})
+        )
+        models.db.session.commit()
+
+        rv = self.make_request("post", "/api/admin/query_pools/turn_on", data={"slots": 5}, user=self.admin, org=False)
+
+        self.assertEqual(200, rv.status_code)
+        self.assertIn(off.id, rv.json["turned_on"])
+        self.assertNotIn(sized.id, rv.json["turned_on"])
+        self.assertEqual(3, models.DataSource.query.get(sized.id).limits["query_slots"])
+        off = models.DataSource.query.get(off.id)
+        self.assertIs(True, off.limits["pool_enabled"])
+        self.assertEqual(5, off.limits["query_slots"])
+
+    def test_turning_them_all_on_wants_at_least_one_slot(self):
+        rv = self.make_request("post", "/api/admin/query_pools/turn_on", data={"slots": 0}, user=self.admin, org=False)
+        self.assertEqual(400, rv.status_code)

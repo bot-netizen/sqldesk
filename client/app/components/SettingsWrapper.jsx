@@ -1,9 +1,12 @@
 import React from "react";
+import cx from "classnames";
 import Menu from "antd/lib/menu";
 import PageHeader from "@/components/PageHeader";
 import Link from "@/components/Link";
 import location from "@/services/location";
 import settingsMenu from "@/services/settingsMenu";
+
+import "./settings-wrapper.less";
 
 /*
   The settings chrome -- the title and the row of tabs -- around a page.
@@ -14,11 +17,11 @@ import settingsMenu from "@/services/settingsMenu";
   has been fetched. The entries are in `pages/settings.menu.js` now, and this
   only draws.
 */
-function wrapSettingsTab(WrappedComponent) {
+function wrapSettingsTab(WrappedComponent, { cards = false } = {}) {
   return function SettingsTab(props) {
     const activeItem = settingsMenu.getActiveItem(location.path);
     return (
-      <div className="settings-screen">
+      <div className={cx("settings-screen", cards && "settings-screen--cards")}>
         <div className="container">
           <PageHeader title="Settings" />
           <div className="bg-white tiled">
@@ -31,12 +34,24 @@ function wrapSettingsTab(WrappedComponent) {
                 </Menu.Item>
               ))}
             </Menu>
-            <div className="p-15">
-              <div>
-                <WrappedComponent {...props} />
+            {!cards && (
+              <div className="p-15">
+                <div>
+                  <WrappedComponent {...props} />
+                </div>
               </div>
-            </div>
+            )}
           </div>
+          {/*
+            A page built from cards (components/kit) puts them on the page
+            ground below the tab strip, as Admin does: inside the white panel
+            a card would be a box drawn on a box.
+          */}
+          {cards && (
+            <div className="settings-cards-content">
+              <WrappedComponent {...props} />
+            </div>
+          )}
         </div>
       </div>
     );

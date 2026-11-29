@@ -78,4 +78,8 @@ settings = {
     "feature_show_permissions_control": FEATURE_SHOW_PERMISSIONS_CONTROL,
     "send_email_on_failed_scheduled_queries": SEND_EMAIL_ON_FAILED_SCHEDULED_QUERIES,
     "disable_public_urls": DISABLE_PUBLIC_URLS,
+    # Query pools: whether a NEW data source starts with its pool switched on,
+    # and with how many slots. Existing sources keep their own switch.
+    "query_pools_for_new_sources": False,
+    "query_pool_default_slots": 8,
 }

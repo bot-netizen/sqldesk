@@ -39,6 +39,7 @@ several processes at once and a count that two of them pass simultaneously is
 a ceiling that does not cap.
 """
 
+import json
 import logging
 import threading
 import time
@@ -60,6 +61,25 @@ LOCK_SECONDS = 1
 #: How long to wait for the lock before giving up. A refusal says "try again";
 #: blocking longer than this is worse than refusing.
 LOCK_WAIT_SECONDS = 2
+
+#: The last hour, as the pages show it: one sample a minute of what each pool
+#: in use holds, and a count of refusals a minute. Redis only, written by the
+#: minute's `sample_pools` and by `take`, so seeing it costs the database
+#: nothing. Pools somebody used this hour are kept in KNOWN_KEY, scored by
+#: when, so the sample never has to ask the database which pools exist.
+HISTORY_MINUTES = 60
+KNOWN_KEY = "pool:known"
+SAMPLES_PREFIX = "pool:samples:"
+REFUSED_PREFIX = "pool:refused:"
+
+#: A data source's switch: on, its own pool caps it; off, it has no limit
+#: whatever else is configured. Unset is an install from before the switch,
+#: read as it always was -- its own `query_slots` if it has them, else the
+#: install's default.
+ENABLED_OPTION = "pool_enabled"
+
+#: What a pool switched on with no slots of its own starts with.
+DEFAULT_SLOTS = 8
 
 #: Unlimited. The default, so that upgrading does not suddenly cap an install
 #: that has been running a nightly batch of thirty refreshes for a year.
@@ -190,11 +210,18 @@ def budget(pool, data_source=None):
     A data source's own setting applies only to the pool it made for itself --
     otherwise one source could quietly resize a budget another is relying on.
     """
+    if data_source is not None and switched_off(data_source):
+        # The administrator's switch on the source wins over any pool it
+        # would otherwise draw from: off is "no limit here".
+        return NO_LIMIT
+
     configured = settings.QUERY_POOLS.get(pool)
     if configured is not None:
         return STOPPED if configured == 0 else configured
 
     if data_source is not None and pool == "ds:{}".format(data_source.id):
+        if switched_on(data_source) and (data_source.options or {}).get("query_slots") is None:
+            return settings.QUERY_SLOTS_DEFAULT or DEFAULT_SLOTS
         own = (data_source.options or {}).get("query_slots")
         try:
             if own is not None:
@@ -206,6 +233,22 @@ def budget(pool, data_source=None):
             logger.warning("data source %s has an unreadable query_slots", data_source.id)
 
     return settings.QUERY_SLOTS_DEFAULT
+
+
+def _switch(data_source):
+    value = (data_source.options or {}).get(ENABLED_OPTION)
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return value if isinstance(value, bool) else None
+
+
+def switched_on(data_source):
+    return _switch(data_source) is True
+
+
+def switched_off(data_source):
+    """Off only when somebody turned it off: unset is an install from before the switch."""
+    return (data_source.options or {}).get(ENABLED_OPTION) is not None and _switch(data_source) is False
 
 
 def held(pool, now=None):
@@ -384,12 +427,17 @@ def take(pool, holder, weight=1, owner=None, limit=None, feature=None, wait=None
     if limit == NO_LIMIT:
         return None
     if limit == STOPPED:
+        note_refused(pool)
         return stopped(pool)
 
     deadline = time.time() + (settings.QUERY_SLOT_WAIT_SECONDS if wait is None else wait)
     while True:
         refusal = acquire(pool, holder, weight=weight, owner=owner, limit=limit, feature=feature)
-        if refusal is None or time.time() >= deadline:
+        if refusal is None:
+            return None
+        if time.time() >= deadline:
+            # Counted once per query refused, not once per try while it waited.
+            note_refused(pool)
             return refusal
         time.sleep(0.25)
 
@@ -433,13 +481,85 @@ def renew(pool, holder, now=None):
 
 def _write(pool, holder, weight, feature, owner, ttl, now):
     try:
-        redis_connection.hset(
+        pipe = redis_connection.pipeline()
+        pipe.hset(
             _key(pool),
             str(holder),
             "{}:{}:{}:{}".format(now + ttl, weight, feature or DEFAULT_FEATURE, owner or ""),
         )
+        # In use this hour, so the minute's sample looks at it.
+        pipe.zadd(KNOWN_KEY, {pool: now})
+        pipe.execute()
     except Exception:
         logger.warning("could not record %s in pool %s", holder, pool, exc_info=True)
+
+
+def _minute(now):
+    return int(now // 60)
+
+
+def note_refused(pool, now=None):
+    """One more query refused on this pool, this minute. Kept an hour."""
+    now = now or time.time()
+    key = "{}{}:{}".format(REFUSED_PREFIX, pool, _minute(now))
+    try:
+        pipe = redis_connection.pipeline()
+        pipe.incr(key)
+        pipe.expire(key, (HISTORY_MINUTES + 2) * 60)
+        pipe.zadd(KNOWN_KEY, {pool: now})
+        pipe.execute()
+    except Exception:
+        logger.warning("could not count a refusal on pool %s", pool, exc_info=True)
+
+
+def sample_pools(now=None):
+    """
+    Once a minute: what each pool used this hour holds, by kind of work.
+
+    Redis only -- the pools come from KNOWN_KEY, not the database -- so it
+    costs one read of each busy pool's hash a minute. A pool nobody has used
+    for an hour drops out, and its history with it.
+    """
+    now = now or time.time()
+    cutoff = now - HISTORY_MINUTES * 60
+    try:
+        redis_connection.zremrangebyscore(KNOWN_KEY, 0, cutoff)
+        pools = [_text(p) for p in redis_connection.zrangebyscore(KNOWN_KEY, cutoff, "+inf")]
+    except Exception:
+        logger.warning("could not list the pools to sample", exc_info=True)
+        return 0
+    for pool in pools:
+        sample = json.dumps({"m": _minute(now), "by": in_use_by(pool, now)})
+        key = SAMPLES_PREFIX + pool
+        try:
+            pipe = redis_connection.pipeline()
+            pipe.rpush(key, sample)
+            pipe.ltrim(key, -HISTORY_MINUTES, -1)
+            pipe.expire(key, (HISTORY_MINUTES + 2) * 60)
+            pipe.execute()
+        except Exception:
+            logger.warning("could not sample pool %s", pool, exc_info=True)
+    return len(pools)
+
+
+def history(pool, now=None):
+    """
+    The last hour, oldest first: one `{kind: weight}` a minute, and refusals a
+    minute. A minute nobody sampled is empty -- nothing was held.
+    """
+    now = now or time.time()
+    current = _minute(now)
+    minutes = range(current - HISTORY_MINUTES + 1, current + 1)
+    by_minute = {}
+    try:
+        for raw in redis_connection.lrange(SAMPLES_PREFIX + pool, 0, -1):
+            entry = json.loads(_text(raw))
+            by_minute[entry["m"]] = entry.get("by") or {}
+        counts = redis_connection.mget(["{}{}:{}".format(REFUSED_PREFIX, pool, m) for m in minutes])
+    except Exception:
+        logger.warning("could not read the history of pool %s", pool, exc_info=True)
+        return [{} for _ in minutes], [0 for _ in minutes]
+    return [by_minute.get(m, {}) for m in minutes], [int(_text(c) or 0) if c else 0 for c in counts]
 
 
 def release(pool, holder):
@@ -488,12 +608,18 @@ def overview(data_sources, now=None):
         for weight, feature, _ in holders.values():
             features.setdefault(feature, {"in_use": 0, "floor": None, "ceiling": None})
             features[feature]["in_use"] += weight
+        # The last hour, only where something is counted: a pool with a limit,
+        # or a stopped one (refusals). An unlimited pool records nothing.
+        usage, refused = history(name, now) if (sized or is_stopped) else (None, None)
         entry.update(
             {
                 # 0 for a stopped pool, None for an unlimited one: the page
                 # must not show a stopped warehouse as having no limit.
                 "limit": 0 if is_stopped else sized,
                 "stopped": is_stopped,
+                "history": usage if sized else None,
+                "refused": refused,
+                "refused_last_hour": sum(refused) if refused else None,
                 "in_use": in_use_now,
                 "features": features,
                 "holders": sorted(

@@ -9,6 +9,7 @@ from rq_scheduler import Scheduler
 
 from sqldesk import rq_redis_connection, settings
 from sqldesk.live import refresh_live_dashboards
+from sqldesk.pools import sample_pools
 from sqldesk.tasks.catalog import eval_catalog, harvest_catalogs
 from sqldesk.tasks.failure_report import send_aggregated_errors
 from sqldesk.tasks.general import sync_user_details, version_check
@@ -134,6 +135,10 @@ def periodic_job_definitions():
         # Does nothing for a dashboard nobody is watching.
         {"func": refresh_live_dashboards, "timeout": 60, "interval": 10},
         {"func": remove_ghost_locks, "interval": timedelta(minutes=1)},
+        # The last hour of each busy query pool, for Admin -> Query Pools and
+        # the data source page. Redis only: one read of each pool used this
+        # hour, a minute.
+        {"func": sample_pools, "timeout": 30, "interval": timedelta(minutes=1)},
         {"func": empty_schedules, "interval": timedelta(minutes=60)},
         # Notebooks on a cron. Every minute, which is the finest a cron
         # expression can ask for -- checking more often could not make a

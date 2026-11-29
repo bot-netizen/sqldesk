@@ -188,3 +188,46 @@ BarChart.propTypes = {
 };
 
 BarChart.defaultProps = { xLabels: [], height: 150, width: 460, highlight: null };
+
+/** One line across the last hour, small enough for a side rail, with the limit dashed. */
+export function Sparkline({ values, limit, height, label, color }) {
+  const width = 280;
+  const top = Math.max(1, Math.ceil(Math.max(limit || 0, ...values.map((v) => v || 0))));
+  const n = values.length;
+  const yOf = (v) => 4 + (height - 8) * (1 - Math.min(v || 0, top) / top);
+  const points = values
+    .map((v, i) => `${(n > 1 ? (i * width) / (n - 1) : 0).toFixed(1)},${yOf(v).toFixed(1)}`)
+    .join(" ");
+  return (
+    <svg
+      className="kit-chart"
+      viewBox={`0 0 ${width} ${height}`}
+      height={height}
+      width="100%"
+      role="img"
+      aria-label={label}
+    >
+      {limit ? (
+        <line className="kit-chart__limit" x1="0" x2={width} y1={yOf(limit)} y2={yOf(limit)} strokeDasharray="4 4" />
+      ) : null}
+      <polyline
+        points={points}
+        fill="none"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+Sparkline.propTypes = {
+  values: PropTypes.arrayOf(PropTypes.number).isRequired,
+  limit: PropTypes.number,
+  height: PropTypes.number,
+  label: PropTypes.string.isRequired,
+  color: PropTypes.string,
+};
+
+Sparkline.defaultProps = { limit: null, height: 64, color: "#1594ab" };

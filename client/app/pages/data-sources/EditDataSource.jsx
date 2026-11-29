@@ -1,7 +1,8 @@
-import { get, find, toUpper } from "lodash";
-import React from "react";
+import { get, find, fromPairs, toUpper } from "lodash";
+import React, { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
 
+import Button from "antd/lib/button";
 import Modal from "antd/lib/modal";
 import Input from "antd/lib/input";
 import navigateTo from "@/components/ApplicationArea/navigateTo";
@@ -10,12 +11,30 @@ import DynamicForm from "@/components/dynamic-form/DynamicForm";
 import helper from "@/components/dynamic-form/dynamicFormHelper";
 import HelpTrigger, { TYPES as HELP_TRIGGER_TYPES } from "@/components/HelpTrigger";
 import wrapSettingsTab from "@/components/SettingsWrapper";
+import { Card, Chip } from "@/components/kit";
+import { usePoolOverview } from "@/components/data-sources/PoolUsage";
 
 import DataSource, { IMG_ROOT } from "@/services/data-source";
+import Group from "@/services/group";
 import TypeLogo from "@/components/TypeLogo";
 import notification from "@/services/notification";
 import UploadedFilesPanel from "./UploadedFilesPanel";
-import { DataSourcePoolUsage } from "@/components/data-sources/PoolUsage";
+import { CostCard, GroupsCard, PoolCard, QueuesCard, hasCostSettings, poolIsOn } from "./DataSourceCards";
+import { AtAGlance, RightNow } from "./DataSourceRail";
+
+import "./edit-data-source.less";
+
+/*
+  A data source's page: the connection on the left, SQLDesk's own settings
+  about the source in cards below it, and on the right what its pool holds
+  now. One Save, in the header, saves all of it.
+
+  It used to be one long form in a narrow centred column, with the pool and
+  cost settings folded under "Additional Settings" -- somebody had to know
+  they were there, and scroll past the connection to reach them.
+*/
+
+const FORM_ID = "data-source-form";
 
 const DESCRIPTION_FIELD = (dataSource) => ({
   name: "description",
@@ -23,50 +42,9 @@ const DESCRIPTION_FIELD = (dataSource) => ({
   type: "textarea",
   required: false,
   initialValue: dataSource.description,
-  contentAfter: React.createElement("hr"),
   placeholder: "What this source is for: which tables to prefer, what is untrusted, what a row means.",
   props: { rows: 3 },
 });
-
-/*
-  Which queues this source's queries go on.
-
-  Until now the only way to set these was an UPDATE against the `data_sources`
-  table -- which the Administration page actually told people to run. Giving a
-  slow warehouse a queue of its own is the single most useful thing an
-  administrator can do to stop it starving everything else, and it should not
-  require psql.
-
-  In the extra fields rather than the main form: most sources never need it,
-  and the ones that do are a deliberate decision somebody has gone looking for.
-*/
-const QUEUE_FIELDS = (dataSource) => [
-  {
-    name: "queue_name",
-    title: "Queue",
-    type: "text",
-    required: false,
-    extra: true,
-    initialValue: dataSource.queue_name,
-    placeholder: "queries",
-    // Said here because the consequence of getting it wrong is silent: a
-    // queue nothing serves is a data source whose queries wait forever.
-    helpText:
-      "A queue of this source's own, for a warehouse slow enough to starve the rest. A worker has to be running with this name in its QUEUES, or nothing here will run.",
-  },
-  {
-    name: "scheduled_queue_name",
-    title: "Scheduled queue",
-    type: "text",
-    required: false,
-    extra: true,
-    initialValue: dataSource.scheduled_queue_name,
-    placeholder: "scheduled_queries",
-    contentAfter: React.createElement("hr"),
-    helpText:
-      "The same, for this source's scheduled refreshes. Keeping them apart is what stops a refresh storm delaying somebody waiting at a dashboard.",
-  },
-];
 
 /*
   The pool this source draws from, and what an estimate is worth to it.
@@ -78,6 +56,7 @@ const QUEUE_FIELDS = (dataSource) => [
 */
 const GB = 1024 ** 3;
 const LIMIT_FIELD_NAMES = [
+  "pool_enabled",
   "query_slots",
   "query_pool",
   "estimate_cost",
@@ -90,11 +69,7 @@ const LIMIT_FIELD_NAMES = [
 ];
 const PRICE_NUMBERS = ["price_per_cpu_hour", "price_per_tb_read"];
 
-function costUnitLabel(dataSource) {
-  return dataSource.cost_unit === "bytes" ? "GB scanned" : "plan cost";
-}
-
-function toShown(dataSource, value) {
+export function toShown(dataSource, value) {
   if (value === null || value === undefined || value === "") {
     return undefined;
   }
@@ -106,135 +81,6 @@ function toStored(dataSource, value) {
     return null;
   }
   return dataSource.cost_unit === "bytes" ? Number(value) * GB : Number(value);
-}
-
-const LIMIT_FIELDS = (dataSource) => {
-  const limits = dataSource.limits || {};
-  const fields = [
-    {
-      name: "query_slots",
-      title: "Query slots",
-      type: "number",
-      required: false,
-      extra: true,
-      initialValue: limits.query_slots === null ? undefined : limits.query_slots,
-      placeholder: "the install's default",
-      helpText:
-        "How many of this source's queries run at once, across every worker. 0 stops new work, like Pause. Empty is the install's default.",
-    },
-    {
-      name: "query_pool",
-      title: "Shared pool",
-      type: "text",
-      required: false,
-      extra: true,
-      initialValue: limits.query_pool || undefined,
-      placeholder: "this source's own",
-      helpText:
-        "Give two sources on the same warehouse the same name and they share one budget, set in SQLDESK_QUERY_POOLS.",
-    },
-  ];
-  if (dataSource.cost_unit) {
-    fields.push(
-      {
-        name: "estimate_cost",
-        title: 'Offer "Estimate cost" in the query editor',
-        type: "checkbox",
-        required: false,
-        extra: true,
-        initialValue: !!limits.estimate_cost,
-        helpText:
-          "Off: nobody is offered it, and nothing is estimated before a run. On: the editor shows the box, and a person who ticks it sees the engine's estimate before their query runs.",
-      },
-      {
-        name: "confirm_cost_above",
-        title: `Ask AI clients first above (${costUnitLabel(dataSource)})`,
-        type: "number",
-        required: false,
-        extra: true,
-        initialValue: toShown(dataSource, limits.confirm_cost_above),
-        placeholder: "never ask",
-        helpText:
-          "An agent's query the engine estimates past this is put to its person before it runs. Empty: agents are not asked, and nothing is estimated for them.",
-      },
-      {
-        name: "cost_per_slot",
-        title: `One pool slot per (${costUnitLabel(dataSource)})`,
-        type: "number",
-        required: false,
-        extra: true,
-        initialValue: toShown(dataSource, limits.cost_per_slot),
-        placeholder: "every query is one slot",
-        helpText:
-          "A query somebody estimated takes a slot for each of these, so a big one counts for more. A query nobody estimated is one slot; nothing is estimated just to weigh it.",
-      }
-    );
-  }
-  fields.push(...priceFields(dataSource, limits));
-  if (fields.length) {
-    fields[fields.length - 1] = { ...fields[fields.length - 1], contentAfter: React.createElement("hr") };
-  }
-  return fields;
-};
-
-/*
-  What a run cost, at this source's own prices -- offered only for what the
-  engine reports a run used (Trino: CPU and data read; BigQuery, Athena and
-  others: data scanned). Nothing is shown in money until one is set.
-*/
-function priceFields(dataSource, limits) {
-  const reported = dataSource.usage_reported || [];
-  const fields = [];
-  if (reported.length) {
-    fields.push({
-      name: "show_usage",
-      title: "Show what each run used",
-      type: "checkbox",
-      required: false,
-      extra: true,
-      initialValue: limits.show_usage !== false,
-      helpText:
-        "Under each result, and to AI clients: the engine's own figures, like CPU time and data read, and the price below where one is set. On by default, because the engine sends them with the result at no cost.",
-    });
-  }
-  if (reported.includes("cpu")) {
-    fields.push({
-      name: "price_per_cpu_hour",
-      title: "Price per CPU hour",
-      type: "number",
-      required: false,
-      extra: true,
-      initialValue: limits.price_per_cpu_hour === null ? undefined : limits.price_per_cpu_hour,
-      placeholder: "no price",
-      helpText:
-        "CPU hours are the engine's own count across every worker. With a price, each result shows roughly what it cost.",
-    });
-  }
-  if (reported.includes("bytes")) {
-    fields.push({
-      name: "price_per_tb_read",
-      title: "Price per TB read",
-      type: "number",
-      required: false,
-      extra: true,
-      initialValue: limits.price_per_tb_read === null ? undefined : limits.price_per_tb_read,
-      placeholder: "no price",
-      helpText: "A TB here is 1024⁴ bytes, as BigQuery and Athena bill. Both prices add up where both are set.",
-    });
-  }
-  if (fields.length) {
-    fields.push({
-      name: "price_currency",
-      title: "Currency",
-      type: "text",
-      required: false,
-      extra: true,
-      initialValue: limits.price_currency || undefined,
-      placeholder: "$",
-      helpText: "Shown before the amount, like $ or CAD.",
-    });
-  }
-  return fields;
 }
 
 /**
@@ -250,8 +96,12 @@ export function splitLimits(dataSource, values) {
     }
     const value = connection[name];
     delete connection[name];
-    if (name === "query_pool") {
-      limits[name] = value || null;
+    if (name === "pool_enabled") {
+      // Never switched stays unset: such a source keeps the cap it had
+      // before the switch existed.
+      limits[name] = typeof value === "boolean" ? value : null;
+    } else if (name === "query_pool") {
+      limits[name] = (value || "").trim() || null;
     } else if (name === "estimate_cost" || name === "show_usage") {
       limits[name] = !!value;
     } else if (name === "price_currency") {
@@ -267,19 +117,243 @@ export function splitLimits(dataSource, values) {
   return { connection, limits };
 }
 
-const DEFAULT_QUEUES = { queue_name: "queries", scheduled_queue_name: "scheduled_queries" };
+/** The cards' values as the page starts with them, in the units they are shown in. */
+export function initialSettings(dataSource) {
+  const limits = dataSource.limits || {};
+  const shown = (value) => (value === null || value === undefined ? undefined : value);
+  return {
+    queue_name: dataSource.queue_name || "",
+    scheduled_queue_name: dataSource.scheduled_queue_name || "",
+    pool_enabled: typeof limits.pool_enabled === "boolean" ? limits.pool_enabled : undefined,
+    query_slots: shown(limits.query_slots),
+    query_pool: limits.query_pool || "",
+    cost_per_slot: toShown(dataSource, limits.cost_per_slot),
+    estimate_cost: !!limits.estimate_cost,
+    confirm_cost_above: toShown(dataSource, limits.confirm_cost_above),
+    show_usage: limits.show_usage !== false,
+    price_per_cpu_hour: shown(limits.price_per_cpu_hour),
+    price_per_tb_read: shown(limits.price_per_tb_read),
+    price_currency: limits.price_currency || "",
+  };
+}
 
-function hasOwnQueue(dataSource) {
-  return Object.entries(DEFAULT_QUEUES).some(
-    ([field, fallback]) => dataSource[field] && dataSource[field] !== fallback
+/** The cards' values to save: only those the page shows for this source, and the switch only once it is set. */
+export function settingsToSave(dataSource, settings) {
+  const reported = dataSource.usage_reported || [];
+  const names = ["queue_name", "scheduled_queue_name", "query_slots", "query_pool"];
+  if (typeof settings.pool_enabled === "boolean") {
+    names.push("pool_enabled");
+  }
+  if (dataSource.cost_unit) {
+    names.push("cost_per_slot", "estimate_cost", "confirm_cost_above");
+  }
+  if (reported.length) {
+    names.push("show_usage", "price_currency");
+  }
+  if (reported.includes("cpu")) {
+    names.push("price_per_cpu_hour");
+  }
+  if (reported.includes("bytes")) {
+    names.push("price_per_tb_read");
+  }
+  return fromPairs(names.map((name) => [name, settings[name]]));
+}
+
+function useActiveSection(ids) {
+  const [active, setActive] = useState(ids[0]);
+  const key = ids.join(",");
+  useEffect(() => {
+    if (typeof window.IntersectionObserver !== "function") {
+      return undefined;
+    }
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((entry) => entry.isIntersecting);
+        if (visible.length) {
+          setActive(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-20% 0px -70% 0px" }
+    );
+    ids.forEach((id) => {
+      const element = document.getElementById(id);
+      if (element) {
+        observer.observe(element);
+      }
+    });
+    return () => observer.disconnect();
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [active, setActive];
+}
+
+function SectionNav({ sections }) {
+  const [active, setActive] = useActiveSection(sections.map((section) => section.id));
+  return (
+    <nav className="ds-nav" aria-label="Sections of this page">
+      {sections.map((section) => (
+        <button
+          type="button"
+          key={section.id}
+          className="ds-nav__item"
+          aria-current={active === section.id ? "true" : undefined}
+          onClick={() => {
+            setActive(section.id);
+            const element = document.getElementById(section.id);
+            if (element) {
+              element.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+          }}
+        >
+          <span>{section.label}</span>
+          {section.badge ? <span className="ds-nav__badge">{section.badge}</span> : null}
+        </button>
+      ))}
+    </nav>
   );
 }
 
-function hasLimits(dataSource) {
-  return LIMIT_FIELD_NAMES.some(
-    (name) => get(dataSource, ["limits", name]) !== null && get(dataSource, ["limits", name]) !== undefined
+SectionNav.propTypes = {
+  sections: PropTypes.arrayOf(
+    PropTypes.shape({ id: PropTypes.string, label: PropTypes.string, badge: PropTypes.string })
+  ).isRequired,
+};
+
+export function DataSourceLayout({
+  dataSource,
+  type,
+  groupNames,
+  settings,
+  busy,
+  savedAt,
+  onSettingsChange,
+  onSubmit,
+  onTest,
+  onPause,
+  onResume,
+  onDelete,
+}) {
+  const { pools, reload } = usePoolOverview(dataSource.id);
+  const pool = (pools || [])[0] || null;
+  useEffect(() => {
+    if (savedAt) {
+      reload();
+    }
+  }, [savedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fields = useMemo(() => helper.getFields(type, dataSource, [DESCRIPTION_FIELD(dataSource)]), [type, dataSource]);
+  const helpTriggerType = `DS_${toUpper(type.type)}`;
+  const costs = hasCostSettings(dataSource);
+  const sections = [
+    { id: "ds-connection", label: "Connection" },
+    type.type === "duckdb" && { id: "ds-files", label: "Files" },
+    { id: "ds-access", label: "Who can query" },
+    { id: "ds-queues", label: "Queues" },
+    { id: "ds-pool", label: "Query pool", badge: poolIsOn(settings, pool) ? "On" : "Off" },
+    costs && { id: "ds-cost", label: "Cost and usage" },
+    { id: "ds-danger", label: "Delete this source" },
+  ].filter(Boolean);
+
+  return (
+    <div className="ds-page" data-test="DataSource">
+      <header className="ds-head">
+        <TypeLogo src={`${IMG_ROOT}/${type.type}.png`} label={type.type} alt={type.name} width={40} />
+        <div className="ds-head__title">
+          <h1>{dataSource.name}</h1>
+          <span className="kit-hint">
+            {type.name}
+            {dataSource.paused && (
+              <>
+                {" "}
+                <Chip tone="warning">Paused</Chip>
+              </>
+            )}
+          </span>
+        </div>
+        <div className="ds-head__actions">
+          {HELP_TRIGGER_TYPES[helpTriggerType] && (
+            <HelpTrigger className="f-13" type={helpTriggerType}>
+              Setup instructions <i className="fa fa-question-circle" aria-hidden="true" />
+            </HelpTrigger>
+          )}
+          <Button onClick={onTest} loading={busy.testing} data-test="TestConnection" title="Tests the saved settings">
+            Test connection
+          </Button>
+          {dataSource.paused ? (
+            <Button onClick={onResume} loading={busy.pausing} data-test="ResumeDataSource">
+              Resume
+            </Button>
+          ) : (
+            <Button onClick={onPause} loading={busy.pausing} data-test="PauseDataSource">
+              Pause
+            </Button>
+          )}
+          <Button type="primary" htmlType="submit" form={FORM_ID} loading={busy.saving} data-test="SaveDataSource">
+            Save changes
+          </Button>
+        </div>
+      </header>
+
+      <div className="ds-body">
+        <SectionNav sections={sections} />
+
+        <div className="ds-main">
+          <Card title="Connection" id="ds-connection" className="ds-connection">
+            <DynamicForm
+              id={FORM_ID}
+              fields={fields}
+              type={type}
+              hideSubmitButton
+              onSubmit={onSubmit}
+              feedbackIcons
+              defaultShowExtraFields={helper.hasFilledExtraField(type, dataSource)}
+            />
+          </Card>
+          {type.type === "duckdb" && (
+            <Card title="Files" id="ds-files">
+              <UploadedFilesPanel dataSourceId={dataSource.id} />
+            </Card>
+          )}
+          <GroupsCard dataSource={dataSource} groupNames={groupNames} />
+          <QueuesCard settings={settings} onChange={onSettingsChange} />
+          <PoolCard dataSource={dataSource} settings={settings} pool={pool} onChange={onSettingsChange} />
+          {costs && <CostCard dataSource={dataSource} settings={settings} onChange={onSettingsChange} />}
+          <Card title="Delete this source" id="ds-danger" className="ds-danger">
+            <div className="ds-danger__row">
+              <span className="kit-hint">
+                Its queries stay but can no longer run. Pausing stops everything without deleting anything.
+              </span>
+              <Button type="danger" onClick={onDelete} loading={busy.deleting} data-test="DeleteDataSource">
+                Delete
+              </Button>
+            </div>
+          </Card>
+        </div>
+
+        <aside className="ds-rail">
+          <RightNow pool={pool} />
+          <AtAGlance dataSource={dataSource} groupNames={groupNames} />
+        </aside>
+      </div>
+    </div>
   );
 }
+
+DataSourceLayout.propTypes = {
+  dataSource: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  type: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  groupNames: PropTypes.objectOf(PropTypes.string).isRequired,
+  settings: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  busy: PropTypes.objectOf(PropTypes.bool).isRequired,
+  savedAt: PropTypes.number,
+  onSettingsChange: PropTypes.func.isRequired,
+  onSubmit: PropTypes.func.isRequired,
+  onTest: PropTypes.func.isRequired,
+  onPause: PropTypes.func.isRequired,
+  onResume: PropTypes.func.isRequired,
+  onDelete: PropTypes.func.isRequired,
+};
+
+DataSourceLayout.defaultProps = { savedAt: null };
 
 class EditDataSource extends React.Component {
   static propTypes = {
@@ -295,21 +369,41 @@ class EditDataSource extends React.Component {
     dataSource: null,
     type: null,
     loading: true,
+    settings: null,
+    groupNames: {},
+    busy: {},
+    savedAt: null,
   };
 
   componentDidMount() {
     DataSource.get({ id: this.props.dataSourceId })
       .then((dataSource) => {
         const { type } = dataSource;
-        this.setState({ dataSource });
+        this.setState({ dataSource, settings: initialSettings(dataSource) });
         DataSource.types().then((types) => this.setState({ type: find(types, { type }), loading: false }));
       })
       .catch((error) => this.props.onError(error));
+    // Names for the group ids the source carries. Once, on load: the page
+    // polls only Redis after this.
+    Group.query()
+      .then((groups) => this.setState({ groupNames: fromPairs((groups || []).map((g) => [String(g.id), g.name])) }))
+      .catch(() => {});
   }
 
+  setBusy = (name, value) => this.setState(({ busy }) => ({ busy: { ...busy, [name]: value } }));
+
+  /** Runs one of the actions below, which take a callback for when they are done, with its button busy. */
+  run = (name, action) => () => {
+    this.setBusy(name, true);
+    action(() => this.setBusy(name, false));
+  };
+
+  changeSettings = (changes) => this.setState(({ settings }) => ({ settings: { ...settings, ...changes } }));
+
   saveDataSource = (values, successCallback, errorCallback) => {
-    const { dataSource } = this.state;
-    const { connection, limits } = splitLimits(dataSource, values);
+    const { dataSource, settings } = this.state;
+    const { connection, limits } = splitLimits(dataSource, { ...values, ...settingsToSave(dataSource, settings) });
+    this.setBusy("saving", true);
     helper.updateTargetWithValues(dataSource, connection, [
       "name",
       "description",
@@ -318,11 +412,15 @@ class EditDataSource extends React.Component {
     ]);
     dataSource.limits = { ...(dataSource.limits || {}), ...limits };
     DataSource.save(dataSource)
-      .then(() => successCallback("Saved."))
+      .then(() => {
+        this.setState({ dataSource: { ...dataSource }, savedAt: Date.now() });
+        successCallback("Saved.");
+      })
       .catch((error) => {
         const message = get(error, "response.data.message", "Failed saving.");
         errorCallback(message);
-      });
+      })
+      .finally(() => this.setBusy("saving", false));
   };
 
   deleteDataSource = (callback) => {
@@ -430,64 +528,30 @@ class EditDataSource extends React.Component {
       });
   };
 
-  renderForm() {
-    const { dataSource, type } = this.state;
-    // Shown on the data source form and nowhere else: it is a column on this
-    // row, while a destination of the same shape has no such thing.
-    const fields = helper.getFields(type, dataSource, [
-      DESCRIPTION_FIELD(dataSource),
-      ...QUEUE_FIELDS(dataSource),
-      ...LIMIT_FIELDS(dataSource),
-    ]);
-    const helpTriggerType = `DS_${toUpper(type.type)}`;
-    const formProps = {
-      fields,
-      type,
-      actions: [
-        { name: "Delete", type: "danger", callback: this.deleteDataSource },
-        dataSource.paused
-          ? { name: "Resume", type: "primary", callback: this.resumeDataSource }
-          : { name: "Pause", callback: this.pauseDataSource },
-        { name: "Test Connection", pullRight: true, callback: this.testConnection, disableWhenDirty: true },
-      ],
-      onSubmit: this.saveDataSource,
-      feedbackIcons: true,
-      // A queue somebody has *changed* counts as a filled extra field, so the
-      // section is already open when they come back to it. Compared against
-      // the defaults rather than merely being set: every data source carries
-      // "queries", so truthiness would open the section for all of them.
-      defaultShowExtraFields:
-        helper.hasFilledExtraField(type, dataSource) || hasOwnQueue(dataSource) || hasLimits(dataSource),
-    };
-
-    return (
-      <div className="row" data-test="DataSource">
-        <div className="text-right m-r-10">
-          {HELP_TRIGGER_TYPES[helpTriggerType] && (
-            <HelpTrigger className="f-13" type={helpTriggerType}>
-              Setup Instructions <i className="fa fa-question-circle" aria-hidden="true" />
-              <span className="sr-only">(help)</span>
-            </HelpTrigger>
-          )}
-        </div>
-        <div className="text-center m-b-10">
-          <TypeLogo className="p-5" src={`${IMG_ROOT}/${type.type}.png`} label={type.type} alt={type.name} width={64} />
-          <h3 className="m-0">{type.name}</h3>
-        </div>
-        <div className="col-md-4 col-md-offset-4 m-b-10">
-          <DynamicForm {...formProps} />
-          {type.type === "duckdb" && <UploadedFilesPanel dataSourceId={dataSource.id} />}
-          <DataSourcePoolUsage dataSourceId={dataSource.id} />
-        </div>
-      </div>
-    );
-  }
-
   render() {
-    return this.state.loading ? <LoadingState className="" /> : this.renderForm();
+    const { loading, dataSource, type, settings, groupNames, busy, savedAt } = this.state;
+    if (loading) {
+      return <LoadingState className="" />;
+    }
+    return (
+      <DataSourceLayout
+        dataSource={dataSource}
+        type={type}
+        groupNames={groupNames}
+        settings={settings}
+        busy={busy}
+        savedAt={savedAt}
+        onSettingsChange={this.changeSettings}
+        onSubmit={this.saveDataSource}
+        onTest={this.run("testing", this.testConnection)}
+        onPause={this.run("pausing", this.pauseDataSource)}
+        onResume={this.run("pausing", this.resumeDataSource)}
+        onDelete={this.run("deleting", this.deleteDataSource)}
+      />
+    );
   }
 }
 
-const EditDataSourcePage = wrapSettingsTab(EditDataSource);
+const EditDataSourcePage = wrapSettingsTab(EditDataSource, { cards: true });
 
 export default EditDataSourcePage;

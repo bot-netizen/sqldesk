@@ -135,13 +135,64 @@ def admin_query_pools():
     """
     from sqldesk import pools
 
-    sources = models.DataSource.all(current_org)
+    sources = _pooled_sources()
     wanted = request.args.get("data_source_id", type=int)
-    found = pools.overview(sources)
     if wanted is not None:
+        # Only the pool that source draws from, and its history -- not every
+        # pool's, filtered afterwards.
         names = {pools.pool_for(source) for source in sources if source.id == wanted}
-        found = [pool for pool in found if pool["name"] in names]
-    return json_response({"pools": found})
+        sources = [source for source in sources if pools.pool_for(source) in names]
+    return json_response({"pools": pools.overview(sources)})
+
+
+def _pooled_sources():
+    """
+    The data sources a query pool can apply to: not a stream-only one (a
+    Kafka cluster), whose topics are consumed rather than queried.
+    """
+    from sqldesk.query_runner import query_runners
+
+    return [
+        source
+        for source in models.DataSource.all(current_org)
+        if not getattr(query_runners.get(source.type), "streams_only", False)
+    ]
+
+
+@routes.route("/api/admin/query_pools/turn_on", methods=["POST"])
+@login_required
+@require_super_admin
+def admin_query_pools_turn_on():
+    """
+    Switch the pool on for every data source that has it off or never set,
+    each with `slots` unless it already has its own. Sources already on are
+    left as they are -- this never resizes a pool somebody sized.
+    """
+    from sqldesk import pools
+
+    body = request.get_json(force=True, silent=True) or {}
+    asked = body.get("slots")
+    try:
+        # An explicit 0 is refused below, not replaced by the default.
+        slots = int(asked if asked is not None else current_org.get_setting("query_pool_default_slots") or 0)
+        slots = slots if asked is not None else (slots or pools.DEFAULT_SLOTS)
+    except (TypeError, ValueError):
+        abort(400, message="slots is a whole number.")
+    if slots < 1:
+        abort(400, message="slots is at least 1. To stop a source, set its own query slots to 0.")
+
+    turned = []
+    for source in _pooled_sources():
+        if pools.switched_on(source):
+            continue
+        limits = {pools.ENABLED_OPTION: True}
+        if source.options.get("query_slots") is None:
+            limits["query_slots"] = slots
+        source.set_limits(limits)
+        models.db.session.add(source)
+        turned.append(source.id)
+    models.db.session.commit()
+    return json_response({"turned_on": turned})
 
 
 @routes.route("/api/admin/queries/running", methods=["GET"])

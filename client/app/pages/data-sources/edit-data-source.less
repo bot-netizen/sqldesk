@@ -1,0 +1,292 @@
+@import (reference) "../../assets/less/inc/tokens";
+
+/*
+  A data source's page: a header with its actions, then the sections, the
+  cards, and the rail. Full width, so the connection's fields sit two or
+  three to a row instead of one under the other in a narrow column.
+*/
+.ds-page {
+  display: flex;
+  flex-direction: column;
+  gap: @sp-5;
+}
+
+.ds-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: @sp-4 @sp-5;
+  padding: @sp-4 @sp-5;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+
+  &__title {
+    flex: 1 1 240px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--color-text);
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: @sp-3;
+  }
+}
+
+.ds-body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) minmax(280px, 340px);
+  gap: @sp-6;
+  align-items: start;
+
+  @media (max-width: 1199px) {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+
+    .ds-nav {
+      display: none;
+    }
+  }
+
+  @media (max-width: 860px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ds-nav {
+  position: sticky;
+  top: 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  &__item {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: @sp-3;
+    padding: @sp-3 @sp-4;
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--color-surface-sunken);
+      color: var(--color-text);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--color-action-border);
+    }
+    &[aria-current="true"] {
+      background: var(--color-surface);
+      color: var(--color-text);
+      font-weight: 600;
+      box-shadow: inset 2px 0 0 var(--color-action);
+    }
+  }
+
+  &__badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+}
+
+.ds-main,
+.ds-rail {
+  display: flex;
+  flex-direction: column;
+  gap: @sp-5;
+  min-width: 0;
+
+  .kit-card {
+    scroll-margin-top: 88px;
+  }
+}
+
+.ds-rail {
+  position: sticky;
+  top: 88px;
+}
+
+.ds-card-lede {
+  margin: 0 0 @sp-4;
+  max-width: 72ch;
+}
+
+.ds-card-foot {
+  margin: @sp-4 0 0;
+}
+
+/* The connection's own fields, in as many columns as fit. */
+.ds-connection .dynamic-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  column-gap: @sp-5;
+
+  > .ant-form-item:first-child,
+  > .ant-form-item:has(textarea),
+  > hr,
+  > .extra-options {
+    grid-column: 1 / -1;
+  }
+
+  .extra-options {
+    margin-top: @sp-3;
+  }
+
+  .extra-options-content > * {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    column-gap: @sp-5;
+  }
+}
+
+.ds-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: @sp-5;
+  align-items: start;
+}
+
+.ds-field {
+  display: flex;
+  flex-direction: column;
+  gap: @sp-2;
+  margin: 0;
+  font-weight: normal;
+  min-width: 0;
+
+  &--wide {
+    grid-column: 1 / -1;
+  }
+
+  &__label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .ant-input-number {
+    width: 100%;
+  }
+}
+
+.ds-toggle .kit-hint {
+  padding-left: 24px;
+  max-width: 80ch;
+}
+
+.ds-switch {
+  display: flex;
+  align-items: center;
+  gap: @sp-4;
+  margin-bottom: @sp-5;
+}
+
+.ds-shares {
+  margin-top: @sp-5;
+  padding-top: @sp-4;
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: @sp-3;
+
+  &__title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) 150px;
+    gap: @sp-4;
+    align-items: center;
+    font-size: 13px;
+  }
+
+  &__bar {
+    position: relative;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--color-surface-sunken);
+    overflow: hidden;
+
+    > span {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      border-radius: 4px;
+    }
+  }
+}
+
+.ds-groups {
+  display: flex;
+  flex-direction: column;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: @sp-4;
+    padding: @sp-3 0;
+    border-top: 1px solid var(--color-border-subtle);
+
+    &:first-child {
+      border-top: 0;
+    }
+  }
+}
+
+.ds-danger__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: @sp-4;
+}
+
+.ds-now {
+  display: flex;
+  align-items: baseline;
+  gap: @sp-3;
+  margin-bottom: @sp-3;
+
+  &__figure {
+    font-size: 28px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+
+  &__axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: @sp-2;
+  }
+}
+
+.ds-rail .kit-meter {
+  margin-bottom: @sp-4;
+}

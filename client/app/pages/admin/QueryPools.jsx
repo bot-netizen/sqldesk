@@ -1,68 +1,322 @@
-import { map } from "lodash";
-import React from "react";
-import Table from "antd/lib/table";
-import Tag from "antd/lib/tag";
+import { map, maxBy, sumBy } from "lodash";
+import React, { useMemo, useState } from "react";
+import PropTypes from "prop-types";
+import cx from "classnames";
 
 import Layout from "@/components/admin/Layout";
 import Link from "@/components/Link";
-import { FEATURE_NAMES, PoolUsage, usePoolOverview } from "@/components/data-sources/PoolUsage";
+import { usePoolOverview } from "@/components/data-sources/PoolUsage";
+import {
+  AlignedRow,
+  AlignedRows,
+  Card,
+  Chip,
+  DATA_INK,
+  KIND_COLORS,
+  KIND_NAMES,
+  Legend,
+  LineChart,
+  Meter,
+  Primary,
+  StatTile,
+  Stats,
+} from "@/components/kit";
+
+import "./query-pools.less";
 
 /*
-  Admin → Query Pools: what each warehouse allows at once, and who has it now.
-
-  A pool is the cap on a resource rather than on the workers: two data sources
-  on one warehouse can share one, and a heavy query may take more than one
-  slot when it was estimated (see the data source's "One pool slot per").
-  This is where "my query is waiting" gets its answer.
+  Admin → Query Pools: what each warehouse allows at once, who has it now, and
+  the last hour. Everything here is read from Redis (the endpoint never asks a
+  warehouse), and only what is counted is shown: a pool with no limit records
+  nothing, so it is a line at the bottom rather than a row of dashes.
 */
 
-const holderColumns = [
-  { title: "Who", dataIndex: "owner", render: (owner) => owner || <span className="text-muted">unknown</span> },
-  { title: "For", dataIndex: "feature", render: (feature) => FEATURE_NAMES[feature] || feature },
-  { title: "Slots", dataIndex: "weight", align: "right" },
-  { title: "Job", dataIndex: "holder", render: (holder) => <code>{holder}</code> },
-];
+const KINDS = ["interactive", "scheduled", "notebook", "mcp"];
+const COLUMNS = "minmax(0, 1.7fr) minmax(0, 1.2fr) minmax(0, 1.3fr) 96px 110px";
 
-function PoolCard({ pool }) {
+export function stateOf(pool) {
+  if (pool.stopped) {
+    return { label: "Stopped", tone: "critical" };
+  }
+  const share = pool.limit ? pool.in_use / pool.limit : 0;
+  if (share >= 1) {
+    return { label: "Full", tone: "critical" };
+  }
+  if (share >= 0.75) {
+    return { label: "Busy", tone: "warning" };
+  }
+  return { label: "OK", tone: "good" };
+}
+
+function sourcesLine(pool) {
+  const names = map(pool.data_sources, (ds) => `${ds.name}${ds.paused ? " (paused)" : ""}`);
+  if (pool.name.startsWith("ds:")) {
+    return pool.stopped ? "its own pool · set to 0 slots" : "its own pool";
+  }
+  return names.join(" · ");
+}
+
+function displayName(pool) {
+  return pool.name.startsWith("ds:") ? pool.data_sources[0].name : pool.name;
+}
+
+/** The last hour as one line per kind of work and one for all of it, plus the minutes with refusals. */
+export function hourOf(pool) {
+  const usage = pool.history || [];
+  const series = KINDS.filter((kind) => usage.some((minute) => (minute[kind] || 0) > 0)).map((kind) => ({
+    name: KIND_NAMES[kind],
+    values: usage.map((minute) => minute[kind] || 0),
+    color: KIND_COLORS[kind],
+  }));
+  const total = usage.map((minute) => KINDS.reduce((sum, kind) => sum + (minute[kind] || 0), 0));
+  const markers = (pool.refused || []).map((n, i) => (n > 0 ? i : null)).filter((i) => i !== null);
+  const peak = total.length ? Math.max(...total) : 0;
+  return {
+    series: series.concat([{ name: "All work", values: total, color: "var(--color-text)", width: 2.4 }]),
+    markers,
+    peak,
+  };
+}
+
+function KindSplit({ pool }) {
+  const used = pool.features || {};
+  const segments = KINDS.filter((kind) => used[kind] && used[kind].in_use).map((kind) => ({
+    value: used[kind].in_use,
+    color: KIND_COLORS[kind],
+  }));
+  const text = KINDS.filter((kind) => used[kind] && used[kind].in_use)
+    .map((kind) => `${KIND_NAMES[kind].toLowerCase()} ${used[kind].in_use}`)
+    .join(" · ");
   return (
-    <div className="bg-white p-15 m-b-15" data-test={`QueryPool-${pool.name}`}>
-      <h4 className="m-t-0">
-        {map(pool.data_sources, (ds, i) => (
-          <span key={ds.id}>
-            {i > 0 && ", "}
-            <Link href={`data_sources/${ds.id}`}>{ds.name}</Link>
-            {ds.paused && (
-              <Tag color="orange" className="m-l-5">
-                paused
-              </Tag>
-            )}
-          </span>
-        ))}
-      </h4>
-      <PoolUsage pool={pool} />
-      {pool.holders.length > 0 && (
-        <Table
-          className="m-t-10"
-          size="small"
-          rowKey="holder"
-          pagination={false}
-          columns={holderColumns}
-          dataSource={pool.holders}
-        />
-      )}
-    </div>
+    <span className="query-pools-cell">
+      <Meter segments={segments} total={pool.limit || 1} label={text || "nothing running"} />
+      <span className="kit-hint">{pool.stopped ? "refusing everything new" : text || "nothing running"}</span>
+    </span>
   );
 }
 
+KindSplit.propTypes = { pool: PropTypes.object.isRequired }; // eslint-disable-line react/forbid-prop-types
+
+function PoolRow({ pool, selected, onSelect }) {
+  const state = stateOf(pool);
+  return (
+    <AlignedRow onSelect={onSelect} selected={selected} data-test={`QueryPool-${pool.name}`}>
+      <Primary title={displayName(pool)} sub={sourcesLine(pool)} />
+      <span className="query-pools-cell">
+        <span>
+          {pool.stopped ? (
+            <strong>Stopped</strong>
+          ) : (
+            <>
+              <strong>
+                {pool.in_use} of {pool.limit}
+              </strong>{" "}
+              <span className="kit-hint">slots</span>
+            </>
+          )}
+        </span>
+        <Meter
+          segments={[{ value: pool.in_use, color: state.tone === "good" ? DATA_INK : `var(--color-${state.tone})` }]}
+          total={pool.limit || 1}
+          thin
+        />
+      </span>
+      <KindSplit pool={pool} />
+      <span className={cx("query-pools-refused", pool.refused_last_hour && "query-pools-refused--some")}>
+        {pool.refused_last_hour || 0}
+      </span>
+      <span>
+        <Chip tone={state.tone}>{state.label}</Chip>
+      </span>
+    </AlignedRow>
+  );
+}
+
+PoolRow.propTypes = {
+  pool: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  selected: PropTypes.bool.isRequired,
+  onSelect: PropTypes.func.isRequired,
+};
+
+const X_LABELS = [
+  { at: 0, text: "60 min" },
+  { at: 15, text: "45" },
+  { at: 30, text: "30" },
+  { at: 45, text: "15" },
+  { at: 59, text: "now" },
+];
+
+function SelectedPool({ pool }) {
+  if (!pool) {
+    return null;
+  }
+  const name = displayName(pool);
+  const hour = pool.history ? hourOf(pool) : null;
+  return (
+    <>
+      <Card
+        title={`${name} · last 60 minutes`}
+        aside={
+          hour
+            ? `peak ${Math.min(hour.peak, pool.limit)} of ${pool.limit} · ${pool.refused_last_hour || 0} refused`
+            : `${pool.refused_last_hour || 0} refused`
+        }
+      >
+        {hour ? (
+          <>
+            <LineChart
+              series={hour.series}
+              limit={pool.limit}
+              markers={hour.markers}
+              xLabels={X_LABELS}
+              label={`Slots in use on ${name} over the last hour, by kind of work, against a limit of ${pool.limit}`}
+            />
+            <Legend
+              items={hour.series
+                .map((s) => ({ name: s.name, color: s.color }))
+                .concat([{ name: "Refused", color: "var(--color-critical)", shape: "ring" }])}
+            />
+          </>
+        ) : (
+          <div className="query-pools-empty">
+            <strong>Stopped: no new work</strong>
+            <span className="kit-hint">
+              An administrator set this pool to 0 slots. Queries already running finish; anything new is refused with a
+              sentence.
+            </span>
+          </div>
+        )}
+      </Card>
+      <Card
+        title="Holding slots now"
+        aside={
+          pool.holders.length ? `${sumBy(pool.holders, "weight")} slots, ${pool.holders.length} queries` : "nothing"
+        }
+      >
+        {map(pool.holders, (holder) => (
+          <div className="query-pools-holder" key={holder.holder}>
+            <Primary title={holder.owner || "unknown"} sub={<code>{holder.holder}</code>} />
+            <Chip tone="neutral">{KIND_NAMES[holder.feature] || holder.feature}</Chip>
+            <span className="kit-hint" title="Slots this query takes">
+              ×{holder.weight}
+            </span>
+          </div>
+        ))}
+      </Card>
+    </>
+  );
+}
+
+SelectedPool.propTypes = { pool: PropTypes.object }; // eslint-disable-line react/forbid-prop-types
+SelectedPool.defaultProps = { pool: null };
+
 export default function QueryPools() {
   const { pools, failed } = usePoolOverview();
+  const [selectedName, setSelectedName] = useState(null);
+
+  const { counted, unlimited } = useMemo(
+    () => ({
+      counted: (pools || []).filter((pool) => pool.limit || pool.stopped),
+      unlimited: (pools || []).filter((pool) => !pool.limit && !pool.stopped),
+    }),
+    [pools]
+  );
+  const limited = counted.filter((pool) => pool.limit);
+  const stoppedPools = counted.filter((pool) => pool.stopped);
+  const busiest = maxBy(limited, (pool) => pool.in_use / pool.limit);
+  const refusedTotal = sumBy(counted, (pool) => pool.refused_last_hour || 0);
+  const selected = counted.find((pool) => pool.name === selectedName) || busiest || counted[0];
+
   return (
-    <Layout activeTab="query_pools">
+    <Layout activeTab="query_pools" cards>
       {failed && <p className="text-muted">Could not read the query pools.</p>}
-      {pools && pools.length === 0 && <p className="text-muted">No data sources yet.</p>}
-      {map(pools, (pool) => (
-        <PoolCard key={pool.name} pool={pool} />
-      ))}
+      {pools && (
+        <div className="kit-page query-pools">
+          <Stats>
+            <StatTile
+              label="Slots in use now"
+              value={sumBy(limited, "in_use")}
+              unit={`of ${sumBy(limited, "limit")}`}
+              note={limited.length ? "across pools with a limit" : "no pool has a limit"}
+            />
+            <StatTile
+              label="Refused, last hour"
+              value={refusedTotal}
+              unit={refusedTotal === 1 ? "query" : "queries"}
+              tone={refusedTotal ? "critical" : null}
+              note={
+                counted
+                  .filter((pool) => pool.refused_last_hour)
+                  .map((pool) => `${pool.refused_last_hour} on ${displayName(pool)}`)
+                  .join(" · ") || "none"
+              }
+            />
+            <StatTile
+              label="Busiest pool"
+              value={busiest ? `${Math.round((100 * busiest.in_use) / busiest.limit)}%` : "—"}
+              unit={busiest ? displayName(busiest) : null}
+              tone={busiest && busiest.in_use / busiest.limit >= 0.75 ? "warning" : null}
+              note={busiest ? `${busiest.in_use} of ${busiest.limit} slots` : "no pool has a limit"}
+            />
+            <StatTile
+              label="Stopped"
+              value={stoppedPools.length}
+              unit={stoppedPools.length === 1 ? "pool" : "pools"}
+              note={stoppedPools.map(displayName).join(", ") || "none"}
+            />
+          </Stats>
+
+          <div className="kit-split">
+            <div className="kit-split__main">
+              <Card
+                title="Pools"
+                aside={
+                  <Legend
+                    items={KINDS.map((kind) => ({ name: KIND_NAMES[kind], color: KIND_COLORS[kind], shape: "square" }))}
+                  />
+                }
+              >
+                {counted.length ? (
+                  <AlignedRows
+                    columns={COLUMNS}
+                    header={["Pool", "In use now", "By kind of work", "Refused · hour", "State"]}
+                  >
+                    {map(counted, (pool) => (
+                      <PoolRow
+                        key={pool.name}
+                        pool={pool}
+                        selected={selected === pool}
+                        onSelect={() => setSelectedName(pool.name)}
+                      />
+                    ))}
+                  </AlignedRows>
+                ) : (
+                  <p className="kit-hint">No data source has its query pool switched on.</p>
+                )}
+                {unlimited.length > 0 && (
+                  <div className="query-pools-unlimited" data-test="UnlimitedPools">
+                    <span className="kit-hint">No limit set:</span>
+                    <span>
+                      {map(unlimited, (pool, i) => (
+                        <span key={pool.name}>
+                          {i > 0 && ", "}
+                          <Link href={`data_sources/${pool.data_sources[0].id}`}>{displayName(pool)}</Link>
+                        </span>
+                      ))}
+                    </span>
+                    <span className="kit-hint query-pools-unlimited__hint">
+                      Switch a pool on from its data source’s page.
+                    </span>
+                  </div>
+                )}
+              </Card>
+            </div>
+            <div className="kit-split__side">
+              <SelectedPool pool={selected} />
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }
