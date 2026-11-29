@@ -313,50 +313,71 @@ which every worker already shares, and is checked at the moment a query begins.<
 <p>The budget belongs to the pool rather than to SQLDesk, because the warehouse is what falls over, not
 us &mdash; a single number for the whole install would be the same figure for a Postgres toy and a
 Snowflake bill.</p>
-<p>Every data source draws from a pool of its own unless it names another, so the default behaviour is a
-per-source ceiling with nothing to configure:</p>
-<pre><code>SQLDESK_QUERY_POOLS="warehouse=8,reporting=4,vendor-api=2"</code></pre>
-<p>Point a data source at one by naming it under <em>Shared pool</em> on the data source&rsquo;s page
-(<code>query_pool</code> in the API). <strong>Two data
-sources on one machine should name the same pool</strong> &mdash; <code>prod-readonly</code> and
-<code>prod-analytics</code> are two rows here and one warehouse, and capping each at eight hands that
-warehouse sixteen. A pool need not be a database: a rate-limited HTTP connector is the same kind of
-scarce.</p>
+<p>A pool is counted in <strong>slots</strong>: a query takes one while it runs. With 8 slots, at most 8
+queries run on that warehouse at once; a ninth waits a few seconds for one to finish, then is refused with
+a sentence naming the pool and the numbers, rather than piling onto the warehouse.</p>
+<p>Every data source draws from a pool of its own. <strong>Two data sources on one machine should share a
+pool</strong> &mdash; <code>prod-readonly</code> and <code>prod-analytics</code> are two rows here and one
+warehouse, and capping each at eight hands that warehouse sixteen. A pool need not be a database: a
+rate-limited HTTP connector is the same kind of scarce.</p>
+<p><strong>Nothing about a pool needs a redeploy.</strong> Everything below is set in the app.</p>
+
+<h3 id="pools-switch">Turning pools on, and the default size</h3>
+<ul>
+  <li><strong>On each data source</strong>, <em>Limit how many queries run at once</em> switches its pool on
+    or off. Off, its queries run as fast as the workers take them. A source nobody has switched keeps the
+    cap it had before the switch existed.</li>
+  <li><strong>Settings &rarr; General &rarr; Default pool size</strong> (8 unless you change it) is the size
+    of every pool that is on and has no size of its own. Change it, and they all change.</li>
+  <li><strong>Turn the query pool on for new data sources</strong>, on the same page, decides whether a new
+    source starts with its pool on, following the default.</li>
+  <li><strong>Turn on for all data sources&hellip;</strong> switches on every source that has no pool on. A
+    source with slots of its own keeps them; the rest follow the default. Stream-only sources are left out:
+    a Kafka cluster is consumed, not queried.</li>
+</ul>
+
+<h3 id="pools-shared">Shared pools</h3>
+<p>Made on <strong>Admin &rarr; Query Pools &rarr; Shared pools</strong>: a name and a size. Then choose it
+under <em>Query pool</em> on each data source&rsquo;s page; the sources in it share its slots. Resize it on
+the same card, or remove it once no data source uses it. A data source can only choose a pool that has
+been made, so a typo cannot quietly become a pool of its own.</p>
+<p><strong>A size of 0 stops a pool</strong>, which is the kill switch for a warehouse in trouble: the data
+sources keep their queries, dashboards, schema and permissions, and simply stop being given anything to
+do. Queries already running finish; anything new, notebook cells included, is refused at once with a
+sentence saying so, and the pool&rsquo;s page shows it as stopped. The same goes for a data source&rsquo;s
+own <em>Slots</em> set to 0.</p>
+
+<h3 id="pools-shares">How a pool&rsquo;s slots are shared</h3>
+<p>Each kind of work always has some slots and may use spare ones, in order: people first, then scheduled
+refreshes, notebooks and AI clients. A kind may borrow spare slots, but never the ones held for a kind
+above it, and nothing already running is stopped. In a pool of 8:</p>
+<table>
+  <tr><th>Kind</th><th>Always has</th><th>Up to</th></tr>
+  <tr><td>People</td><td>4</td><td>all 8</td></tr>
+  <tr><td>Scheduled refreshes</td><td>2</td><td>4</td></tr>
+  <tr><td>Notebooks</td><td>spare slots only (10% of 8 rounds down)</td><td>4</td></tr>
+  <tr><td>AI clients</td><td>spare slots only</td><td>2</td></tr>
+</table>
+<p>So a burst of refreshes cannot crowd out a dashboard, and an agent only uses capacity nobody else
+needs. The split is the same for every pool.</p>
+
+<h3 id="pools-deployment">Set by the deployment</h3>
+<p>For installs configured as code, the same things can be set in the environment. Pools set this way
+show on Admin &rarr; Query Pools as <em>set by the deployment</em> and cannot be changed in the app.</p>
 <table>
   <tr><th>Setting</th><th>What it does</th></tr>
-  <tr><td><code>SQLDESK_QUERY_POOLS</code></td><td>Named pools and their sizes, as
-    <code>name=slots</code> pairs. A size of <code>0</code> stops that pool: no new work.</td></tr>
-  <tr><td><code>SQLDESK_QUERY_SLOTS_DEFAULT</code></td><td>What a pool nobody configured is worth.
-    <code>0</code> &mdash; unlimited &mdash; by default, so upgrading caps nothing. Set it to put a
-    ceiling under everything at once.</td></tr>
+  <tr><td><code>SQLDESK_QUERY_POOLS</code></td><td>Shared pools and their sizes, as <code>name=slots</code>
+    pairs, for example <code>warehouse=8,vendor-api=2</code>. <code>0</code> stops that pool.</td></tr>
+  <tr><td><code>SQLDESK_QUERY_SLOTS_DEFAULT</code></td><td>Only for data sources never switched on or off,
+    from before the switch: what their pool is worth. <code>0</code>, unlimited, by default, so upgrading
+    caps nothing.</td></tr>
+  <tr><td><code>SQLDESK_QUERY_POOL_SHARES</code></td><td>The split above, as
+    <code>kind=always:up-to</code> percentages, for example <code>interactive=50:100,mcp=0:25</code>.</td></tr>
   <tr><td><code>SQLDESK_QUERY_SLOT_WAIT_SECONDS</code></td><td>How long a query waits for room before
-    giving up and saying so. Short on purpose: a worker waiting is a worker doing nothing.</td></tr>
+    giving up and saying so (10). Short on purpose: a worker waiting is a worker doing nothing.</td></tr>
   <tr><td><code>SQLDESK_QUERY_SLOT_TTL_SECONDS</code></td><td>How long a slot survives unrenewed. A
     running query renews its own; this is what frees the slot when a worker is killed.</td></tr>
 </table>
-<p>A query that finds the pool full is refused with a sentence naming the pool and the numbers, rather
-than queueing behind it. <strong>A pool set to zero accepts no new work at all</strong>, which is the
-kill switch for a warehouse in trouble: the data source keeps its queries, dashboards, schema and
-permissions, and simply stops being given anything to do. Queries already running finish; anything new,
-notebook cells included, is refused at once with a sentence saying so, and the pool&rsquo;s page shows it
-as stopped. That is a <code>0</code> on a named pool or on a data source&rsquo;s own <em>Query slots</em>;
-<code>SQLDESK_QUERY_SLOTS_DEFAULT=0</code> still means unlimited, because it is what an install that has
-configured nothing has.</p>
-<p>Nothing is capped until you configure it. Unlimited is the default deliberately &mdash; an upgrade
-must not suddenly cap an install that has run a nightly batch of thirty refreshes for a year.</p>
-
-<h3 id="pools-switch">Turning pools on</h3>
-<ul>
-  <li><strong>On each data source</strong>, <em>Limit queries on this source</em> switches its pool on or
-    off. Off, its queries run as fast as the workers take them, whatever slots or shared pool it names. A
-    source nobody has switched keeps the cap it had before the switch existed.</li>
-  <li><strong>For new data sources</strong>, <strong>Settings &rarr; General &rarr; Query pools</strong>
-    decides whether a new source starts with its pool on, and with how many slots (8 unless you change
-    it).</li>
-  <li><strong>Turn on for all data sources&hellip;</strong>, on the same settings page, switches on every
-    source that has no pool on and gives it that many slots. A source with slots of its own keeps them.
-    Stream-only sources are left out: a Kafka cluster is consumed, not queried.</li>
-</ul>
 
 <h3 id="pools-per-source">On the data source&rsquo;s page</h3>
 <p>The page is in cards: the connection, who can query, the queues, the query pool, and cost and usage,
@@ -364,20 +385,16 @@ with a list of them down the left. One <strong>Save changes</strong>, at the top
 <strong>Test connection</strong> and <strong>Pause</strong>, saves all of them. On the right,
 <strong>Right now</strong> shows what the source&rsquo;s pool holds and its last hour, for a pool that is
 on; a pool that is off records nothing, so there is nothing to show.</p>
-<p>The pool and cost settings:</p>
+<p>The pool and cost settings, each with an &#9432; that says what it means:</p>
 <ul>
-  <li><strong>Query slots</strong> &mdash; this source&rsquo;s own pool size. <code>0</code> stops new work,
-    like Pause.</li>
-  <li><strong>Shared pool</strong> &mdash; the name of a pool from <code>SQLDESK_QUERY_POOLS</code>, for two
-    sources on one warehouse.</li>
+  <li><strong>Pool</strong> &mdash; this source&rsquo;s own, or a shared pool from the list.</li>
+  <li><strong>Slots</strong> &mdash; for its own pool. Empty follows the default size; <code>0</code> stops
+    new work, like Pause. A shared pool&rsquo;s size is shown, and set on Admin &rarr; Query Pools.</li>
   <li><strong>Offer &ldquo;Estimate cost&rdquo; in the query editor</strong>: off by default on every data
     source. Turn it on and the editor shows the box on this source; a person who ticks it sees the
     engine&rsquo;s <a href="queries.html#estimate-cost">estimate</a> before running. The setting only
     appears for engines that estimate.</li>
   <li><strong>Ask AI clients first above</strong> &mdash; see <a href="mcp.html#cost-question">MCP</a>.</li>
-  <li><strong>One pool slot per</strong> &mdash; a query that carries an estimate takes a slot for each of
-    these (GB scanned, or plan cost), so a four-terabyte scan counts for more than a lookup. A query nobody
-    estimated is one slot: nothing runs an <code>EXPLAIN</code> just to weigh it.</li>
   <li><strong>Show what each run used</strong>: on by default. Under each result, and to AI clients, the
     engine&rsquo;s own figures for the run, like CPU time and data read. Off, the worker stores none of
     them and the page hides them on older results too. The setting only appears for engines that report
@@ -390,15 +407,16 @@ on; a pool that is off records nothing, so there is nothing to show.</p>
     bill in. Where both prices are set, they add up. A price is applied when a query runs, so changing
     it does not change older results.</li>
 </ul>
-<p>Under the pool&rsquo;s settings, how its slots are shared: what each kind of work &mdash; people,
-scheduled refreshes, notebooks, AI clients &mdash; is always kept, and the most it may take.</p>
+<p>Under the pool&rsquo;s settings, <a href="#pools-shares">how its slots are shared</a>.</p>
 
 <h3 id="pools-page">Admin &rarr; Query Pools</h3>
 <p>Every pool with a limit, as a row: what is in use now against its size, split by kind of work, how many
 queries it refused in the last hour, and whether it is OK, busy, full or stopped. Select one and the right
 side shows its last 60 minutes, a line for each kind of work against the limit with the minutes that
-refused a query marked, and who holds a slot now: whose query, what kind, how many slots and the job.
-Pools with no limit record nothing, so they are listed by name on one line.</p>
+refused a query marked, and who holds a slot now: whose query, what kind and the job. Above that,
+its <strong>Size</strong>, changed in place for a source&rsquo;s own pool or a shared pool made here.
+Pools with no limit record nothing, so they are listed by name on one line. Below the pools,
+<a href="#pools-shared">Shared pools</a>.</p>
 <p>It refreshes every five seconds and reads Redis only. The hour costs no more than that: the scheduler
 takes one sample of each pool used this hour once a minute, and a refused query adds one to a counter
 that expires after the hour.</p>

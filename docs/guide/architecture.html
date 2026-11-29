@@ -318,8 +318,8 @@ nothing points at any more; how long they are kept is configurable.</p>
   <dt>Query pool slots</dt>
   <dd>How many queries each data source&rsquo;s <a href="administration.html#pools">pool</a> is running,
     and who holds them. A slot expires unless the query holding it renews it, so a killed worker frees
-    its slots on its own. An estimate somebody asked for is kept here for 15 minutes, so the run that
-    follows is weighed by it without asking the warehouse again.</dd>
+    its slots on its own. The shared pools made in the app and the default size are cached here too, so a
+    query reads its pool&rsquo;s size with one lookup.</dd>
   <dt>Schema cache</dt>
   <dd>The table and column list shown by the editor's autocomplete, with a time to live. It is a cache
     in the real sense: losing it costs a refresh, not data.</dd>

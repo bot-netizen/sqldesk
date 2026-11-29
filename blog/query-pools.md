@@ -5,8 +5,8 @@ draft: true
 summary: >-
   How SQLDesk decides how many queries a warehouse is given at once, and who gets them: named pools
   held in Redis, slots that expire on their own, a floor and a ceiling for people, schedules, notebooks
-  and AI agents, and heavy queries that weigh more than light ones. What other tools do, and why we
-  built it this way.
+  and AI agents, all set in the app without a redeploy. What other tools do, and why we built it
+  this way.
 lede: >-
   For most BI tools, the number of queries running against your warehouse is whatever the deployment
   happens to be. Here is how we replaced that with a limit you set, why it lives in the workers rather
@@ -14,7 +14,7 @@ lede: >-
   capacity, and may never take the last slot.
 description: >-
   A technical look at query pools in SQLDesk: Redis-held slots with leases, per-kind floors and
-  ceilings without preemption, cost-weighted slots, and how this compares with Superset, Metabase,
+  ceilings without preemption, pools set in the app, and how this compares with Superset, Metabase,
   Looker, Airflow pools, Trino resource groups, Snowflake and YARN.
 next:
   label: Query pools in the guide
@@ -70,15 +70,16 @@ and a pool decides who among SQLDesk's users gets its share.
 The first draft put the budget on the data source. It could not express the case above, two data
 sources on one machine, so the unit became a **named pool**, as in Airflow.
 
-Every data source draws from a pool of its own unless it names another. So with nothing configured
-you get a per-source ceiling, and two sources share a budget by naming the same pool:
+Every data source draws from a pool of its own unless it joins a shared one. So a pool switched on
+gives a per-source ceiling, and two sources share a budget by joining the same pool. You make a shared
+pool on **Admin → Query Pools** (a name and a size), then choose it on each data source's page. A pool
+need not be a database: a rate-limited HTTP API is the same kind of scarce.
 
-```bash
-SQLDESK_QUERY_POOLS="warehouse=8,reporting=4,vendor-api=2"
-```
-
-Then set **Shared pool** to `warehouse` on both data sources. A pool need not be a database: a
-rate-limited HTTP API is the same kind of scarce.
+None of it needs a redeploy. Our first version kept shared pools in an environment variable, so
+resizing one meant a rollout, which is the wrong moment to need one: you resize a pool when a
+warehouse is in trouble. The sizes now live in the app, cached in Redis so a query still reads its
+pool's size with one lookup. Installs configured as code can still set them in
+`SQLDESK_QUERY_POOLS`; those show in the app as set by the deployment.
 
 The default is **unlimited**. An upgrade must not suddenly cap an install that has run thirty
 refreshes every night for a year.
@@ -121,17 +122,17 @@ and a count that two of them pass at the same moment is a ceiling that does not 
 `SET pool:lock:warehouse 1 NX EX 1`, held for one read and one write:
 
 ```python
-def acquire(pool, holder, weight, feature, limit):
+def acquire(pool, holder, feature, limit):
     with lock(pool):                      # SET ... NX EX 1, waits up to 2 s
         entries = held(pool)              # HGETALL, dropping expired leases
         if holder in entries:             # a retried job keeps its own slot
-            write(pool, holder, weight, feature)
+            write(pool, holder, feature)
             return None
         taken = by_kind(entries)          # {"interactive": 3, "scheduled": 6, ...}
-        if weight > room_for(feature, taken, limit):
+        if room_for(feature, taken, limit) < 1:
             return f"{sum(taken.values())} of {limit} slots on {pool} are in use, " \
                    f"and {feature} work may take no more. Try again shortly."
-        write(pool, holder, weight, feature)  # HSET with a fresh expiry
+        write(pool, holder, feature)      # HSET with a fresh expiry
         return None
 ```
 
@@ -221,37 +222,31 @@ slow to come back. It matters less here because a query holds a slot for seconds
 hours a YARN container can. Borrowed capacity comes back when the query ends, and the lender's floor
 is waiting for it.
 
-## A heavy query weighs more
+## One query, one slot
 
-Airflow's second idea was worth more than its first: a task can declare that it needs several slots,
-with `pool_slots`. A four-terabyte scan and a four-gigabyte one are not the same load, and counting
-both as "one query" gives a ceiling that is either far too loose or far too tight.
+Airflow lets a task take several slots, with `pool_slots`, and we built the same: a query weighed one
+slot for every *N* of the engine's estimated cost, so a four-terabyte scan counted for more than a
+lookup. We took it out before it shipped.
 
-In SQLDesk, a query weighs **one slot for every *N* of its estimated cost**, where *N* is set per data
-source (**One pool slot per**). The estimate is the engine's own planner: Trino's IO plan, BigQuery's
-dry run, a Postgres or Vertica plan cost. Never a guess from the SQL.
+It only ever applied to queries somebody had estimated, because we would not put an `EXPLAIN` in
+front of every query just to weigh it. In practice that was a few queries, picked by who happened to
+tick a box, and every administrator who read "one slot per 100 GB scanned" asked what it meant for
+the other queries. A number on a page that needs a paragraph to explain is a number nobody can act on.
 
-**We never estimate a query just to weigh it.** An `EXPLAIN` in front of every query would add a
-warehouse round trip to every run to save a little room on some of them. A query is weighed only by
-an estimate somebody already asked for: the editor's **Estimate cost** box, or MCP's
-ask-before-you-spend line. That estimate is kept in Redis for 15 minutes, keyed by the data source
-and the query text, so the run that follows a "Run it" is weighed by it. A query nobody estimated
-weighs one.
-
-**And no query may weigh more than its kind could ever hold.** We found this one on our own test
-install. An agent's 150 MB query, at 50 MB a slot, weighed four slots, in a pool where AI clients
-could hold at most one. Nothing was wrong with the pool. That query would simply have waited forever
-for room that could never exist. The weight is now capped at what its kind may hold in an empty pool.
-The capped query still takes everything its kind may have, which is the right answer for the heaviest
-query of the day.
+So a slot is a query running, and a pool of 8 is 8 queries at once. The warehouse's own controls
+(Trino's resource groups, Snowflake's warehouse sizes) still see the bytes.
 
 ## Seeing it
 
-A limit nobody can see is a support ticket. Each data source's page shows its pool as it is now:
-"3 of 8 slots in use", and how much people, refreshes, notebooks and agents each hold. **Admin →
-Query Pools** lists every pool, the sources that share it, and every query holding a slot (who, for
-what, and how many slots). It refreshes every five seconds and reads only Redis, never the
-warehouse, so it is the page to keep open while somebody's query waits.
+A limit nobody can see is a support ticket. **Admin → Query Pools** shows each pool with a limit as a
+row: in use now, by kind of work, refused in the last hour, and a state. Select one and its last 60
+minutes is a chart beside it, a line for each kind of work against the limit, with the minutes that
+refused a query marked, and who holds a slot now. A data source's own page shows the same for its
+pool. Every figure has an ⓘ that says what it means, with an example.
+
+It refreshes every five seconds and reads only Redis, never the warehouse. The hour costs no more than
+that: the scheduler takes one sample of each pool used this hour once a minute, and a refused query
+adds one to a counter that expires after the hour.
 
 ## What it costs
 
@@ -270,8 +265,7 @@ warehouse, so it is the page to keep open while somebody's query waits.
 - **It does not queue.** A query that finds no room within ten seconds is refused with a sentence,
   and a scheduled one tries again on its next tick. A visible "try again" beat an invisible wait
   every time we watched people use it.
-- **It counts queries, not connections or bytes.** Weights bring it closer to load, but only for
-  queries somebody estimated.
+- **It counts queries, not connections or bytes.** A slot is a query running; see above for why.
 - **It trusts one Redis.** The lock and the leases are as correct as Redis is consistent, which for
   the single Redis SQLDesk runs is what you want. A partitioned Redis cluster would need a different
   lock.
@@ -281,8 +275,8 @@ warehouse, so it is the page to keep open while somebody's query waits.
 
 ## Try it
 
-Pools are in SQLDesk 0.8 and later; weighing by cost and the live view are in the next 0.8 release.
-Set `SQLDESK_QUERY_POOLS`, or a data source's **Query slots** under Additional Settings, and open
-**Admin → Query Pools**. The [administration guide](/guide/administration.html#pools) has every
+Pools are in SQLDesk 0.8 and later; pools set in the app and the live view are in the next 0.8
+release. Switch a pool on from a data source's page, or make a shared one on **Admin → Query Pools**,
+and keep that page open. The [administration guide](/guide/administration.html#pools) has every
 setting, and the code is short enough to read in one sitting: `sqldesk/pools.py`, and
 `_take_a_slot` in `sqldesk/tasks/queries/execution.py`.

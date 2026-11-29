@@ -116,8 +116,6 @@ is the engine&rsquo;s own planner, never a guess from the SQL.</p>
   <li>Sometimes there is no estimate: statistics nobody gathered, SQL the planner rejects, or two
     statements in one. Then it says why and still offers the run. The box is for seeing the cost, not
     for blocking the query.</li>
-  <li>An estimate you asked for also tells the data source&rsquo;s <a href="administration.html#pools">query
-    pool</a> how heavy the run is, if the pool weighs queries.</li>
 </ul>
 
 <h3 id="usage">What a query used</h3>

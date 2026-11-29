@@ -6,7 +6,7 @@ Built on `release/0.8` after 0.8.7 and not yet released or tagged. What a
 query costs, before it runs and after: the engine's own estimate when an
 administrator offers it, and what the engine says the query used, priced
 where an administrator set a price. Scala cells in notebooks, on Spark
-Connect. Query pools weighed by cost and shown live. No migrations.
+Connect. Query pools set up in the app and shown live. No migrations.
 
 ### What a query used, after it runs
 
@@ -58,20 +58,24 @@ Connect. Query pools weighed by cost and shown live. No migrations.
 
 ### Query pools
 
-- **Weighed by cost.** With *One pool slot per* set on a data source, a query
-  that carries an estimate takes a slot for each step of that size, so a
-  four-terabyte scan counts for more than a lookup. A query nobody estimated
-  takes one slot. Nothing is estimated just to weigh it; an estimate somebody
-  asked for is remembered for 15 minutes.
-- **Never heavier than its kind of work may hold.** Found live: an MCP query
-  weighed more than the MCP share of the pool, so it could never start.
-- **A switch on each data source.** *Limit queries on this source* turns its
-  pool on or off. Off, nothing caps it, whatever else is set. A source nobody
-  has switched keeps the cap it had before.
-- **A default for new data sources.** Settings → General → Query pools
-  decides whether a new source starts with its pool on, and with how many
-  slots (8). **Turn on for all data sources…** switches on every source
-  that has no pool on, and leaves sources with their own slots alone.
+- **Nothing about a pool needs a redeploy.** Shared pools, their sizes and
+  the default size are all set in the app.
+- **Shared pools are made on Admin → Query Pools**: a name and a size,
+  resized there, removed once no data source uses one. A data source
+  chooses its pool from a list (its own, or a shared one), so a typo can no
+  longer become a pool nobody sized. Pools in `SQLDESK_QUERY_POOLS` still
+  work and show as set by the deployment, read-only.
+- **A switch on each data source.** *Limit how many queries run at once*
+  turns its pool on or off. Off, nothing caps it. A source nobody has
+  switched keeps the cap it had before.
+- **One default size**, Settings → General → *Default pool size* (8): the
+  size of every pool that is on with no size of its own, so changing it
+  changes all of them. New sources (when the install says so) and **Turn on
+  for all data sources…** switch the pool on and follow it.
+  `SQLDESK_QUERY_SLOTS_DEFAULT` now applies only to sources never switched.
+- **A query is one slot.** A pool's number is how many queries run at once.
+- **Any pool's size can be changed from Admin → Query Pools**, a data
+  source's own included. 0 stops it.
 - **The last hour of each pool**, recorded in Redis only: one sample a
   minute of what each pool used this hour holds, and refused queries
   counted once each. Nothing is recorded for a pool with no limit.
@@ -79,6 +83,8 @@ Connect. Query pools weighed by cost and shown live. No migrations.
   kind of work, refused this hour, state) and the selected pool's last 60
   minutes as a chart beside it, with who holds a slot now. It refreshes
   every five seconds and reads only Redis.
+- **An ⓘ beside each pool setting and figure** says what it means, with an
+  example. It opens on hover, on a tap and on keyboard focus.
 - **Set on the data source's page**, apart from its connection settings, so
   saving the connection no longer drops them.
 
@@ -101,9 +107,11 @@ Connect. Query pools weighed by cost and shown live. No migrations.
   seconds from Redis. The rest refreshes once a minute, with two Postgres
   queries for the hour where there were four. It no longer fetches every
   running job.
-- **Admin → System Status** and **Admin → Audit** in the same cards. Audit
-  shows every day in its window, including empty ones, and folds deleted
-  queries and data sources into one row.
+- **Admin → System Status** and **Admin → Audit** in the same cards. System
+  Status shows each queue's workers, what is running and what waits, with a
+  state (Idle, Working, Waiting, Backing up, No worker), read from Redis
+  every ten seconds. Audit shows every day in its window, including empty
+  ones, and folds deleted queries and data sources into one row.
 - Only figures SQLDesk records are shown. Nothing new is counted on each
   page view.
 
@@ -193,7 +201,7 @@ Connect. Query pools weighed by cost and shown live. No migrations.
   to keep it unlimited.
 - Nothing new is on by default except the usage line, which shows what the
   engine already sent with the result. Estimates, prices, the MCP question
-  and cost-weighted pools all need an administrator to turn them on per data
+  and query pools all need an administrator to turn them on per data
   source.
 - The executor images are not published by CI. Build the Scala one yourself:
   `docker build -f Dockerfile.executor-scala --build-arg SPARK_VERSION=<your Connect server's> .`
