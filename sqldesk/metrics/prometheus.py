@@ -139,7 +139,9 @@ def _queues(out):
     """
     from sqldesk import monitor
 
-    for name, queue in monitor.rq_queues().items():
+    # Counts only (LLEN and ZCARD): `rq_queues` fetches every started job to
+    # describe it, which a scrape every few seconds has no use for.
+    for name, queue in monitor.queue_counts().items():
         out.add(
             "queue_depth",
             queue["queued"],
@@ -148,7 +150,7 @@ def _queues(out):
         )
         out.add(
             "queue_started",
-            len(queue["started"] or []),
+            queue["started"],
             {"queue": name},
             help_text="Jobs this queue has handed to a worker and not yet finished.",
         )

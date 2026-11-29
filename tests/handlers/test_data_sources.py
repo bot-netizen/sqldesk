@@ -1,5 +1,3 @@
-from funcy import pairwise
-
 from sqldesk.models import DataSource
 from tests import BaseTestCase
 
@@ -47,12 +45,18 @@ class TestDataSourceListGet(BaseTestCase):
 
         self.assertEqual(len(response.json), 1)
 
-    def test_returns_data_sources_ordered_by_id(self):
-        self.factory.create_data_source(group=self.factory.org.default_group)
-        self.factory.create_data_source(group=self.factory.org.default_group)
+    def test_returns_data_sources_ordered_by_name(self):
+        # By name, ignoring case, which is what the list endpoint does. This
+        # used to check the ids came back in order, which held only while the
+        # factory's names ("Test 9", "Test 10") had the same number of digits:
+        # a run that had made a few more sources first failed it.
+        for name in ("Zebra", "apple", "Mango"):
+            self.factory.create_data_source(name=name, group=self.factory.org.default_group)
         response = self.make_request("get", "/api/data_sources", user=self.factory.user)
-        ids = [datasource["id"] for datasource in response.json]
-        self.assertTrue(all(left <= right for left, right in pairwise(ids)))
+        names = [datasource["name"] for datasource in response.json]
+        self.assertEqual(names, sorted(names, key=str.lower))
+        self.assertLess(names.index("apple"), names.index("Mango"))
+        self.assertLess(names.index("Mango"), names.index("Zebra"))
 
 
 class DataSourceTypesTest(BaseTestCase):

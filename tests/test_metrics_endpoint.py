@@ -113,9 +113,22 @@ class TestWhatItSays(MetricsTestCase):
                 self.assertIn(name, declared, "{} is reported before its TYPE".format(name))
 
     def test_the_queues_are_there(self):
-        body = self.scrape().get_data(as_text=True)
+        # A queue of its own: RQ lists only queues something has used, so a
+        # fresh Redis has none, and this passed only after another test had
+        # enqueued a job.
+        from rq import Queue
 
-        self.assertIn("sqldesk_queue_depth", body)
+        from sqldesk import rq_redis_connection
+
+        queue = Queue("metrics_test", connection=rq_redis_connection)
+        queue.enqueue("sqldesk.tasks.general.record_event", {})
+        try:
+            body = self.scrape().get_data(as_text=True)
+        finally:
+            queue.delete(delete_jobs=True)
+
+        self.assertIn('sqldesk_queue_depth{queue="metrics_test"} 1', body)
+        self.assertIn('sqldesk_queue_started{queue="metrics_test"} 0', body)
         self.assertIn("sqldesk_workers", body)
 
     def test_database_connections_are_there_because_that_is_what_falls_over(self):
@@ -140,7 +153,7 @@ class TestWhatItSays(MetricsTestCase):
 
 class TestWhenSomethingIsDown(MetricsTestCase):
     def test_redis_being_unreachable_costs_the_queues_and_nothing_else(self):
-        with mock.patch("sqldesk.monitor.rq_queues", side_effect=OSError("redis is gone")):
+        with mock.patch("sqldesk.monitor.queue_counts", side_effect=OSError("redis is gone")):
             body = self.scrape().get_data(as_text=True)
 
         self.assertIn("sqldesk_up 1.0", body)
