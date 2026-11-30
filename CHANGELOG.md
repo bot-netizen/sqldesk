@@ -80,6 +80,9 @@ Connect. Query pools set up in the app and shown live. No migrations.
   AI clients 0 unless changed). Free slots go to whoever asks, in that
   order, except a slot still guaranteed to a kind above. The "up to" limits
   are gone; `SQLDESK_QUERY_POOL_SHARES` still sets the whole table.
+- **A pool may be shared its own way**: select it on Admin → Query Pools
+  and open "How it is shared", for a pool meant for more AI work, say.
+  The rest follow the default.
 - **Any pool's size can be changed from Admin → Query Pools**, a data
   source's own included. 0 stops it.
 - **The last hour of each pool**, recorded in Redis only: one sample a
@@ -96,9 +99,11 @@ Connect. Query pools set up in the app and shown live. No migrations.
 
 ### Settings and admin pages, redesigned
 
-- **Cost and usage on every data source**, in two groups (after a run,
-  before a run). What the engine cannot do is shown switched off, with the
-  reason, rather than hidden.
+- **Cost and usage on every data source**: your prices first (per CPU
+  hour, per TB read, currency), then after a run (show what each run used
+  and cost) and before a run (offer Estimate cost; ask AI clients before an
+  expensive query), each saying what an estimate costs in round trips. What
+  the engine cannot do is shown switched off, with the reason.
 - **Full width, in cards**, on one set of shared pieces (stat tiles, rows
   that line up like a table, meters, small charts), so the pages match.
 - **A data source's page**: a header with Test connection, Pause and Save
