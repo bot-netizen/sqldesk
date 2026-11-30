@@ -30,5 +30,5 @@ export const KIND_DESCRIPTIONS = {
   interactive: "People at a dashboard or in the query editor. First in line.",
   scheduled: "Scheduled refreshes of queries and dashboards.",
   notebook: "SQL cells in notebooks.",
-  mcp: "AI clients, over MCP. Last in line: they use what nobody above them needs.",
+  mcp: "AI clients, over MCP. Last in line.",
 };
