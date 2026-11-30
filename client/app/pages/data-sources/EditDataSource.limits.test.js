@@ -276,9 +276,9 @@ describe("a data source's page", () => {
 });
 
 describe("how a pool's slots are shared, in words", () => {
-  it("says what each kind always has and the most it may use", () => {
-    expect(shareLine(4, null, 8)).toBe("Always has 4 · up to all 8");
-    expect(shareLine(2, 4, 8)).toBe("Always has 2 · up to 4");
-    expect(shareLine(0, 2, 8)).toBe("Spare slots only · up to 2");
+  it("says what each kind is guaranteed and how far it may go when slots are free", () => {
+    expect(shareLine(4, 8, 8)).toBe("Guaranteed 4 · up to all 8 when free");
+    expect(shareLine(2, 4, 8)).toBe("Guaranteed 2 · up to 4 when free");
+    expect(shareLine(0, 2, 8)).toBe("Nothing guaranteed · up to 2 when free");
   });
 });

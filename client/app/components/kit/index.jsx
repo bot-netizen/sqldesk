@@ -6,7 +6,7 @@ import InfoCircleOutlined from "@ant-design/icons/InfoCircleOutlined";
 
 import "./kit.less";
 
-export { SERIES, KIND_COLORS, KIND_NAMES, DATA_INK, DATA_INK_LIGHT } from "./series";
+export { SERIES, KIND_COLORS, KIND_NAMES, KIND_DESCRIPTIONS, DATA_INK, DATA_INK_LIGHT } from "./series";
 export { LineChart, BarChart, Sparkline, linePoints, scaleFor, useWidth } from "./charts";
 
 /*

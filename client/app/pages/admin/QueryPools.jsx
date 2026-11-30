@@ -18,6 +18,7 @@ import {
   Chip,
   DATA_INK,
   KIND_COLORS,
+  KIND_DESCRIPTIONS,
   KIND_NAMES,
   LabelWithInfo,
   Legend,
@@ -461,6 +462,122 @@ SharedPools.propTypes = {
 };
 SharedPools.defaultProps = { shared: null };
 
+/**
+ * What each kind is always given in a pool of `size`, and the most it can
+ * reach when slots are free: what the guarantees above it leave.
+ */
+export function shareExample(guarantees, size) {
+  let above = 0;
+  return guarantees.map(({ kind, percent }) => {
+    const always = Math.floor(((percent || 0) * size) / 100);
+    const upTo = Math.max(0, size - above);
+    above += always;
+    return { kind, always, upTo };
+  });
+}
+
+/** How every pool is shared: one guaranteed percentage per kind, in priority order. */
+function Guarantees({ guarantees, setIn, size, onChanged }) {
+  const [made, setMade] = useState(guarantees);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setMade(guarantees), [guarantees]);
+  const total = sumBy(made, (g) => g.percent || 0);
+  const changed = made.some((g, i) => g.percent !== guarantees[i].percent);
+  const locked = setIn === "deployment";
+  const example = shareExample(made, size);
+  const save = () => {
+    setSaving(true);
+    axios
+      .post(
+        "api/admin/query_pools/guarantees",
+        made.reduce((body, g) => ({ ...body, [g.kind]: g.percent || 0 }), {})
+      )
+      .then(() => {
+        notification.success("Saved. Every pool is shared this way now.");
+        onChanged();
+      })
+      .catch((error) =>
+        notification.error((error.response && error.response.data && error.response.data.message) || "Could not save.")
+      )
+      .finally(() => setSaving(false));
+  };
+  return (
+    <Card
+      title={
+        <LabelWithInfo
+          title="How every pool is shared"
+          info={
+            <>
+              <p>
+                Each kind of work is guaranteed a share of every pool. Free slots go to whoever asks, in the order
+                below.
+              </p>
+              <p>
+                The one rule: a query never takes a slot still guaranteed to a kind above it. People can use what
+                schedules are guaranteed while schedules are quiet; an AI client never uses what people are guaranteed.
+                Nothing already running is stopped.
+              </p>
+            </>
+          }
+        >
+          How every pool is shared
+        </LabelWithInfo>
+      }
+      aside={locked ? "set by the deployment (SQLDESK_QUERY_POOL_SHARES)" : null}
+      data-test="Guarantees"
+    >
+      <AlignedRows
+        columns="minmax(0, 1.4fr) 150px minmax(0, 1.4fr)"
+        header={["In priority order", "Guaranteed", `In a pool of ${size}`]}
+      >
+        {made.map((g, i) => (
+          <AlignedRow key={g.kind} data-test={`Guarantee-${g.kind}`}>
+            <Primary title={`${i + 1}. ${KIND_NAMES[g.kind] || g.kind}`} sub={KIND_DESCRIPTIONS[g.kind]} />
+            <span className="query-pools-size">
+              <InputNumber
+                min={0}
+                max={100}
+                precision={0}
+                value={g.percent}
+                disabled={locked}
+                onChange={(value) =>
+                  setMade(made.map((one) => (one.kind === g.kind ? { ...one, percent: value } : one)))
+                }
+                aria-label={`Guaranteed to ${KIND_NAMES[g.kind] || g.kind}, in percent`}
+              />
+              <span className="kit-hint">%</span>
+            </span>
+            <span className="query-pools-example">
+              {example[i].always ? `always ${example[i].always}` : "nothing held back"}
+              <span className="kit-hint"> · up to {example[i].upTo} when free</span>
+            </span>
+          </AlignedRow>
+        ))}
+      </AlignedRows>
+      <div className="query-pools-guarantee-foot">
+        <span className={total > 100 ? "query-pools-over" : "kit-hint"}>
+          {total > 100
+            ? `Together ${total}%: at most 100%.`
+            : `Guaranteed in all: ${total}%. The other ${100 - total}% goes to whoever asks first.`}
+        </span>
+        {!locked && (
+          <Button type="primary" onClick={save} loading={saving} disabled={!changed || total > 100}>
+            Save
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+Guarantees.propTypes = {
+  guarantees: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string, percent: PropTypes.number })).isRequired,
+  setIn: PropTypes.string,
+  size: PropTypes.number,
+  onChanged: PropTypes.func.isRequired,
+};
+Guarantees.defaultProps = { setIn: "default", size: 8 };
+
 const INFO = {
   inUse: "Queries running now in pools that have a limit, out of all their slots together.",
   refused:
@@ -480,8 +597,8 @@ export default function QueryPools() {
     () =>
       axios
         .get("api/admin/query_pools/shared")
-        .then((answer) => setShared(answer.pools))
-        .catch(() => setShared([])),
+        .then((answer) => setShared(answer))
+        .catch(() => setShared({ pools: [] })),
     []
   );
   useEffect(() => {
@@ -600,7 +717,15 @@ export default function QueryPools() {
                   </div>
                 )}
               </Card>
-              <SharedPools shared={shared} onChanged={changed} />
+              <SharedPools shared={shared && shared.pools} onChanged={changed} />
+              {shared && shared.guarantees && (
+                <Guarantees
+                  guarantees={shared.guarantees}
+                  setIn={shared.guarantees_set_in}
+                  size={(selected && selected.limit) || 8}
+                  onChanged={changed}
+                />
+              )}
             </div>
             <div className="kit-split__side">
               <SelectedPool pool={selected} onChanged={changed} />

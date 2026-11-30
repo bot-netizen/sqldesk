@@ -9,7 +9,7 @@ import Switch from "antd/lib/switch";
 
 import Link from "@/components/Link";
 import { useUniqueId } from "@/lib/hooks/useUniqueId";
-import { Card, Chip, Info, KIND_COLORS, KIND_NAMES, LabelWithInfo } from "@/components/kit";
+import { Card, Chip, Info, KIND_COLORS, KIND_DESCRIPTIONS, KIND_NAMES, LabelWithInfo } from "@/components/kit";
 
 /*
   The cards on a data source's page that are SQLDesk's settings about the
@@ -123,18 +123,11 @@ export function poolIsOn(settings, pool) {
   return !!(settings.query_slots || settings.query_slots === 0 || settings.query_pool);
 }
 
-const KIND_INFO = {
-  interactive: "People at a dashboard or the editor. First in line: the others leave their slots alone.",
-  scheduled: "Scheduled refreshes. Capped so a burst of refreshes cannot crowd people out.",
-  notebook: "Notebook SQL cells.",
-  mcp: "AI clients. They only use slots nobody else needs, and never more than a quarter.",
-};
-
-/** "Always has 4 · up to all 8", or "Spare slots only · up to 2" for a kind with nothing held back. */
+/** "Guaranteed 4 · up to all 8 when free", or "Nothing guaranteed · up to 2 when free". */
 export function shareLine(floor, ceiling, limit) {
-  const most = ceiling || limit;
-  const upTo = most >= limit ? `up to all ${limit}` : `up to ${most}`;
-  return floor ? `Always has ${floor} · ${upTo}` : `Spare slots only · ${upTo}`;
+  const most = ceiling === null || ceiling === undefined ? limit : ceiling;
+  const upTo = most >= limit ? `up to all ${limit} when free` : `up to ${most} when free`;
+  return floor ? `Guaranteed ${floor} · ${upTo}` : `Nothing guaranteed · ${upTo}`;
 }
 
 function Shares({ pool }) {
@@ -148,14 +141,14 @@ function Shares({ pool }) {
           info={
             <>
               <p>
-                Each kind of work always has some slots, and can use more when they are free. The kinds are in order:
-                people first, then schedules, notebooks and AI clients.
+                Each kind of work is guaranteed a share of the pool, and any free slot can be used by whoever asks, in
+                priority order: people, then schedules, notebooks and AI clients.
               </p>
               <p>
-                A kind may borrow spare slots, but never the ones held for a kind above it. Nothing already running is
+                The one rule: a query never takes a slot still guaranteed to a kind above it. Nothing already running is
                 stopped.
               </p>
-              <p>The split is the same for every pool.</p>
+              <p>The shares are set for every pool on Admin › Query Pools.</p>
             </>
           }
         >
@@ -168,7 +161,7 @@ function Shares({ pool }) {
         return (
           <div className="ds-shares__row" key={kind}>
             <span>
-              <LabelWithInfo info={KIND_INFO[kind]}>{KIND_NAMES[kind]}</LabelWithInfo>
+              <LabelWithInfo info={KIND_DESCRIPTIONS[kind]}>{KIND_NAMES[kind]}</LabelWithInfo>
             </span>
             <span className="ds-shares__bar" aria-hidden="true">
               <span style={{ width: `${(100 * most) / limit}%`, background: KIND_COLORS[kind], opacity: 0.25 }} />

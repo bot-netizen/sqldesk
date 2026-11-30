@@ -2,7 +2,7 @@ import React from "react";
 import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
 
-import QueryPools, { holdersLine, hourOf, stateOf } from "./QueryPools";
+import QueryPools, { holdersLine, hourOf, shareExample, stateOf } from "./QueryPools";
 import { axios } from "@/services/axios";
 
 /*
@@ -35,11 +35,22 @@ function pool(overrides) {
   };
 }
 
-async function render(pools, shared = []) {
+const GUARANTEES = [
+  { kind: "interactive", percent: 50 },
+  { kind: "scheduled", percent: 25 },
+  { kind: "notebook", percent: 10 },
+  { kind: "mcp", percent: 0 },
+];
+
+async function render(pools, shared = [], guarantees = GUARANTEES, setIn = "default") {
   jest
     .spyOn(axios, "get")
     .mockImplementation((url) =>
-      Promise.resolve(url === "api/admin/query_pools/shared" ? { pools: shared, default_slots: 8 } : { pools })
+      Promise.resolve(
+        url === "api/admin/query_pools/shared"
+          ? { pools: shared, default_slots: 8, guarantees, guarantees_set_in: setIn }
+          : { pools }
+      )
     );
   let wrapper;
   await act(async () => {
@@ -214,5 +225,78 @@ describe("changing pools on the page", () => {
         .simulate("click");
     });
     expect(post).toHaveBeenCalledWith("api/admin/query_pools/shared", { name: "reporting", slots: 8 });
+  });
+});
+
+describe("how every pool is shared", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("each kind is always given its share, and may reach what the kinds above leave", () => {
+    expect(shareExample(GUARANTEES, 8)).toEqual([
+      { kind: "interactive", always: 4, upTo: 8 },
+      { kind: "scheduled", always: 2, upTo: 4 },
+      { kind: "notebook", always: 0, upTo: 2 },
+      { kind: "mcp", always: 0, upTo: 2 },
+    ]);
+  });
+
+  test("the guarantees are changed here and saved for every pool", async () => {
+    const post = jest.spyOn(axios, "post").mockResolvedValue({});
+    const wrapper = await render([pool()]);
+    const card = () => wrapper.find('[data-test="Guarantees"]').hostNodes();
+
+    expect(card().find('[data-test="Guarantee-interactive"]').hostNodes().text()).toContain("always 4");
+    await act(async () => {
+      card()
+        .find('[data-test="Guarantee-mcp"]')
+        .hostNodes()
+        .find("input")
+        .simulate("change", { target: { value: "5" } });
+    });
+    wrapper.update();
+    expect(card().text()).toContain("Guaranteed in all: 90%");
+    await act(async () => {
+      card()
+        .find("button")
+        .filterWhere((b) => b.text() === "Save")
+        .simulate("click");
+    });
+    expect(post).toHaveBeenCalledWith("api/admin/query_pools/guarantees", {
+      interactive: 50,
+      scheduled: 25,
+      notebook: 10,
+      mcp: 5,
+    });
+  });
+
+  test("more than 100% in all cannot be saved", async () => {
+    const wrapper = await render([pool()]);
+    const card = () => wrapper.find('[data-test="Guarantees"]').hostNodes();
+
+    await act(async () => {
+      card()
+        .find('[data-test="Guarantee-scheduled"]')
+        .hostNodes()
+        .find("input")
+        .simulate("change", { target: { value: "60" } });
+    });
+    wrapper.update();
+    expect(card().text()).toContain("Together 120%: at most 100%.");
+    expect(
+      card()
+        .find("button")
+        .filterWhere((b) => b.text() === "Save")
+        .prop("disabled")
+    ).toBe(true);
+  });
+
+  test("set by the deployment, they are shown and not changed here", async () => {
+    const wrapper = await render([pool()], [], GUARANTEES, "deployment");
+    const card = wrapper.find('[data-test="Guarantees"]').hostNodes();
+
+    expect(card.text()).toContain("set by the deployment");
+    expect(card.find("input").first().prop("disabled")).toBe(true);
   });
 });

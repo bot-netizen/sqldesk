@@ -24,3 +24,11 @@ export const KIND_NAMES = {
 /* The one colour a single-series chart or meter draws in. */
 export const DATA_INK = SERIES[6];
 export const DATA_INK_LIGHT = "#a7dbe4";
+
+/* What each kind of work is, for the "i" beside it. */
+export const KIND_DESCRIPTIONS = {
+  interactive: "People at a dashboard or in the query editor. First in line.",
+  scheduled: "Scheduled refreshes of queries and dashboards.",
+  notebook: "SQL cells in notebooks.",
+  mcp: "AI clients, over MCP. Last in line: they use what nobody above them needs.",
+};
