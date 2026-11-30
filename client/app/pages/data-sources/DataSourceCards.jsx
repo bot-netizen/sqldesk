@@ -9,6 +9,7 @@ import Switch from "antd/lib/switch";
 
 import Link from "@/components/Link";
 import { useUniqueId } from "@/lib/hooks/useUniqueId";
+import { shareExample, sharingFor } from "@/components/data-sources/poolSharing";
 import { Card, Chip, Info, KIND_COLORS, KIND_DESCRIPTIONS, KIND_NAMES, LabelWithInfo } from "@/components/kit";
 
 /*
@@ -18,7 +19,6 @@ import { Card, Chip, Info, KIND_COLORS, KIND_DESCRIPTIONS, KIND_NAMES, LabelWith
   connection in one go.
 */
 
-const KINDS = ["interactive", "scheduled", "notebook", "mcp"];
 
 function Field({ label, help, info, wide, children }) {
   const id = useUniqueId("ds-field");
@@ -130,13 +130,16 @@ export function shareLine(floor, ceiling, limit) {
   return floor ? `Guaranteed ${floor} · ${upTo}` : `Nothing guaranteed · ${upTo}`;
 }
 
-function Shares({ pool }) {
-  const [open, setOpen] = useState(false);
-  const features = pool.features || {};
-  const { limit } = pool;
-  const guaranteed = KINDS.filter((kind) => features[kind])
-    .map((kind) => `${KIND_NAMES[kind]} ${features[kind].floor || 0}`)
-    .join(" · ");
+/**
+ * How the chosen pool's slots are shared: worked out here from its size and
+ * its sharing, so it shows the moment the pool is switched on or another is
+ * chosen -- before a save, and the same on every data source.
+ */
+function Shares({ size, guarantees, own }) {
+  const [open, setOpen] = useState(true);
+  const rows = shareExample(guarantees, size);
+  const limit = size;
+  const guaranteed = rows.map((row) => `${KIND_NAMES[row.kind] || row.kind} ${row.always}`).join(" · ");
   return (
     <div className="ds-shares" data-test="PoolShares">
       <button
@@ -147,7 +150,7 @@ function Shares({ pool }) {
       >
         <span aria-hidden="true">{open ? "▾" : "▸"}</span>
         <span>
-          <strong>{pool.guarantees_own ? "Shared its own way" : "Shared the default way"}</strong>
+          <strong>{own ? "Shared its own way" : "Shared the default way"}</strong>
           <span className="kit-hint"> · guaranteed: {guaranteed}</span>
         </span>
       </button>
@@ -173,22 +176,18 @@ function Shares({ pool }) {
               How the {limit} slots are shared
             </LabelWithInfo>
           </div>
-          {KINDS.filter((kind) => features[kind]).map((kind) => {
-            const { floor, ceiling } = features[kind];
-            const most = ceiling || limit;
-            return (
-              <div className="ds-shares__row" key={kind}>
-                <span>
-                  <LabelWithInfo info={KIND_DESCRIPTIONS[kind]}>{KIND_NAMES[kind]}</LabelWithInfo>
-                </span>
-                <span className="ds-shares__bar" aria-hidden="true">
-                  <span style={{ width: `${(100 * most) / limit}%`, background: KIND_COLORS[kind], opacity: 0.25 }} />
-                  <span style={{ width: `${(100 * (floor || 0)) / limit}%`, background: KIND_COLORS[kind] }} />
-                </span>
-                <span className="kit-hint">{shareLine(floor, ceiling, limit)}</span>
-              </div>
-            );
-          })}
+          {rows.map(({ kind, always, upTo }) => (
+            <div className="ds-shares__row" key={kind}>
+              <span>
+                <LabelWithInfo info={KIND_DESCRIPTIONS[kind]}>{KIND_NAMES[kind]}</LabelWithInfo>
+              </span>
+              <span className="ds-shares__bar" aria-hidden="true">
+                <span style={{ width: `${(100 * upTo) / limit}%`, background: KIND_COLORS[kind], opacity: 0.25 }} />
+                <span style={{ width: `${(100 * always) / limit}%`, background: KIND_COLORS[kind] }} />
+              </span>
+              <span className="kit-hint">{shareLine(always, upTo, limit)}</span>
+            </div>
+          ))}
           <Link href="admin/query_pools" className="ds-shares__link">
             Change how this pool is shared on Admin › Query Pools
           </Link>
@@ -198,11 +197,30 @@ function Shares({ pool }) {
   );
 }
 
-Shares.propTypes = { pool: PropTypes.object.isRequired }; // eslint-disable-line react/forbid-prop-types
+Shares.propTypes = {
+  size: PropTypes.number.isRequired,
+  guarantees: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string, percent: PropTypes.number })).isRequired,
+  own: PropTypes.bool,
+};
+Shares.defaultProps = { own: false };
 
 const OWN = "";
 
-export function PoolCard({ settings, pool, shared, defaultSlots, onChange }) {
+/** The chosen pool's name, size and sharing, as the form stands now. */
+export function chosenPool(dataSourceId, settings, shared, defaultSlots, sharing) {
+  const chosen = settings.query_pool || OWN;
+  const name = chosen || `ds:${dataSourceId}`;
+  const sharedPool = chosen ? (shared || []).find((one) => one.name === chosen) : null;
+  let size;
+  if (chosen) {
+    size = sharedPool ? sharedPool.slots : defaultSlots;
+  } else {
+    size = settings.query_slots === null || settings.query_slots === undefined ? defaultSlots : settings.query_slots;
+  }
+  return { name, size, ...sharingFor(name, sharing) };
+}
+
+export function PoolCard({ dataSourceId, settings, pool, shared, defaultSlots, sharing, onChange }) {
   const on = poolIsOn(settings, pool);
   const chosen = settings.query_pool || OWN;
   const sharedPool = chosen ? (shared || []).find((one) => one.name === chosen) : null;
@@ -313,19 +331,38 @@ export function PoolCard({ settings, pool, shared, defaultSlots, onChange }) {
           )}
         </div>
       )}
-      {on && pool && pool.limit ? <Shares pool={pool} /> : null}
+      {on && <PoolBreakdown chosen={chosenPool(dataSourceId, settings, shared, defaultSlots, sharing)} />}
     </Card>
   );
 }
+
+/** Under the pool: how its slots are shared, or that it is stopped. */
+function PoolBreakdown({ chosen }) {
+  if (!chosen.guarantees.length) {
+    return null;
+  }
+  if (chosen.size === 0) {
+    return (
+      <div className="ds-shares" data-test="PoolShares">
+        <strong>Stopped:</strong> <span className="kit-hint">0 slots, so nothing new runs on this pool.</span>
+      </div>
+    );
+  }
+  return <Shares size={chosen.size} guarantees={chosen.guarantees} own={chosen.own} />;
+}
+
+PoolBreakdown.propTypes = { chosen: PropTypes.object.isRequired }; // eslint-disable-line react/forbid-prop-types
 
 PoolCard.propTypes = {
   settings: SettingsType.isRequired,
   pool: PropTypes.object, // eslint-disable-line react/forbid-prop-types
   shared: PropTypes.arrayOf(PropTypes.object), // eslint-disable-line react/forbid-prop-types
   defaultSlots: PropTypes.number,
+  dataSourceId: PropTypes.oneOfType([PropTypes.number, PropTypes.string]).isRequired,
+  sharing: PropTypes.shape({ guarantees: PropTypes.array, byPool: PropTypes.object }), // eslint-disable-line react/forbid-prop-types
   onChange: PropTypes.func.isRequired,
 };
-PoolCard.defaultProps = { pool: null, shared: null, defaultSlots: 8 };
+PoolCard.defaultProps = { pool: null, shared: null, defaultSlots: 8, sharing: null };
 
 /** What this data source's engine can do for cost, and why not where it cannot. */
 export function costSupport(dataSource) {

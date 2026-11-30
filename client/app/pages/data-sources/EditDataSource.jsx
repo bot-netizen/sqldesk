@@ -304,6 +304,8 @@ export function DataSourceLayout({
           <GroupsCard dataSource={dataSource} groupNames={groupNames} />
           <QueuesCard settings={settings} onChange={onSettingsChange} />
           <PoolCard
+            dataSourceId={dataSource.id}
+            sharing={{ guarantees: shared.guarantees || [], byPool: shared.by_pool || {} }}
             settings={settings}
             pool={pool}
             shared={shared.pools}

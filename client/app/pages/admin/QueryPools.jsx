@@ -9,6 +9,7 @@ import InputNumber from "antd/lib/input-number";
 import Layout from "@/components/admin/Layout";
 import Link from "@/components/Link";
 import { usePoolOverview } from "@/components/data-sources/PoolUsage";
+import { shareExample } from "@/components/data-sources/poolSharing";
 import { axios } from "@/services/axios";
 import notification from "@/services/notification";
 import {
@@ -462,19 +463,7 @@ SharedPools.propTypes = {
 };
 SharedPools.defaultProps = { shared: null };
 
-/**
- * What each kind is always given in a pool of `size`, and the most it can
- * reach when slots are free: what the guarantees above it leave.
- */
-export function shareExample(guarantees, size) {
-  let above = 0;
-  return guarantees.map(({ kind, percent }) => {
-    const always = Math.floor(((percent || 0) * size) / 100);
-    const upTo = Math.max(0, size - above);
-    above += always;
-    return { kind, always, upTo };
-  });
-}
+export { shareExample };
 
 const SHARING_INFO = (
   <>

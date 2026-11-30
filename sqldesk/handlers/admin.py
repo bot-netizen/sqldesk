@@ -253,6 +253,12 @@ def admin_shared_pools():
             # How every pool is shared, in priority order, and where that is set.
             "guarantees": [{"kind": kind, "percent": made.get(kind, 0)} for kind in pools.GUARANTEES],
             "guarantees_set_in": set_in,
+            # The pools shared their own way, so a page can draw any pool's
+            # split before it is saved.
+            "by_pool": {
+                name: [{"kind": kind, "percent": int(own.get(kind, 0))} for kind in pools.GUARANTEES]
+                for name, own in (pools.config().get("by_pool") or {}).items()
+            },
         }
     )
 

@@ -180,11 +180,22 @@ describe("a data source's page", () => {
     refused_last_hour: 0,
   };
 
-  async function render(dataSource, pools, shared = []) {
+  const DEFAULT_SHARING = [
+    { kind: "interactive", percent: 50 },
+    { kind: "scheduled", percent: 25 },
+    { kind: "notebook", percent: 10 },
+    { kind: "mcp", percent: 0 },
+  ];
+
+  async function render(dataSource, pools, shared = [], byPool = {}) {
     jest
       .spyOn(axios, "get")
       .mockImplementation((url) =>
-        Promise.resolve(url === "api/admin/query_pools/shared" ? { pools: shared, default_slots: 8 } : { pools })
+        Promise.resolve(
+          url === "api/admin/query_pools/shared"
+            ? { pools: shared, default_slots: 8, guarantees: DEFAULT_SHARING, by_pool: byPool }
+            : { pools }
+        )
       );
     const props = {
       dataSource,
@@ -219,13 +230,13 @@ describe("a data source's page", () => {
     expect(wrapper.find("input#host").prop("value")).toBe("trino");
     expect(text).toContain("admin");
     expect(text).toContain("View only");
-    // One line until opened: how it is shared, and what each kind is guaranteed.
+    // Open below the pool: how it is shared, and what each kind is guaranteed.
     const shares = () => wrapper.find('[data-test="PoolShares"]').hostNodes();
     expect(shares().text()).toContain("Shared the default way");
     expect(shares().text()).toContain("People 4");
-    expect(shares().text()).not.toContain("How the 8 slots are shared");
-    shares().find("button.ds-shares__toggle").simulate("click");
     expect(shares().text()).toContain("How the 8 slots are shared");
+    shares().find("button.ds-shares__toggle").simulate("click");
+    expect(shares().text()).not.toContain("How the 8 slots are shared");
     expect(wrapper.find('[data-test="DataSourceRightNow"]').hostNodes().text()).toContain("of 8 slots in use");
     expect(wrapper.find('[data-test="DataSourceCost"]').hostNodes()).toHaveLength(1);
     expect(wrapper.find('[data-test="PricePerTbRead"]').hostNodes()).toHaveLength(1);
@@ -281,6 +292,43 @@ describe("a data source's page", () => {
 
     expect(card.text()).toContain("one extra round trip");
     expect(card.text()).toContain("an extra round trip an agent doesn’t notice");
+  });
+
+  it("switching a pool on shows its breakdown at once, before any save", async () => {
+    const { wrapper } = await render(source({}), []);
+    expect(wrapper.find('[data-test="PoolShares"]').hostNodes()).toHaveLength(0);
+
+    wrapper.setProps({ settings: { ...initialSettings(source({})), pool_enabled: true, query_slots: 12 } });
+    wrapper.update();
+    const shares = wrapper.find('[data-test="PoolShares"]').hostNodes();
+    expect(shares.text()).toContain("How the 12 slots are shared");
+    expect(shares.text()).toContain("Guaranteed 6 · up to all 12 when free");
+  });
+
+  it("choosing a shared pool shows that pool's size and its own sharing", async () => {
+    const agents = [
+      { kind: "interactive", percent: 20 },
+      { kind: "scheduled", percent: 10 },
+      { kind: "notebook", percent: 0 },
+      { kind: "mcp", percent: 50 },
+    ];
+    const { wrapper } = await render(
+      source({ pool_enabled: true, query_pool: "agents" }),
+      [],
+      [{ name: "agents", slots: 10, set_in: "app", data_sources: [] }],
+      { agents }
+    );
+    const shares = wrapper.find('[data-test="PoolShares"]').hostNodes();
+
+    expect(shares.text()).toContain("Shared its own way");
+    expect(shares.text()).toContain("How the 10 slots are shared");
+    expect(shares.text()).toContain("Guaranteed 5 · up to 7 when free");
+  });
+
+  it("a pool at 0 slots says it is stopped instead", async () => {
+    const { wrapper } = await render(source({ pool_enabled: true, query_slots: 0 }), []);
+
+    expect(wrapper.find('[data-test="PoolShares"]').hostNodes().text()).toContain("Stopped");
   });
 
   it("an own pool's slots say what empty means: the default", async () => {

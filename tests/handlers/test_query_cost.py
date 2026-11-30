@@ -410,6 +410,11 @@ class TestSharedPoolsOnTheAdminPage(BaseTestCase):
         made, set_in = pools.guarantees("ds:{}".format(self.factory.data_source.id))
         self.assertEqual(("pool", 50), (set_in, made["mcp"]))
         self.assertEqual("default", pools.guarantees()[1])
+        # Listed for the pages, so they can draw the split before a save.
+        listed = self.make_request("get", "/api/admin/query_pools/shared", user=self.admin, org=False).json
+        self.assertEqual(
+            {"kind": "mcp", "percent": 50}, listed["by_pool"]["ds:{}".format(self.factory.data_source.id)][3]
+        )
 
         self.post(
             "/api/admin/query_pools/guarantees", {"pool": "ds:{}".format(self.factory.data_source.id), "reset": True}
