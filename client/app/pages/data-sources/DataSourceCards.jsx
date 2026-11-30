@@ -1,5 +1,5 @@
 import { map } from "lodash";
-import React from "react";
+import React, { useState } from "react";
 import PropTypes from "prop-types";
 import Checkbox from "antd/lib/checkbox";
 import Input from "antd/lib/input";
@@ -131,46 +131,69 @@ export function shareLine(floor, ceiling, limit) {
 }
 
 function Shares({ pool }) {
+  const [open, setOpen] = useState(false);
   const features = pool.features || {};
   const { limit } = pool;
+  const guaranteed = KINDS.filter((kind) => features[kind])
+    .map((kind) => `${KIND_NAMES[kind]} ${features[kind].floor || 0}`)
+    .join(" · ");
   return (
     <div className="ds-shares" data-test="PoolShares">
-      <div className="ds-shares__title">
-        <LabelWithInfo
-          title="How the slots are shared"
-          info={
-            <>
-              <p>
-                Each kind of work is guaranteed a share of the pool, and any free slot can be used by whoever asks, in
-                priority order: people, then schedules, notebooks and AI clients.
-              </p>
-              <p>
-                The one rule: a query never takes a slot still guaranteed to a kind above it. Nothing already running is
-                stopped.
-              </p>
-              <p>The shares are set for every pool on Admin › Query Pools.</p>
-            </>
-          }
-        >
-          How the {limit} slots are shared
-        </LabelWithInfo>
-      </div>
-      {KINDS.filter((kind) => features[kind]).map((kind) => {
-        const { floor, ceiling } = features[kind];
-        const most = ceiling || limit;
-        return (
-          <div className="ds-shares__row" key={kind}>
-            <span>
-              <LabelWithInfo info={KIND_DESCRIPTIONS[kind]}>{KIND_NAMES[kind]}</LabelWithInfo>
-            </span>
-            <span className="ds-shares__bar" aria-hidden="true">
-              <span style={{ width: `${(100 * most) / limit}%`, background: KIND_COLORS[kind], opacity: 0.25 }} />
-              <span style={{ width: `${(100 * (floor || 0)) / limit}%`, background: KIND_COLORS[kind] }} />
-            </span>
-            <span className="kit-hint">{shareLine(floor, ceiling, limit)}</span>
+      <button
+        type="button"
+        className="ds-shares__toggle"
+        aria-expanded={open ? "true" : "false"}
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+        <span>
+          <strong>{pool.guarantees_own ? "Shared its own way" : "Shared the default way"}</strong>
+          <span className="kit-hint"> · guaranteed: {guaranteed}</span>
+        </span>
+      </button>
+      {open && (
+        <div className="ds-shares__body">
+          <div className="ds-shares__title">
+            <LabelWithInfo
+              title="How the slots are shared"
+              info={
+                <>
+                  <p>
+                    Each kind of work is guaranteed a share of the pool, and any free slot can be used by whoever asks,
+                    in priority order: people, then schedules, notebooks and AI clients.
+                  </p>
+                  <p>
+                    The one rule: a query never takes a slot still guaranteed to a kind above it. Nothing already
+                    running is stopped.
+                  </p>
+                  <p>Set on Admin › Query Pools: a default for every pool, or a pool’s own.</p>
+                </>
+              }
+            >
+              How the {limit} slots are shared
+            </LabelWithInfo>
           </div>
-        );
-      })}
+          {KINDS.filter((kind) => features[kind]).map((kind) => {
+            const { floor, ceiling } = features[kind];
+            const most = ceiling || limit;
+            return (
+              <div className="ds-shares__row" key={kind}>
+                <span>
+                  <LabelWithInfo info={KIND_DESCRIPTIONS[kind]}>{KIND_NAMES[kind]}</LabelWithInfo>
+                </span>
+                <span className="ds-shares__bar" aria-hidden="true">
+                  <span style={{ width: `${(100 * most) / limit}%`, background: KIND_COLORS[kind], opacity: 0.25 }} />
+                  <span style={{ width: `${(100 * (floor || 0)) / limit}%`, background: KIND_COLORS[kind] }} />
+                </span>
+                <span className="kit-hint">{shareLine(floor, ceiling, limit)}</span>
+              </div>
+            );
+          })}
+          <Link href="admin/query_pools" className="ds-shares__link">
+            Change how this pool is shared on Admin › Query Pools
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

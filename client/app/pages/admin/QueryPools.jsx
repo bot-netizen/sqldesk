@@ -476,56 +476,42 @@ export function shareExample(guarantees, size) {
   });
 }
 
-/** How every pool is shared: one guaranteed percentage per kind, in priority order. */
-function Guarantees({ guarantees, setIn, size, onChanged }) {
+const SHARING_INFO = (
+  <>
+    <p>Each kind of work is guaranteed a share of the pool. Free slots go to whoever asks, in the order below.</p>
+    <p>
+      The one rule: a query never takes a slot still guaranteed to a kind above it. People can use what schedules are
+      guaranteed while schedules are quiet; an AI client never uses what people are guaranteed. Nothing already running
+      is stopped.
+    </p>
+  </>
+);
+
+function saveGuarantees(made, pool) {
+  return axios.post(
+    "api/admin/query_pools/guarantees",
+    made.reduce((body, g) => ({ ...body, [g.kind]: g.percent || 0 }), pool ? { pool } : {})
+  );
+}
+
+function failed(error, fallback) {
+  notification.error((error.response && error.response.data && error.response.data.message) || fallback);
+}
+
+/** "People 50% · Schedules 25% · Notebooks 10% · AI clients 0%" */
+export function sharingLine(guarantees) {
+  return guarantees.map((g) => `${KIND_NAMES[g.kind] || g.kind} ${g.percent || 0}%`).join(" · ");
+}
+
+/** The rows: one guaranteed percentage per kind, in priority order, with an example for a pool of `size`. */
+function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
   const [made, setMade] = useState(guarantees);
-  const [saving, setSaving] = useState(false);
   useEffect(() => setMade(guarantees), [guarantees]);
   const total = sumBy(made, (g) => g.percent || 0);
   const changed = made.some((g, i) => g.percent !== guarantees[i].percent);
-  const locked = setIn === "deployment";
   const example = shareExample(made, size);
-  const save = () => {
-    setSaving(true);
-    axios
-      .post(
-        "api/admin/query_pools/guarantees",
-        made.reduce((body, g) => ({ ...body, [g.kind]: g.percent || 0 }), {})
-      )
-      .then(() => {
-        notification.success("Saved. Every pool is shared this way now.");
-        onChanged();
-      })
-      .catch((error) =>
-        notification.error((error.response && error.response.data && error.response.data.message) || "Could not save.")
-      )
-      .finally(() => setSaving(false));
-  };
   return (
-    <Card
-      title={
-        <LabelWithInfo
-          title="How every pool is shared"
-          info={
-            <>
-              <p>
-                Each kind of work is guaranteed a share of every pool. Free slots go to whoever asks, in the order
-                below.
-              </p>
-              <p>
-                The one rule: a query never takes a slot still guaranteed to a kind above it. People can use what
-                schedules are guaranteed while schedules are quiet; an AI client never uses what people are guaranteed.
-                Nothing already running is stopped.
-              </p>
-            </>
-          }
-        >
-          How every pool is shared
-        </LabelWithInfo>
-      }
-      aside={locked ? "set by the deployment (SQLDESK_QUERY_POOL_SHARES)" : null}
-      data-test="Guarantees"
-    >
+    <>
       <AlignedRows
         columns="minmax(0, 1.4fr) 150px minmax(0, 1.4fr)"
         header={["In priority order", "Guaranteed", `In a pool of ${size}`]}
@@ -560,12 +546,69 @@ function Guarantees({ guarantees, setIn, size, onChanged }) {
             ? `Together ${total}%: at most 100%.`
             : `Guaranteed in all: ${total}%. The other ${100 - total}% goes to whoever asks first.`}
         </span>
-        {!locked && (
-          <Button type="primary" onClick={save} loading={saving} disabled={!changed || total > 100}>
-            Save
-          </Button>
-        )}
+        <span className="query-pools-actions">
+          {extra}
+          {!locked && (
+            <Button type="primary" onClick={() => onSave(made)} loading={saving} disabled={!changed || total > 100}>
+              Save
+            </Button>
+          )}
+        </span>
       </div>
+    </>
+  );
+}
+
+SharingEditor.propTypes = {
+  guarantees: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string, percent: PropTypes.number })).isRequired,
+  size: PropTypes.number.isRequired,
+  locked: PropTypes.bool,
+  saving: PropTypes.bool,
+  onSave: PropTypes.func.isRequired,
+  extra: PropTypes.node,
+};
+SharingEditor.defaultProps = { locked: false, saving: false, extra: null };
+
+/** The default: how a pool is shared unless it has its own. */
+function Guarantees({ guarantees, setIn, size, onChanged }) {
+  const [saving, setSaving] = useState(false);
+  const save = (made) => {
+    setSaving(true);
+    saveGuarantees(made)
+      .then(() => {
+        notification.success("Saved. Every pool without its own sharing follows it now.");
+        onChanged();
+      })
+      .catch((error) => failed(error, "Could not save."))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <Card
+      title={
+        <LabelWithInfo
+          title="Default sharing"
+          info={
+            <>
+              {SHARING_INFO}
+              <p>A pool can be shared its own way instead: select it in the list, and open “How it is shared”.</p>
+            </>
+          }
+        >
+          Default sharing
+        </LabelWithInfo>
+      }
+      aside={
+        setIn === "deployment" ? "set by the deployment (SQLDESK_QUERY_POOL_SHARES)" : "for every pool without its own"
+      }
+      data-test="Guarantees"
+    >
+      <SharingEditor
+        guarantees={guarantees}
+        size={size}
+        locked={setIn === "deployment"}
+        saving={saving}
+        onSave={save}
+      />
     </Card>
   );
 }
@@ -577,6 +620,85 @@ Guarantees.propTypes = {
   onChanged: PropTypes.func.isRequired,
 };
 Guarantees.defaultProps = { setIn: "default", size: 8 };
+
+/** How the selected pool is shared: a line when closed, the rows when opened. */
+function PoolSharing({ pool, onChanged }) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const guarantees = pool.guarantees || [];
+  if (!guarantees.length || !pool.limit) {
+    return null;
+  }
+  const name = displayName(pool);
+  const save = (made) => {
+    setSaving(true);
+    saveGuarantees(made, pool.name)
+      .then(() => {
+        notification.success(`${name} is shared its own way now.`);
+        onChanged();
+      })
+      .catch((error) => failed(error, "Could not save."))
+      .finally(() => setSaving(false));
+  };
+  const reset = () => {
+    setSaving(true);
+    axios
+      .post("api/admin/query_pools/guarantees", { pool: pool.name, reset: true })
+      .then(() => {
+        notification.success(`${name} follows the default sharing again.`);
+        onChanged();
+      })
+      .catch((error) => failed(error, "Could not reset."))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <Card
+      title={
+        <LabelWithInfo title="How a pool is shared" info={SHARING_INFO}>
+          How {name} is shared
+        </LabelWithInfo>
+      }
+      aside={
+        <Chip tone={pool.guarantees_own ? "accent" : "neutral"}>{pool.guarantees_own ? "Its own" : "Default"}</Chip>
+      }
+      data-test="PoolSharing"
+    >
+      <button
+        type="button"
+        className="query-pools-disclosure"
+        aria-expanded={open ? "true" : "false"}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="query-pools-disclosure__caret" aria-hidden="true">
+          {open ? "▾" : "▸"}
+        </span>
+        <span>{sharingLine(guarantees)}</span>
+      </button>
+      {open && (
+        <div className="query-pools-disclosure__body">
+          <SharingEditor
+            guarantees={guarantees}
+            size={pool.limit}
+            saving={saving}
+            onSave={save}
+            extra={
+              pool.guarantees_own ? (
+                <Button onClick={reset} disabled={saving}>
+                  Use the default
+                </Button>
+              ) : null
+            }
+          />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+PoolSharing.propTypes = {
+  pool: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  onChanged: PropTypes.func.isRequired,
+};
 
 const INFO = {
   inUse: "Queries running now in pools that have a limit, out of all their slots together.",
@@ -717,6 +839,7 @@ export default function QueryPools() {
                   </div>
                 )}
               </Card>
+              {selected && <PoolSharing key={selected.name} pool={selected} onChanged={changed} />}
               <SharedPools shared={shared && shared.pools} onChanged={changed} />
               {shared && shared.guarantees && (
                 <Guarantees

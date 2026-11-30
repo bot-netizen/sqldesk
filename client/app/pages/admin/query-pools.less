@@ -136,4 +136,31 @@
     color: var(--color-critical);
     font-weight: 600;
   }
+
+  // A pool's sharing, closed to one line until somebody opens it.
+  .query-pools-disclosure {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: baseline;
+    gap: @sp-3;
+    width: 100%;
+    font-size: 13px;
+    color: var(--color-text);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--color-action-border);
+      outline-offset: 2px;
+    }
+  }
+
+  .query-pools-disclosure__caret {
+    color: var(--color-text-muted);
+    width: 10px;
+  }
+
+  .query-pools-disclosure__body {
+    margin-top: @sp-4;
+  }
 }

@@ -217,7 +217,13 @@ describe("a data source's page", () => {
     expect(wrapper.find("input#host").prop("value")).toBe("trino");
     expect(text).toContain("admin");
     expect(text).toContain("View only");
-    expect(wrapper.find('[data-test="PoolShares"]').hostNodes().text()).toContain("How the 8 slots are shared");
+    // One line until opened: how it is shared, and what each kind is guaranteed.
+    const shares = () => wrapper.find('[data-test="PoolShares"]').hostNodes();
+    expect(shares().text()).toContain("Shared the default way");
+    expect(shares().text()).toContain("People 4");
+    expect(shares().text()).not.toContain("How the 8 slots are shared");
+    shares().find("button.ds-shares__toggle").simulate("click");
+    expect(shares().text()).toContain("How the 8 slots are shared");
     expect(wrapper.find('[data-test="DataSourceRightNow"]').hostNodes().text()).toContain("of 8 slots in use");
     expect(wrapper.find('[data-test="DataSourceCost"]').hostNodes()).toHaveLength(1);
     expect(wrapper.find('[data-test="PricePerTbRead"]').hostNodes()).toHaveLength(1);

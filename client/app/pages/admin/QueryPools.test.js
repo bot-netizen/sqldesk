@@ -2,7 +2,7 @@ import React from "react";
 import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
 
-import QueryPools, { holdersLine, hourOf, shareExample, stateOf } from "./QueryPools";
+import QueryPools, { holdersLine, hourOf, shareExample, sharingLine, stateOf } from "./QueryPools";
 import { axios } from "@/services/axios";
 
 /*
@@ -298,5 +298,80 @@ describe("how every pool is shared", () => {
 
     expect(card.text()).toContain("set by the deployment");
     expect(card.find("input").first().prop("disabled")).toBe(true);
+  });
+});
+
+describe("a pool shared its own way", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const agents = [
+    { kind: "interactive", percent: 20 },
+    { kind: "scheduled", percent: 10 },
+    { kind: "notebook", percent: 0 },
+    { kind: "mcp", percent: 50 },
+  ];
+
+  test("is one line until opened, and says whether it is the default", async () => {
+    const wrapper = await render([pool({ guarantees: GUARANTEES, guarantees_own: false })]);
+    const section = wrapper.find('[data-test="PoolSharing"]').hostNodes();
+
+    expect(section.text()).toContain("How warehouse is shared");
+    expect(section.text()).toContain("Default");
+    expect(section.text()).toContain(sharingLine(GUARANTEES));
+    expect(section.find('[data-test="Guarantee-mcp"]')).toHaveLength(0);
+  });
+
+  test("opened, it is changed for this pool alone", async () => {
+    const post = jest.spyOn(axios, "post").mockResolvedValue({});
+    const wrapper = await render([pool({ guarantees: GUARANTEES, guarantees_own: false })]);
+    const section = () => wrapper.find('[data-test="PoolSharing"]').hostNodes();
+
+    await act(async () => {
+      section().find("button.query-pools-disclosure").simulate("click");
+    });
+    wrapper.update();
+    await act(async () => {
+      section()
+        .find('[data-test="Guarantee-mcp"]')
+        .hostNodes()
+        .find("input")
+        .simulate("change", { target: { value: "15" } });
+    });
+    wrapper.update();
+    await act(async () => {
+      section()
+        .find("button")
+        .filterWhere((b) => b.text() === "Save")
+        .simulate("click");
+    });
+    expect(post).toHaveBeenCalledWith("api/admin/query_pools/guarantees", {
+      pool: "warehouse",
+      interactive: 50,
+      scheduled: 25,
+      notebook: 10,
+      mcp: 15,
+    });
+  });
+
+  test("a pool with its own can go back to the default", async () => {
+    const post = jest.spyOn(axios, "post").mockResolvedValue({});
+    const wrapper = await render([pool({ guarantees: agents, guarantees_own: true })]);
+    const section = () => wrapper.find('[data-test="PoolSharing"]').hostNodes();
+
+    expect(section().text()).toContain("Its own");
+    expect(section().text()).toContain("AI clients 50%");
+    await act(async () => {
+      section().find("button.query-pools-disclosure").simulate("click");
+    });
+    wrapper.update();
+    await act(async () => {
+      section()
+        .find("button")
+        .filterWhere((b) => b.text() === "Use the default")
+        .simulate("click");
+    });
+    expect(post).toHaveBeenCalledWith("api/admin/query_pools/guarantees", { pool: "warehouse", reset: true });
   });
 });

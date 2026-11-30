@@ -254,6 +254,34 @@
     color: var(--color-text-muted);
   }
 
+  // Closed to one line until somebody opens it.
+  &__toggle {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: baseline;
+    gap: @sp-3;
+    width: 100%;
+    font-size: 13px;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--color-action-border);
+      outline-offset: 2px;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: @sp-3;
+    margin-top: @sp-3;
+  }
+
+  &__link {
+    font-size: 13px;
+  }
+
   &__row {
     display: grid;
     grid-template-columns: 110px minmax(0, 1fr) 250px;
