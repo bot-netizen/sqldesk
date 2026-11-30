@@ -262,34 +262,44 @@ def admin_shared_pools():
 @require_super_admin
 def admin_pool_guarantees():
     """
-    What each kind of work is guaranteed of every pool, in percent, people
-    first. Together at most 100: the rest goes to whoever asks first. Set by
-    the deployment, it changes only there.
+    What each kind of work is guaranteed, in percent, people first; together
+    at most 100, the rest going to whoever asks first.
+
+    With `pool`, that pool's own -- one that should serve more agents, say --
+    and `"reset": true` puts it back on the default. Without, the default for
+    every pool that has none of its own; set by the deployment, that changes
+    only there.
     """
     from sqldesk import pools
 
-    if settings.QUERY_POOL_SHARES:
-        _refuse(400, "How pools are shared is set by the deployment (SQLDESK_QUERY_POOL_SHARES); change it there.")
     body = request.get_json(force=True, silent=True) or {}
-    made = {}
-    for kind in pools.GUARANTEES:
-        try:
-            made[kind] = int(body.get(kind, 0))
-        except (TypeError, ValueError):
-            _refuse(400, "Each guarantee is a whole percentage.")
-        if not 0 <= made[kind] <= 100:
-            _refuse(400, "Each guarantee is between 0 and 100%.")
-    if sum(made.values()) > 100:
-        _refuse(400, "Together the guarantees are at most 100%; they add up to {}%.".format(sum(made.values())))
-    pools.set_guarantees(current_org, made)
+    pool = body.get("pool") or None
+    if pool is not None and not isinstance(pool, str):
+        _refuse(400, "pool is a pool's name.")
+    if pool is None and settings.QUERY_POOL_SHARES:
+        _refuse(400, "The default is set by the deployment (SQLDESK_QUERY_POOL_SHARES); change it there.")
+    if pool is not None and body.get("reset"):
+        made = None
+    else:
+        made = {}
+        for kind in pools.GUARANTEES:
+            try:
+                made[kind] = int(body.get(kind, 0))
+            except (TypeError, ValueError):
+                _refuse(400, "Each guarantee is a whole percentage.")
+            if not 0 <= made[kind] <= 100:
+                _refuse(400, "Each guarantee is between 0 and 100%.")
+        if sum(made.values()) > 100:
+            _refuse(400, "Together the guarantees are at most 100%; they add up to {}%.".format(sum(made.values())))
+    pools.set_guarantees(current_org, made, pool=pool)
     models.db.session.add(current_org)
     models.db.session.commit()
     record_event(
         current_org,
         current_user._get_current_object(),
-        {"action": "edit", "object_type": "query_pool_guarantees", "guarantees": made},
+        {"action": "edit", "object_type": "query_pool_guarantees", "object_id": pool or "default", "guarantees": made},
     )
-    return json_response({"guarantees": made})
+    return json_response({"pool": pool, "guarantees": made})
 
 
 @routes.route("/api/admin/query_pools/shared", methods=["POST"])

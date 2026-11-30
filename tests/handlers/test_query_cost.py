@@ -398,3 +398,20 @@ class TestSharedPoolsOnTheAdminPage(BaseTestCase):
         rv = self.post("/api/admin/query_pools/guarantees", {"interactive": 80, "scheduled": 30})
         self.assertEqual(400, rv.status_code)
         self.assertIn("110%", rv.json["message"])
+
+    def test_a_pool_is_given_its_own_sharing_and_put_back_on_the_default(self):
+        from sqldesk import pools
+
+        rv = self.post(
+            "/api/admin/query_pools/guarantees",
+            {"pool": "ds:{}".format(self.factory.data_source.id), "interactive": 30, "mcp": 50},
+        )
+        self.assertEqual(200, rv.status_code)
+        made, set_in = pools.guarantees("ds:{}".format(self.factory.data_source.id))
+        self.assertEqual(("pool", 50), (set_in, made["mcp"]))
+        self.assertEqual("default", pools.guarantees()[1])
+
+        self.post(
+            "/api/admin/query_pools/guarantees", {"pool": "ds:{}".format(self.factory.data_source.id), "reset": True}
+        )
+        self.assertEqual("default", pools.guarantees("ds:{}".format(self.factory.data_source.id))[1])

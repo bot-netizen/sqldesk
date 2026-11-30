@@ -846,3 +846,23 @@ class TestGuaranteesSetInTheApp(PoolTestCase):
             made, set_in = pools.guarantees()
         self.assertEqual("deployment", set_in)
         self.assertEqual(60, made["interactive"])
+
+    def test_a_pool_may_be_shared_its_own_way(self):
+        # A pool for agents: AI clients guaranteed half of it, and the
+        # default left alone for every other pool.
+        pools.set_guarantees(self.factory.org, dict(interactive=20, scheduled=10, notebook=0, mcp=50), pool="agents")
+        models.db.session.commit()
+
+        # People are guaranteed 1 of 8 here (20%), schedules none: an agent
+        # may have the other 7 -- where the default pool lets it have 2.
+        got = [pools.acquire("agents", "a-{}".format(i), limit=8, feature="mcp") for i in range(8)]
+        self.assertEqual(7, len([one for one in got if one is None]))
+        self.assertEqual("pool", pools.guarantees("agents")[1])
+        self.assertEqual(2, self.fill("mcp", 8))
+
+    def test_putting_a_pool_back_on_the_default(self):
+        pools.set_guarantees(self.factory.org, dict(interactive=0, scheduled=0, notebook=0, mcp=100), pool="agents")
+        pools.set_guarantees(self.factory.org, None, pool="agents")
+        models.db.session.commit()
+
+        self.assertEqual("default", pools.guarantees("agents")[1])

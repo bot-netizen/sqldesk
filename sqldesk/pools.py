@@ -146,6 +146,11 @@ GUARANTEES = {
     "mcp": 0,
 }
 GUARANTEES_SETTING = "query_pool_guarantees"
+#: A pool's own guarantees, `{pool name: {kind: percent}}`, for a pool that
+#: should not be shared the default way -- one that serves mostly agents,
+#: say. Keyed by name, so it works the same for a source's own pool, a
+#: shared one, or one the deployment set.
+POOL_GUARANTEES_SETTING = "query_pool_guarantees_by_pool"
 
 #: The table as `{kind: (floor, ceiling)}`. A deployment can still set both
 #: halves (`SQLDESK_QUERY_POOL_SHARES`); made in the app, the ceiling is the
@@ -161,8 +166,16 @@ DEFAULT_FEATURE = "interactive"
 NOTEBOOK = "notebook"
 
 
-def guarantees():
-    """`({kind: percent}, where set)`: "deployment", "app", or "default"."""
+def guarantees(pool=None):
+    """
+    `({kind: percent}, where set)` for `pool`, or the default with no pool:
+    "pool" for one set for that pool, then the default's "deployment",
+    "app" or "default".
+    """
+    if pool is not None:
+        own = (config().get("by_pool") or {}).get(pool)
+        if own:
+            return {kind: int(own.get(kind, 0)) for kind in GUARANTEES}, "pool"
     if settings.QUERY_POOL_SHARES:
         return {kind: floor for kind, (floor, _) in settings.QUERY_POOL_SHARES.items()}, "deployment"
     made = config().get("guarantees")
@@ -171,11 +184,11 @@ def guarantees():
     return dict(GUARANTEES), "default"
 
 
-def share_table():
-    """`{kind: (floor, ceiling)}` in priority order: read once per decision, one GET."""
-    if settings.QUERY_POOL_SHARES:
+def share_table(pool=None):
+    """`{kind: (floor, ceiling)}` in priority order, for `pool`: one GET per decision."""
+    made, set_in = guarantees(pool)
+    if set_in == "deployment":
         return settings.QUERY_POOL_SHARES
-    made, _ = guarantees()
     return {kind: (made[kind], 100) for kind in GUARANTEES}
 
 
@@ -185,11 +198,22 @@ def shares(feature, table=None):
     return table.get(feature) or table.get(DEFAULT_FEATURE) or (0, 100)
 
 
-def set_guarantees(org, made):
-    """Keep the guarantees an administrator set, for every pool."""
+def set_guarantees(org, made, pool=None):
+    """
+    Keep the guarantees an administrator set: the default with no pool, or
+    `pool`'s own. `made` None drops a pool's own, so it follows the default.
+    """
     from sqlalchemy.orm.attributes import flag_modified
 
-    org.settings[GUARANTEES_SETTING] = {kind: int(made[kind]) for kind in GUARANTEES}
+    if pool is None:
+        org.settings[GUARANTEES_SETTING] = {kind: int(made[kind]) for kind in GUARANTEES}
+    else:
+        by_pool = dict((org.settings or {}).get(POOL_GUARANTEES_SETTING) or {})
+        if made is None:
+            by_pool.pop(pool, None)
+        else:
+            by_pool[pool] = {kind: int(made[kind]) for kind in GUARANTEES}
+        org.settings[POOL_GUARANTEES_SETTING] = by_pool
     flag_modified(org, "settings")
     forget_config()
 
@@ -264,10 +288,12 @@ NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 def _config_from_db():
     from sqldesk.models import Organization
 
-    shared, defaults, made = {}, {}, None
+    shared, defaults, made, by_pool = {}, {}, None, {}
     for org in Organization.query.order_by(Organization.id).all():
         if made is None and (org.settings or {}).get(GUARANTEES_SETTING):
             made = dict(org.settings[GUARANTEES_SETTING])
+        for name, own in ((org.settings or {}).get(POOL_GUARANTEES_SETTING) or {}).items():
+            by_pool.setdefault(name, dict(own))
         for name, slots in ((org.settings or {}).get(SHARED_SETTING) or {}).items():
             try:
                 shared[name] = int(slots)
@@ -277,7 +303,7 @@ def _config_from_db():
             defaults[str(org.id)] = max(1, int(org.get_setting("query_pool_default_slots") or DEFAULT_SLOTS))
         except (TypeError, ValueError):
             defaults[str(org.id)] = DEFAULT_SLOTS
-    return {"shared": shared, "defaults": defaults, "guarantees": made}
+    return {"shared": shared, "defaults": defaults, "guarantees": made, "by_pool": by_pool}
 
 
 def config():
@@ -382,6 +408,9 @@ def remove_shared(org, name):
     kept = dict((org.settings or {}).get(SHARED_SETTING) or {})
     kept.pop(name, None)
     org.settings[SHARED_SETTING] = kept
+    by_pool = dict((org.settings or {}).get(POOL_GUARANTEES_SETTING) or {})
+    by_pool.pop(name, None)
+    org.settings[POOL_GUARANTEES_SETTING] = by_pool
     flag_modified(org, "settings")
     forget_config()
 
@@ -526,7 +555,7 @@ def acquire(pool, holder, weight=1, owner=None, limit=None, ttl=None, now=None, 
             taken[f] = taken.get(f, 0) + w
         used = sum(taken.values())
 
-        if weight > room_for(feature, taken, limit):
+        if weight > room_for(feature, taken, limit, share_table(pool)):
             # Named numbers, because "it is busy" is not something anybody can
             # act on and this message reaches a person. The kind is named too,
             # because being refused at 3 of 8 only makes sense once you know
@@ -729,8 +758,8 @@ def overview(data_sources, now=None):
         entry["data_sources"].append({"id": source.id, "name": source.name, "paused": bool(source.paused)})
 
     pools = []
-    table = share_table()
     for name, entry in sorted(by_pool.items()):
+        table = share_table(name)
         limit = budget(name, entry.pop("_source"))
         is_stopped = limit == STOPPED
         sized = limit if limit and limit > 0 else None
@@ -755,6 +784,9 @@ def overview(data_sources, now=None):
         entry.update(
             {
                 "set_in": pool_kind(name),
+                # How this pool is shared: its own, or the default.
+                "guarantees": [{"kind": kind, "percent": percent} for kind, percent in guarantees(name)[0].items()],
+                "guarantees_own": guarantees(name)[1] == "pool",
                 # 0 for a stopped pool, None for an unlimited one: the page
                 # must not show a stopped warehouse as having no limit.
                 "limit": 0 if is_stopped else sized,
