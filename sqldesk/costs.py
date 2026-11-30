@@ -51,8 +51,9 @@ VERTICA_TYPES = {"vertica"}
 BYTES = "bytes"
 COST = "cost"
 
-#: Options on a data source, beside its connection settings.
-CONFIRM_OPTION = "confirm_cost_above"
+#: Options on a data source, beside its connection settings. The AI
+#: question's line is money, at the source's price per TB read.
+CONFIRM_OPTION = "ask_ai_above"
 #: Whether the editor offers "Estimate cost first" on this source.
 OFFER_OPTION = "estimate_cost"
 
@@ -145,14 +146,31 @@ def confirm_above(source):
     """
     Past what estimate an agent must ask its person first, in the engine's unit.
 
-    0 means never ask -- and then MCP does not estimate at all. Set per data
-    source by an administrator; there is no default, because a plan cost means
-    something only on the database it came from, and an EXPLAIN in front of
-    every agent query is a cost nobody chose.
+    Set as money -- "ask before a query that would cost more than CAD 5" --
+    and turned into bytes with the source's price per TB read, so it is
+    there only where the engine estimates the data a query reads (Trino,
+    BigQuery) and a price is set. 0 means never ask, and then MCP does not
+    estimate at all: an EXPLAIN in front of every agent query is a cost
+    nobody chose.
     """
-    if unit_for(source) is None:
+    if unit_for(source) != BYTES:
         return 0
-    return _number((source.options or {}).get(CONFIRM_OPTION)) or 0
+    from sqldesk import usage
+
+    line = _number((source.options or {}).get(CONFIRM_OPTION)) or 0
+    _, per_tb, _ = usage.prices(source)
+    if not line or not per_tb:
+        return 0
+    return line / per_tb * usage.TB
+
+
+def confirm_line(source):
+    """The money line as an administrator set it, for the question an agent passes on: "CAD 5.00"."""
+    from sqldesk import usage
+
+    line = _number((source.options or {}).get(CONFIRM_OPTION)) or 0
+    _, _, currency = usage.prices(source)
+    return usage._money(line, currency) if line else None
 
 
 def estimate(source, sql, run):

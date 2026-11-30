@@ -3,7 +3,7 @@ import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
 
 import { DataSourceLayout, initialSettings, settingsToSave, splitLimits } from "./EditDataSource";
-import { poolIsOn, shareLine } from "./DataSourceCards";
+import { costSupport, poolIsOn, shareLine } from "./DataSourceCards";
 import { axios } from "@/services/axios";
 
 describe("the pool and cost settings on a data source's form", () => {
@@ -12,60 +12,73 @@ describe("the pool and cost settings on a data source's form", () => {
     host: "trino",
     query_slots: "8",
     query_pool: "",
-    confirm_cost_above: 1024,
+    ask_ai_above: 5,
   };
 
   it("are taken out of the connection's own settings", () => {
     // Saving the connection replaces its options wholesale; these must not
     // ride along in them.
-    const { connection } = splitLimits({ cost_unit: "bytes" }, values);
+    const { connection } = splitLimits(values);
     expect(connection).toEqual({ name: "Warehouse", host: "trino" });
   });
 
-  it("are stored in the engine's unit, a byte estimate entered in GB", () => {
-    const { limits } = splitLimits({ cost_unit: "bytes" }, values);
-    expect(limits).toEqual({
-      query_slots: 8,
-      query_pool: null,
-      confirm_cost_above: 1024 * 1024 ** 3,
-    });
-  });
-
-  it("keeps a plan cost as it was typed", () => {
-    expect(splitLimits({ cost_unit: "cost" }, { confirm_cost_above: 5000 }).limits.confirm_cost_above).toBe(5000);
+  it("are kept as entered: slots, prices and the AI line in money", () => {
+    const { limits } = splitLimits(values);
+    expect(limits).toEqual({ query_slots: 8, query_pool: null, ask_ai_above: 5 });
   });
 
   it("leaves alone what the form did not show", () => {
-    expect(splitLimits({ cost_unit: null }, { name: "Shop" }).limits).toEqual({});
+    expect(splitLimits({ name: "Shop" }).limits).toEqual({});
   });
 });
 
 describe("offering estimates and pricing runs, on a data source's form", () => {
   it("keeps the estimate switch as true or false", () => {
-    expect(splitLimits({ cost_unit: "bytes" }, { estimate_cost: true }).limits.estimate_cost).toBe(true);
-    expect(splitLimits({ cost_unit: "bytes" }, { estimate_cost: undefined }).limits.estimate_cost).toBe(false);
+    expect(splitLimits({ estimate_cost: true }).limits.estimate_cost).toBe(true);
+    expect(splitLimits({ estimate_cost: undefined }).limits.estimate_cost).toBe(false);
   });
 
   it("keeps the usage switch as true or false", () => {
-    expect(splitLimits({ cost_unit: "bytes" }, { show_usage: false }).limits.show_usage).toBe(false);
-    expect(splitLimits({ cost_unit: "bytes" }, { show_usage: true }).limits.show_usage).toBe(true);
+    expect(splitLimits({ show_usage: false }).limits.show_usage).toBe(false);
+    expect(splitLimits({ show_usage: true }).limits.show_usage).toBe(true);
   });
 
   it("keeps prices as numbers, an empty one as none, and the currency trimmed", () => {
-    const { limits, connection } = splitLimits(
-      { cost_unit: "bytes" },
-      { host: "trino", price_per_cpu_hour: "0.42", price_per_tb_read: "", price_currency: " CAD " }
-    );
+    const { limits, connection } = splitLimits({
+      host: "trino",
+      price_per_cpu_hour: "0.42",
+      price_per_tb_read: "",
+      price_currency: " CAD ",
+    });
     expect(limits).toEqual({ price_per_cpu_hour: 0.42, price_per_tb_read: null, price_currency: "CAD" });
     expect(connection).toEqual({ host: "trino" });
   });
 });
 
+describe("what a data source's engine can do for cost", () => {
+  it("is everything on Trino, which reports CPU and data read and estimates bytes", () => {
+    const can = costSupport({ cost_unit: "bytes", usage_reported: ["cpu", "bytes"] });
+    expect(can).toEqual({ usage: null, cpu: null, bytes: null, estimate: null, askAi: null });
+  });
+
+  it("is said in words where it cannot, rather than hidden", () => {
+    const can = costSupport({ cost_unit: null, usage_reported: [] });
+    expect(can.usage).toBe("This data source doesn’t report what a run used.");
+    expect(can.estimate).toBe("This data source can’t estimate a query before it runs.");
+    expect(can.askAi).toMatch(/can’t price a query before it runs/);
+  });
+
+  it("cannot price an AI query on an engine that estimates a plan cost", () => {
+    expect(costSupport({ cost_unit: "cost", usage_reported: [] }).askAi).not.toBeNull();
+    expect(costSupport({ cost_unit: "cost", usage_reported: [] }).estimate).toBeNull();
+  });
+});
+
 describe("the query pool switch, on a data source's form", () => {
   it("is kept as true or false once set, and left unset when never touched", () => {
-    expect(splitLimits({}, { pool_enabled: true }).limits.pool_enabled).toBe(true);
-    expect(splitLimits({}, { pool_enabled: false }).limits.pool_enabled).toBe(false);
-    expect(splitLimits({}, { name: "Shop" }).limits).toEqual({});
+    expect(splitLimits({ pool_enabled: true }).limits.pool_enabled).toBe(true);
+    expect(splitLimits({ pool_enabled: false }).limits.pool_enabled).toBe(false);
+    expect(splitLimits({ name: "Shop" }).limits).toEqual({});
   });
 
   it("is not saved until somebody switches it", () => {
@@ -86,32 +99,39 @@ describe("the query pool switch, on a data source's form", () => {
 });
 
 describe("what the cards save", () => {
-  it("only the settings the page shows for this source, in stored units", () => {
+  it("only what this data source can have; the rest is left as it is", () => {
     const source = {
       cost_unit: "bytes",
       usage_reported: ["cpu"],
       queue_name: "queries",
       scheduled_queue_name: "scheduled_queries",
-      limits: { query_slots: 4, confirm_cost_above: 2 * 1024 ** 3, show_usage: false },
+      limits: { query_slots: 4, ask_ai_above: 2, show_usage: false },
     };
     const settings = initialSettings(source);
-    expect(settings.confirm_cost_above).toBe(2);
+    expect(settings.ask_ai_above).toBe(2);
     expect(settings.show_usage).toBe(false);
 
-    const { limits, connection } = splitLimits(source, settingsToSave(source, settings));
+    const { limits, connection } = splitLimits(settingsToSave(source, settings));
     expect(Object.keys(limits).sort()).toEqual(
       [
-        "confirm_cost_above",
+        "ask_ai_above",
         "estimate_cost",
         "price_currency",
         "price_per_cpu_hour",
+        "price_per_tb_read",
         "query_pool",
         "query_slots",
         "show_usage",
       ].sort()
     );
-    expect(limits.confirm_cost_above).toBe(2 * 1024 ** 3);
+    expect(limits.ask_ai_above).toBe(2);
     expect(connection).toEqual({ queue_name: "queries", scheduled_queue_name: "scheduled_queries" });
+
+    const mysql = { cost_unit: null, usage_reported: [], limits: {} };
+    expect(Object.keys(splitLimits(settingsToSave(mysql, initialSettings(mysql))).limits).sort()).toEqual([
+      "query_pool",
+      "query_slots",
+    ]);
   });
 });
 
@@ -234,6 +254,17 @@ describe("a data source's page", () => {
     expect(wrapper.find('[data-test="QuerySlots"]').hostNodes()).toHaveLength(0);
     expect(wrapper.find('[data-test="SharedPoolSize"]').hostNodes().text()).toContain("6");
     expect(wrapper.find('[data-test="SharedPoolSize"]').hostNodes().text()).toContain("Admin › Query Pools");
+  });
+
+  it("a source whose engine reports nothing still shows the cost card, switched off, saying why", async () => {
+    const { wrapper } = await render({ ...source({}), type: "mysql", usage_reported: [], cost_unit: null }, []);
+    const card = wrapper.find('[data-test="DataSourceCost"]').hostNodes();
+
+    expect(card).toHaveLength(1);
+    expect(card.text()).toContain("This data source doesn’t report what a run used.");
+    expect(card.text()).toContain("can’t estimate a query before it runs");
+    expect(card.find('[data-test="PricePerCpuHour"]').hostNodes().find("input").prop("disabled")).toBe(true);
+    expect(card.find('[data-test="AskAiAbove"]').hostNodes().find("input").prop("disabled")).toBe(true);
   });
 
   it("an own pool's slots say what empty means: the default", async () => {

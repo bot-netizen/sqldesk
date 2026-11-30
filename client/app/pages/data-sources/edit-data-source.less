@@ -328,3 +328,27 @@
 .ds-rail .kit-meter {
   margin-bottom: @sp-4;
 }
+
+/* "After a run" and "Before a run", inside the cost card. */
+.ds-subhead {
+  margin: @sp-2 0 @sp-4;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+
+  .ds-fields + & {
+    margin-top: @sp-6;
+  }
+}
+
+/* What this data source cannot have: shown, switched off, with the reason. */
+.ds-field--unsupported .ant-checkbox-wrapper {
+  color: var(--color-text-muted);
+}
+
+.ds-money.ant-input-number {
+  width: 220px;
+  max-width: 100%;
+}

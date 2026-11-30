@@ -20,7 +20,7 @@ import Group from "@/services/group";
 import TypeLogo from "@/components/TypeLogo";
 import notification from "@/services/notification";
 import UploadedFilesPanel from "./UploadedFilesPanel";
-import { CostCard, GroupsCard, PoolCard, QueuesCard, hasCostSettings, poolIsOn } from "./DataSourceCards";
+import { CostCard, GroupsCard, PoolCard, QueuesCard, costSupport, poolIsOn } from "./DataSourceCards";
 import { AtAGlance, RightNow } from "./DataSourceRail";
 
 import "./edit-data-source.less";
@@ -48,46 +48,29 @@ const DESCRIPTION_FIELD = (dataSource) => ({
 });
 
 /*
-  The pool this source draws from, and what an estimate is worth to it.
-
-  Set apart from the connection's own settings (`limits` on the API): saving
-  the connection form replaces those wholesale, which is how a pool's budget
-  set any other way used to vanish on the next save. A byte estimate is
-  entered in GB and kept in bytes.
+  The pool and cost settings, set apart from the connection's own (`limits`
+  on the API): saving the connection form replaces those wholesale, which is
+  how a pool's budget set any other way used to vanish on the next save.
+  Every figure is kept as entered -- slots, prices and the AI line in money.
 */
-const GB = 1024 ** 3;
 const LIMIT_FIELD_NAMES = [
   "pool_enabled",
   "query_slots",
   "query_pool",
   "estimate_cost",
   "show_usage",
-  "confirm_cost_above",
+  "ask_ai_above",
   "price_per_cpu_hour",
   "price_per_tb_read",
   "price_currency",
 ];
-const PRICE_NUMBERS = ["price_per_cpu_hour", "price_per_tb_read"];
-
-export function toShown(dataSource, value) {
-  if (value === null || value === undefined || value === "") {
-    return undefined;
-  }
-  return dataSource.cost_unit === "bytes" ? value / GB : value;
-}
-
-function toStored(dataSource, value) {
-  if (value === null || value === undefined || value === "") {
-    return null;
-  }
-  return dataSource.cost_unit === "bytes" ? Number(value) * GB : Number(value);
-}
+const NUMBERS = ["query_slots", "price_per_cpu_hour", "price_per_tb_read", "ask_ai_above"];
 
 /**
  * The form's values, parted into the connection's own settings and the
  * pool and cost ones -- which go to the API as `limits`, in stored units.
  */
-export function splitLimits(dataSource, values) {
+export function splitLimits(values) {
   const limits = {};
   const connection = { ...values };
   LIMIT_FIELD_NAMES.forEach((name) => {
@@ -106,12 +89,8 @@ export function splitLimits(dataSource, values) {
       limits[name] = !!value;
     } else if (name === "price_currency") {
       limits[name] = (value || "").trim() || null;
-    } else if (PRICE_NUMBERS.includes(name)) {
+    } else if (NUMBERS.includes(name)) {
       limits[name] = value === null || value === undefined || value === "" ? null : Number(value);
-    } else if (name === "query_slots") {
-      limits[name] = value === null || value === undefined || value === "" ? null : Number(value);
-    } else {
-      limits[name] = toStored(dataSource, value);
     }
   });
   return { connection, limits };
@@ -128,7 +107,7 @@ export function initialSettings(dataSource) {
     query_slots: shown(limits.query_slots),
     query_pool: limits.query_pool || "",
     estimate_cost: !!limits.estimate_cost,
-    confirm_cost_above: toShown(dataSource, limits.confirm_cost_above),
+    ask_ai_above: shown(limits.ask_ai_above),
     show_usage: limits.show_usage !== false,
     price_per_cpu_hour: shown(limits.price_per_cpu_hour),
     price_per_tb_read: shown(limits.price_per_tb_read),
@@ -138,23 +117,24 @@ export function initialSettings(dataSource) {
 
 /** The cards' values to save: only those the page shows for this source, and the switch only once it is set. */
 export function settingsToSave(dataSource, settings) {
-  const reported = dataSource.usage_reported || [];
+  const can = costSupport(dataSource);
   const names = ["queue_name", "scheduled_queue_name", "query_slots", "query_pool"];
   if (typeof settings.pool_enabled === "boolean") {
     names.push("pool_enabled");
   }
-  if (dataSource.cost_unit) {
-    names.push("estimate_cost", "confirm_cost_above");
-  }
-  if (reported.length) {
-    names.push("show_usage", "price_currency");
-  }
-  if (reported.includes("cpu")) {
-    names.push("price_per_cpu_hour");
-  }
-  if (reported.includes("bytes")) {
-    names.push("price_per_tb_read");
-  }
+  // What this data source cannot have is shown switched off and left as it is.
+  [
+    ["show_usage", can.usage],
+    ["price_per_cpu_hour", can.cpu],
+    ["price_per_tb_read", can.bytes],
+    ["price_currency", can.cpu && can.bytes],
+    ["estimate_cost", can.estimate],
+    ["ask_ai_above", can.askAi],
+  ].forEach(([name, unsupported]) => {
+    if (!unsupported) {
+      names.push(name);
+    }
+  });
   return fromPairs(names.map((name) => [name, settings[name]]));
 }
 
@@ -252,14 +232,13 @@ export function DataSourceLayout({
 
   const fields = useMemo(() => helper.getFields(type, dataSource, [DESCRIPTION_FIELD(dataSource)]), [type, dataSource]);
   const helpTriggerType = `DS_${toUpper(type.type)}`;
-  const costs = hasCostSettings(dataSource);
   const sections = [
     { id: "ds-connection", label: "Connection" },
     type.type === "duckdb" && { id: "ds-files", label: "Files" },
     { id: "ds-access", label: "Who can query" },
     { id: "ds-queues", label: "Queues" },
     { id: "ds-pool", label: "Query pool", badge: poolIsOn(settings, pool) ? "On" : "Off" },
-    costs && { id: "ds-cost", label: "Cost and usage" },
+    { id: "ds-cost", label: "Cost and usage" },
     { id: "ds-danger", label: "Delete this source" },
   ].filter(Boolean);
 
@@ -332,7 +311,7 @@ export function DataSourceLayout({
             defaultSlots={shared.default_slots}
             onChange={onSettingsChange}
           />
-          {costs && <CostCard dataSource={dataSource} settings={settings} onChange={onSettingsChange} />}
+          <CostCard dataSource={dataSource} settings={settings} onChange={onSettingsChange} />
           <Card title="Delete this source" id="ds-danger" className="ds-danger">
             <div className="ds-danger__row">
               <span className="kit-hint">
@@ -418,7 +397,7 @@ class EditDataSource extends React.Component {
 
   saveDataSource = (values, successCallback, errorCallback) => {
     const { dataSource, settings } = this.state;
-    const { connection, limits } = splitLimits(dataSource, { ...values, ...settingsToSave(dataSource, settings) });
+    const { connection, limits } = splitLimits({ ...values, ...settingsToSave(dataSource, settings) });
     this.setBusy("saving", true);
     helper.updateTargetWithValues(dataSource, connection, [
       "name",

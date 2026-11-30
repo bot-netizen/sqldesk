@@ -148,12 +148,12 @@ class TestTheLimitsOnADataSource(BaseTestCase):
         return self.make_request("post", self.path, data=data, user=self.admin)
 
     def test_they_are_set_apart_from_the_connection(self):
-        rv = self.save(limits={"query_slots": 4, "confirm_cost_above": 1e6})
+        rv = self.save(limits={"query_slots": 4, "ask_ai_above": 5})
 
         self.assertEqual(200, rv.status_code)
         source = models.DataSource.query.get(self.source.id)
         self.assertEqual(4, source.limits["query_slots"])
-        self.assertEqual(1e6, source.limits["confirm_cost_above"])
+        self.assertEqual(5, source.limits["ask_ai_above"])
 
     def test_saving_the_connection_form_keeps_them(self):
         # `options` is replaced wholesale by the form: without care, every
@@ -171,7 +171,7 @@ class TestTheLimitsOnADataSource(BaseTestCase):
 
     def test_one_that_is_not_a_number_is_refused(self):
         self.assertEqual(400, self.save(limits={"query_slots": "lots"}).status_code)
-        self.assertEqual(400, self.save(limits={"confirm_cost_above": -1}).status_code)
+        self.assertEqual(400, self.save(limits={"ask_ai_above": -1}).status_code)
 
     def test_an_administrator_offers_estimates_and_takes_them_back(self):
         self.assertEqual(200, self.save(limits={"estimate_cost": True}).status_code)

@@ -211,7 +211,8 @@ class DataSource(BelongsToOrgMixin, db.Model):
         "pool_enabled",
         "query_slots",
         "query_pool",
-        "confirm_cost_above",
+        # Ask before an AI client runs a query past this, in money (sqldesk.costs).
+        "ask_ai_above",
         # Whether the editor offers "Estimate cost first" here (sqldesk.costs).
         "estimate_cost",
         # Whether results say what a run used, and at what price (sqldesk.usage).

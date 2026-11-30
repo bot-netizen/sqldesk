@@ -347,3 +347,10 @@ class TestWhatTheQuestionSays(CostTestCase):
         said = self.question()
         self.assertIn('"confirm": "t0k3n"', said)
         self.assertIn("a plan cost of 1,000", said)
+
+    def test_the_line_and_the_estimate_are_said_in_money_where_there_is_a_price(self):
+        said = cost.Estimate(
+            1.2 * 1024**4, "bytes", 0, confirm_above=1024**4, line="CAD 5.00", priced="CAD 6.00"
+        ).question("Trino", "t0k3n")
+        self.assertIn("1.2 TB scanned (about CAD 6.00)", said)
+        self.assertIn("above the CAD 5.00 a query this data source asks a person about", said)

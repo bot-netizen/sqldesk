@@ -1580,8 +1580,13 @@ class TestAskingBeforeAnExpensiveQuery(McpTestCase):
             name="Warehouse",
             type="pg",
             group=self.factory.default_group,
-            options=ConfigurationContainer({"dbname": "test", "confirm_cost_above": 1000}),
+            options=ConfigurationContainer({"dbname": "test"}),
         )
+        # The token flow, whatever set the line: in money at a price per TB
+        # read on an engine that estimates bytes (tests/test_costs.py).
+        line = mock.patch("sqldesk.costs.confirm_above", return_value=1000)
+        line.start()
+        self.addCleanup(line.stop)
         self.ran = []
 
     def call(self, sql="select * from orders", confirm=None):

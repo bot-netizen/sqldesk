@@ -9,7 +9,8 @@ on. Two lines can be drawn, both against **the engine's own** estimate
 
 - **A ceiling**, install-wide (`SQLDESK_MCP_MAX_QUERY_COST`, `..._BYTES`):
   past it the query is refused, whoever asks.
-- **A question**, per data source (`confirm_cost_above`): past it the model is
+- **A question**, per data source (`ask_ai_above`, money at its price per TB
+  read, so only on engines that estimate bytes): past it the model is
   handed the estimate and a token, told to ask its person, and the query runs
   only when it comes back with the token. Iqbal's words: "every MCP ask should
   analyze and ask user if he is okay with cost if it is crazy high."
@@ -30,10 +31,14 @@ BYTES_TYPES = costs.DRY_RUN_TYPES | costs.IO_PLAN_TYPES
 class Estimate(costs.Estimate):
     """What the engine said, against the ceiling and the line where to ask."""
 
-    def __init__(self, amount, unit, ceiling, rows=None, confirm_above=0, rows_read=None):
+    def __init__(self, amount, unit, ceiling, rows=None, confirm_above=0, rows_read=None, line=None, priced=None):
         super().__init__(amount, unit, rows=rows, rows_read=rows_read)
         self.ceiling = ceiling
         self.confirm_above = confirm_above
+        #: The line as the administrator set it, in money, for the question.
+        self.line = line
+        #: The estimate in money at the source's price, "CAD 6.12", where there is one.
+        self.priced = priced
 
     @property
     def over(self):
@@ -70,17 +75,18 @@ class Estimate(costs.Estimate):
             rows = ", reading about {},".format(_rows(self.rows_read))
         else:
             rows = ", returning about {},".format(_rows(self.rows)) if self.rows else ""
+        figure = "{} (about {})".format(self.described, self.priced) if self.priced else self.described
         return (
-            "Not run yet: {source} estimates {figure}{rows} for this query, above the {line} this data "
+            "Not run yet: {source} estimates {figure}{rows} for this query, above the {line} a query this data "
             "source asks a person about. Ask the user whether to run it, telling them that figure. Only if "
             "they say yes, call run_query again with the same sql and data_source and "
             '"confirm": "{token}". Do not confirm on their behalf. To avoid the question, narrow the '
             "query -- fewer columns, a shorter period, or an aggregate instead of rows."
         ).format(
             source=source_name,
-            figure=self.described,
+            figure=figure,
             rows=rows,
-            line=costs.describe(self.confirm_above, self.unit),
+            line=self.line or costs.describe(self.confirm_above, self.unit),
             token=token,
         )
 
@@ -124,5 +130,21 @@ def estimate(source, sql, run):
     if found is None:
         return None
     return Estimate(
-        found.amount, found.unit, ceiling, rows=found.rows, confirm_above=confirm, rows_read=found.rows_read
+        found.amount,
+        found.unit,
+        ceiling,
+        rows=found.rows,
+        confirm_above=confirm,
+        rows_read=found.rows_read,
+        line=costs.confirm_line(source) if confirm else None,
+        priced=_priced(source, found) if confirm else None,
     )
+
+
+def _priced(source, found):
+    from sqldesk import usage
+
+    _, per_tb, currency = usage.prices(source)
+    if found.unit != costs.BYTES or not per_tb:
+        return None
+    return usage._money(found.amount / usage.TB * per_tb, currency)

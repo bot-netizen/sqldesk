@@ -126,15 +126,27 @@ class TestEnginesWithoutAnEstimate(CostsTestCase):
 
 
 class TestTheLines(CostsTestCase):
+    """The AI question's line: money, turned into bytes at the source's price per TB read."""
+
     def test_asking_is_off_unless_a_data_source_sets_it(self):
-        self.assertEqual(0, costs.confirm_above(self.source("trino")))
-        self.assertEqual(5e11, costs.confirm_above(self.source("trino", confirm_cost_above=5e11)))
+        self.assertEqual(0, costs.confirm_above(self.source("trino", price_per_tb_read=5)))
+
+    def test_five_dollars_at_five_a_terabyte_is_a_terabyte(self):
+        source = self.source("trino", ask_ai_above=5, price_per_tb_read=5, price_currency="CAD")
+        self.assertEqual(1024**4, costs.confirm_above(source))
+        self.assertEqual("CAD 5.00", costs.confirm_line(source))
+
+    def test_without_a_price_there_is_no_line(self):
+        self.assertEqual(0, costs.confirm_above(self.source("trino", ask_ai_above=5)))
+
+    def test_an_engine_that_estimates_a_plan_cost_cannot_be_priced(self):
+        self.assertEqual(0, costs.confirm_above(self.source("pg", ask_ai_above=5, price_per_tb_read=5)))
 
     def test_an_engine_without_estimates_never_asks(self):
-        self.assertEqual(0, costs.confirm_above(self.source("mysql", confirm_cost_above=1)))
+        self.assertEqual(0, costs.confirm_above(self.source("mysql", ask_ai_above=1, price_per_tb_read=5)))
 
     def test_a_setting_that_is_not_a_number_is_none(self):
-        self.assertEqual(0, costs.confirm_above(self.source("trino", confirm_cost_above="lots")))
+        self.assertEqual(0, costs.confirm_above(self.source("trino", ask_ai_above="lots", price_per_tb_read=5)))
 
 
 class TestCarriedInAJob(CostsTestCase):

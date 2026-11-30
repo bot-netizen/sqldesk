@@ -43,13 +43,22 @@ Field.propTypes = {
 };
 Field.defaultProps = { help: null, info: null, wide: false, children: null };
 
-function Toggle({ label, help, checked, onChange, testId }) {
+function Toggle({ label, help, checked, onChange, testId, unsupported }) {
   return (
-    <div className="ds-field ds-field--wide ds-toggle">
-      <Checkbox checked={checked} onChange={(event) => onChange(event.target.checked)} data-test={testId}>
+    <div
+      className={
+        unsupported ? "ds-field ds-field--wide ds-toggle ds-field--unsupported" : "ds-field ds-field--wide ds-toggle"
+      }
+    >
+      <Checkbox
+        checked={!unsupported && checked}
+        disabled={!!unsupported}
+        onChange={(event) => onChange(event.target.checked)}
+        data-test={testId}
+      >
         {label}
       </Checkbox>
-      {help && <span className="kit-hint">{help}</span>}
+      <span className="kit-hint">{unsupported || help}</span>
     </div>
   );
 }
@@ -60,14 +69,12 @@ Toggle.propTypes = {
   checked: PropTypes.bool.isRequired,
   onChange: PropTypes.func.isRequired,
   testId: PropTypes.string,
+  /** Why this data source cannot have it; shown instead of the help, with the box disabled. */
+  unsupported: PropTypes.node,
 };
-Toggle.defaultProps = { help: null, testId: null };
+Toggle.defaultProps = { help: null, testId: null, unsupported: null };
 
 const SettingsType = PropTypes.object; // eslint-disable-line react/forbid-prop-types
-
-function costUnitLabel(dataSource) {
-  return dataSource.cost_unit === "bytes" ? "GB scanned" : "plan cost";
-}
 
 export function QueuesCard({ settings, onChange }) {
   return (
@@ -304,82 +311,125 @@ PoolCard.propTypes = {
 };
 PoolCard.defaultProps = { pool: null, shared: null, defaultSlots: 8 };
 
-/** Shown only where the engine estimates a query or reports what a run used. */
-export function hasCostSettings(dataSource) {
-  return !!dataSource.cost_unit || (dataSource.usage_reported || []).length > 0;
+/** What this data source's engine can do for cost, and why not where it cannot. */
+export function costSupport(dataSource) {
+  const reported = dataSource.usage_reported || [];
+  const bytes = reported.includes("bytes") || dataSource.cost_unit === "bytes";
+  return {
+    usage: reported.length ? null : "This data source doesn’t report what a run used.",
+    cpu: reported.includes("cpu") ? null : "This data source doesn’t report CPU time.",
+    bytes: bytes ? null : "This data source doesn’t report the data a query reads.",
+    estimate: dataSource.cost_unit ? null : "This data source can’t estimate a query before it runs.",
+    askAi:
+      dataSource.cost_unit === "bytes"
+        ? null
+        : "This data source can’t price a query before it runs: that needs an estimate of the data it reads.",
+  };
 }
 
 export function CostCard({ dataSource, settings, onChange }) {
-  const reported = dataSource.usage_reported || [];
-  const priced = reported.length > 0;
+  const no = costSupport(dataSource);
+  const currency = (settings.price_currency || "").trim() || "$";
+  const noPriceYet = !no.askAi && !settings.price_per_tb_read;
   return (
-    <Card title="Cost and usage" id="ds-cost" data-test="DataSourceCost">
+    <Card
+      title={
+        <LabelWithInfo
+          title="Cost and usage"
+          info={
+            <>
+              <p>What a query used and what it cost, in your own prices, under each result and to AI clients.</p>
+              <p>
+                Each part works where this data source’s engine reports the figure it needs; the rest is shown but
+                switched off, with the reason.
+              </p>
+            </>
+          }
+        >
+          Cost and usage
+        </LabelWithInfo>
+      }
+      id="ds-cost"
+      data-test="DataSourceCost"
+    >
+      <h3 className="ds-subhead">After a run</h3>
       <div className="ds-fields">
-        {dataSource.cost_unit && (
-          <Toggle
-            label="Offer “Estimate cost” in the query editor"
-            help="Off: nobody is offered it, and nothing is estimated before a run. On: a person who ticks it sees the engine’s estimate before their query runs."
-            checked={!!settings.estimate_cost}
-            onChange={(checked) => onChange({ estimate_cost: checked })}
-            testId="EstimateCost"
+        <Toggle
+          label="Show what each run used"
+          help="Under each result, and to AI clients: the engine’s own figures, like CPU time and data read, and what they cost at the prices below."
+          checked={settings.show_usage !== false}
+          onChange={(checked) => onChange({ show_usage: checked })}
+          testId="ShowUsage"
+          unsupported={no.usage}
+        />
+        <Field label="Price per CPU hour" help={no.cpu || "The engine’s own count, across every worker."}>
+          <InputNumber
+            min={0}
+            value={settings.price_per_cpu_hour}
+            placeholder={no.cpu ? "not reported" : "no price"}
+            disabled={!!no.cpu}
+            onChange={(value) => onChange({ price_per_cpu_hour: value })}
+            data-test="PricePerCpuHour"
           />
-        )}
-        {priced && (
-          <Toggle
-            label="Show what each run used"
-            help="Under each result, and to AI clients: the engine’s own figures, like CPU time and data read, and the price below where one is set."
-            checked={settings.show_usage !== false}
-            onChange={(checked) => onChange({ show_usage: checked })}
-            testId="ShowUsage"
+        </Field>
+        <Field label="Price per TB read" help={no.bytes || "A TB is 1024⁴ bytes, as BigQuery and Athena bill."}>
+          <InputNumber
+            min={0}
+            value={settings.price_per_tb_read}
+            placeholder={no.bytes ? "not reported" : "no price"}
+            disabled={!!no.bytes}
+            onChange={(value) => onChange({ price_per_tb_read: value })}
+            data-test="PricePerTbRead"
           />
-        )}
-        {reported.includes("cpu") && (
-          <Field label="Price per CPU hour" help="The engine’s own count across every worker.">
-            <InputNumber
-              min={0}
-              value={settings.price_per_cpu_hour}
-              placeholder="no price"
-              onChange={(value) => onChange({ price_per_cpu_hour: value })}
-              data-test="PricePerCpuHour"
-            />
-          </Field>
-        )}
-        {reported.includes("bytes") && (
-          <Field label="Price per TB read" help="A TB is 1024⁴ bytes, as BigQuery and Athena bill.">
-            <InputNumber
-              min={0}
-              value={settings.price_per_tb_read}
-              placeholder="no price"
-              onChange={(value) => onChange({ price_per_tb_read: value })}
-              data-test="PricePerTbRead"
-            />
-          </Field>
-        )}
-        {priced && (
-          <Field label="Currency" help="Shown before the amount, like $ or CAD.">
-            <Input
-              value={settings.price_currency || ""}
-              placeholder="$"
-              maxLength={8}
-              onChange={(event) => onChange({ price_currency: event.target.value })}
-              data-test="PriceCurrency"
-            />
-          </Field>
-        )}
-        {dataSource.cost_unit && (
-          <Field
-            label={`Ask AI clients first above (${costUnitLabel(dataSource)})`}
-            help="An agent’s query estimated past this is put to its person before it runs. Empty: agents are not asked."
-          >
-            <InputNumber
-              min={0}
-              value={settings.confirm_cost_above}
-              placeholder="never ask"
-              onChange={(value) => onChange({ confirm_cost_above: value })}
-              data-test="ConfirmCostAbove"
-            />
-          </Field>
-        )}
+        </Field>
+        <Field label="Currency" help="Shown before the amount, like $ or CAD.">
+          <Input
+            value={settings.price_currency || ""}
+            placeholder="$"
+            maxLength={8}
+            disabled={!!(no.cpu && no.bytes)}
+            onChange={(event) => onChange({ price_currency: event.target.value })}
+            data-test="PriceCurrency"
+          />
+        </Field>
+      </div>
+
+      <h3 className="ds-subhead">Before a run</h3>
+      <div className="ds-fields">
+        <Toggle
+          label="Offer “Estimate cost” in the query editor"
+          help="A person who ticks it sees the engine’s estimate before their query runs, and decides. Off: nothing is estimated."
+          checked={!!settings.estimate_cost}
+          onChange={(checked) => onChange({ estimate_cost: checked })}
+          testId="EstimateCost"
+          unsupported={no.estimate}
+        />
+        <Field
+          wide
+          label="Ask before an AI client runs a query costing more than"
+          info={
+            <>
+              <p>
+                The engine estimates what the query will read, priced at your price per TB read. Above this amount, the
+                AI client is told the figure and must ask its person before the query runs.
+              </p>
+              <p>Empty: AI clients are never asked, and nothing is estimated for them.</p>
+            </>
+          }
+          help={no.askAi || (noPriceYet ? "Set a price per TB read first." : null)}
+        >
+          <InputNumber
+            min={0}
+            value={settings.ask_ai_above}
+            placeholder={no.askAi ? "not available" : "never ask"}
+            disabled={!!no.askAi || noPriceYet}
+            formatter={(value) => (value === "" || value === undefined || value === null ? "" : `${currency} ${value}`)}
+            parser={(value) => String(value || "").replace(/[^0-9.]/g, "")}
+            onChange={(value) => onChange({ ask_ai_above: value })}
+            data-test="AskAiAbove"
+            className="ds-money"
+          />
+        </Field>
       </div>
     </Card>
   );
