@@ -106,8 +106,24 @@ class TestTheJob(EstimateTestCase):
 
         self.assertIn("EXPLAIN (FORMAT JSON) select 1", run.call_args[0][0])
         self.assertEqual(321.0, found["amount"])
+        # A plan cost is not data read: shown, not priced.
+        self.assertIsNone(found["priced"])
         self.assertEqual(321.0, estimating.remembered(self.source.id, "select 1").amount)
         self.assertIsNone(estimating.remembered(self.source.id, "select 2"))
+
+    def test_an_estimate_of_data_read_is_priced_at_the_sources_price(self):
+        trino = self.factory.create_data_source(
+            name="Trino",
+            type="trino",
+            options=ConfigurationContainer(
+                {"host": "trino", "price_per_tb_read": 5, "price_currency": "CAD", "estimate_cost": True}
+            ),
+        )
+        models.db.session.commit()
+        with mock.patch("sqldesk.costs.estimate", return_value=costs.Estimate(1.2 * 1024**4, costs.BYTES)):
+            found = estimating.estimate_query("select 1", trino.id, self.factory.user.id)
+
+        self.assertEqual("CAD 6.00", found["priced"])
 
     def test_an_engine_that_failed_is_no_answer(self):
         with mock.patch.object(type(self.source.query_runner), "run_query", side_effect=RuntimeError("down")):

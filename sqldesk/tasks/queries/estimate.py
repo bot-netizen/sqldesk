@@ -49,6 +49,20 @@ def remembered(data_source_id, query_text):
         return None
 
 
+def _priced(source):
+    """`estimate -> "CAD 0.06" | None`, with the source's prices read now, while it is in the session."""
+    from sqldesk import usage
+
+    _, per_tb, currency = usage.prices(source)
+
+    def price(found):
+        if found.unit != costs.BYTES or not per_tb:
+            return None
+        return usage._money(found.amount / usage.TB * per_tb, currency)
+
+    return price
+
+
 def estimate_query(query_text, data_source_id, user_id):
     """
     The engine's estimate for `query_text`, as a dict, or None for no answer.
@@ -62,6 +76,7 @@ def estimate_query(query_text, data_source_id, user_id):
         if source is None:
             return None
         runner = source.query_runner
+        price = _priced(source)
         # Nothing below needs the database, and a transaction left open while
         # the warehouse plans is one Postgres ends after a minute (bug-162).
         models.db.session.close()
@@ -71,7 +86,13 @@ def estimate_query(query_text, data_source_id, user_id):
 
         found = costs.estimate(source, query_text, run)
         remember(data_source_id, query_text, found)
-        return found.to_dict() if found is not None else None
+        if found is None:
+            return None
+        answer = found.to_dict()
+        # What it would cost at this source's price, where the engine
+        # estimates the data a query reads and a price is set.
+        answer["priced"] = price(found)
+        return answer
     except Exception:
         logger.warning("estimating a query on data source %s failed", data_source_id, exc_info=True)
         return None

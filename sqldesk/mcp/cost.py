@@ -75,7 +75,12 @@ class Estimate(costs.Estimate):
             rows = ", reading about {},".format(_rows(self.rows_read))
         else:
             rows = ", returning about {},".format(_rows(self.rows)) if self.rows else ""
-        figure = "{} (about {})".format(self.described, self.priced) if self.priced else self.described
+        figure = self.described
+        if self.priced:
+            # "about CAD 6.00", but never "about less than CAD 0.01".
+            figure = "{} ({}{})".format(
+                self.described, "" if self.priced.startswith("less") else "about ", self.priced
+            )
         return (
             "Not run yet: {source} estimates {figure}{rows} for this query, above the {line} a query this data "
             "source asks a person about. Ask the user whether to run it, telling them that figure. Only if "

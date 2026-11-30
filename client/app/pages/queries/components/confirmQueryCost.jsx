@@ -20,6 +20,12 @@ export default function confirmQueryCost({ dataSourceName, answer, onRun }) {
         <p>
           {dataSourceName} estimates <strong>{describeEstimate(estimate)}</strong>.
         </p>
+        {estimate.priced && (
+          <p data-test="QueryCostPrice">
+            At this data source&apos;s price, that is{" "}
+            <strong>{estimate.priced.startsWith("less") ? estimate.priced : `about ${estimate.priced}`}</strong>.
+          </p>
+        )}
         <p className="text-muted m-b-0">The engine&apos;s own planner says so, before anything runs.</p>
       </div>
     ) : (

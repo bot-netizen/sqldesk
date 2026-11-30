@@ -25,6 +25,22 @@ describe("confirmQueryCost", () => {
     expect(onRun).toHaveBeenCalled();
   });
 
+  it("says what it would cost at the data source's price, where there is one", () => {
+    confirmQueryCost({
+      dataSourceName: "Trino",
+      answer: { estimate: { described: "1.2 TB scanned", rows: 10, priced: "CAD 6.00" } },
+      onRun: jest.fn(),
+    });
+    expect(mount(shown().content).text()).toContain("At this data source's price, that is about CAD 6.00.");
+
+    confirmQueryCost({
+      dataSourceName: "Trino",
+      answer: { estimate: { described: "1.2 MB scanned", rows: 10, priced: "less than CAD 0.01" } },
+      onRun: jest.fn(),
+    });
+    expect(mount(shown().content).text()).toContain("that is less than CAD 0.01.");
+  });
+
   it("says when there is no estimate, and still offers the run", () => {
     // The box asks to see the cost, not to be stopped from running.
     confirmQueryCost({

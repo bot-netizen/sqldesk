@@ -354,3 +354,10 @@ class TestWhatTheQuestionSays(CostTestCase):
         ).question("Trino", "t0k3n")
         self.assertIn("1.2 TB scanned (about CAD 6.00)", said)
         self.assertIn("above the CAD 5.00 a query this data source asks a person about", said)
+
+    def test_a_tiny_price_is_not_said_to_be_about_less_than_a_cent(self):
+        said = cost.Estimate(
+            2 * 1024**2, "bytes", 0, confirm_above=1, line="CAD 0.00", priced="less than CAD 0.01"
+        ).question("Trino", "t0k3n")
+        self.assertIn("2.0 MB scanned (less than CAD 0.01)", said)
+        self.assertNotIn("about less", said)
