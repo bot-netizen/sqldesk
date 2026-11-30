@@ -133,12 +133,24 @@ STOPPED = -1
 #: and an agent must leave everyone else's floor alone. That is the asymmetry
 #: the feature exists for -- the floors protect people from agents, not agents
 #: from people.
-SHARES = {
-    "interactive": (50, 100),
-    "scheduled": (25, 50),
-    "notebook": (10, 50),
-    "mcp": (0, 25),
+#: What each kind of work is guaranteed of every pool, in percent, in
+#: priority order. Set on Admin -> Query Pools (kept in the organization's
+#: settings, cached with the pool sizes); these are the defaults. A free slot
+#: goes to whoever asks, except one still guaranteed to a kind above: that is
+#: the only way a guarantee holds without stopping running queries, and it is
+#: why an agent (0%, last) only ever uses capacity nobody above it needs.
+GUARANTEES = {
+    "interactive": 50,
+    "scheduled": 25,
+    "notebook": 10,
+    "mcp": 0,
 }
+GUARANTEES_SETTING = "query_pool_guarantees"
+
+#: The table as `{kind: (floor, ceiling)}`. A deployment can still set both
+#: halves (`SQLDESK_QUERY_POOL_SHARES`); made in the app, the ceiling is the
+#: whole pool -- what a kind may reach is decided by the guarantees above it.
+SHARES = {kind: (floor, 100) for kind, floor in GUARANTEES.items()}
 
 #: What work that named no kind counts as. Interactive, because a person is
 #: the thing most likely to be waiting for it.
@@ -149,10 +161,37 @@ DEFAULT_FEATURE = "interactive"
 NOTEBOOK = "notebook"
 
 
-def shares(feature):
+def guarantees():
+    """`({kind: percent}, where set)`: "deployment", "app", or "default"."""
+    if settings.QUERY_POOL_SHARES:
+        return {kind: floor for kind, (floor, _) in settings.QUERY_POOL_SHARES.items()}, "deployment"
+    made = config().get("guarantees")
+    if made:
+        return {kind: int(made.get(kind, 0)) for kind in GUARANTEES}, "app"
+    return dict(GUARANTEES), "default"
+
+
+def share_table():
+    """`{kind: (floor, ceiling)}` in priority order: read once per decision, one GET."""
+    if settings.QUERY_POOL_SHARES:
+        return settings.QUERY_POOL_SHARES
+    made, _ = guarantees()
+    return {kind: (made[kind], 100) for kind in GUARANTEES}
+
+
+def shares(feature, table=None):
     """This kind's `(floor, ceiling)` percentages, or the default's."""
-    configured = settings.QUERY_POOL_SHARES or SHARES
-    return configured.get(feature) or configured.get(DEFAULT_FEATURE) or (0, 100)
+    table = table or share_table()
+    return table.get(feature) or table.get(DEFAULT_FEATURE) or (0, 100)
+
+
+def set_guarantees(org, made):
+    """Keep the guarantees an administrator set, for every pool."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    org.settings[GUARANTEES_SETTING] = {kind: int(made[kind]) for kind in GUARANTEES}
+    flag_modified(org, "settings")
+    forget_config()
 
 
 def _slots(percent, limit):
@@ -225,8 +264,10 @@ NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 def _config_from_db():
     from sqldesk.models import Organization
 
-    shared, defaults = {}, {}
-    for org in Organization.query.all():
+    shared, defaults, made = {}, {}, None
+    for org in Organization.query.order_by(Organization.id).all():
+        if made is None and (org.settings or {}).get(GUARANTEES_SETTING):
+            made = dict(org.settings[GUARANTEES_SETTING])
         for name, slots in ((org.settings or {}).get(SHARED_SETTING) or {}).items():
             try:
                 shared[name] = int(slots)
@@ -236,7 +277,7 @@ def _config_from_db():
             defaults[str(org.id)] = max(1, int(org.get_setting("query_pool_default_slots") or DEFAULT_SLOTS))
         except (TypeError, ValueError):
             defaults[str(org.id)] = DEFAULT_SLOTS
-    return {"shared": shared, "defaults": defaults}
+    return {"shared": shared, "defaults": defaults, "guarantees": made}
 
 
 def config():
@@ -411,7 +452,7 @@ def in_use_by(pool, now=None):
     return counted
 
 
-def room_for(feature, taken, limit):
+def room_for(feature, taken, limit, table=None):
     """
     How much of this pool this kind of work may take right now.
 
@@ -424,7 +465,7 @@ def room_for(feature, taken, limit):
     Then the kind's own ceiling applies, which is what stops the pool being
     emptied by whatever happens to be busiest.
     """
-    table = settings.QUERY_POOL_SHARES or SHARES
+    table = table or share_table()
     order = list(table)
     mine = taken.get(feature, 0)
     above = order.index(feature) if feature in order else len(order)
@@ -437,10 +478,10 @@ def room_for(feature, taken, limit):
     held_by_others = sum(w for f, w in taken.items() if f != feature)
     reserved_above = 0
     for other in order[:above]:
-        floor, _ = shares(other)
+        floor, _ = shares(other, table)
         reserved_above += max(0, _slots(floor, limit) - taken.get(other, 0))
 
-    _, ceiling = shares(feature)
+    _, ceiling = shares(feature, table)
     by_ceiling = _slots(ceiling, limit) - mine
     by_pool = limit - held_by_others - mine - reserved_above
     return max(0, min(by_ceiling, by_pool))
@@ -688,6 +729,7 @@ def overview(data_sources, now=None):
         entry["data_sources"].append({"id": source.id, "name": source.name, "paused": bool(source.paused)})
 
     pools = []
+    table = share_table()
     for name, entry in sorted(by_pool.items()):
         limit = budget(name, entry.pop("_source"))
         is_stopped = limit == STOPPED
@@ -695,12 +737,14 @@ def overview(data_sources, now=None):
         holders = held(name, now)
         in_use_now = sum(weight for weight, _, _ in holders.values())
         features = {}
-        for kind in settings.QUERY_POOL_SHARES or SHARES:
-            floor, ceiling = shares(kind)
+        for kind in table:
+            floor, _ = shares(kind, table)
             features[kind] = {
                 "in_use": 0,
                 "floor": _slots(floor, sized) if sized else None,
-                "ceiling": _slots(ceiling, sized) if sized else None,
+                # What it may reach in an empty pool: its ceiling, less what
+                # is guaranteed to the kinds above it.
+                "ceiling": room_for(kind, {}, sized, table) if sized else None,
             }
         for weight, feature, _ in holders.values():
             features.setdefault(feature, {"in_use": 0, "floor": None, "ceiling": None})

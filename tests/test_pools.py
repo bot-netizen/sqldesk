@@ -800,3 +800,49 @@ class TestTheLastHour(PoolTestCase):
         toy = found[pools.pool_for(unlimited)]
         self.assertIsNone(toy["history"])
         self.assertIsNone(toy["refused"])
+
+
+class TestGuaranteesSetInTheApp(PoolTestCase):
+    """One percentage per kind of work, for every pool; free slots go to whoever asks, in priority order."""
+
+    def tearDown(self):
+        pools.forget_config()
+        super().tearDown()
+
+    def guarantee(self, **made):
+        pools.set_guarantees(self.factory.org, dict(pools.GUARANTEES, **made))
+        models.db.session.commit()
+
+    def fill(self, feature, count, limit=8):
+        return len(
+            [
+                1
+                for i in range(count)
+                if pools.acquire("warehouse", "{}-{}".format(feature, i), limit=limit, feature=feature) is None
+            ]
+        )
+
+    def test_the_defaults_keep_an_agent_to_what_nobody_above_needs(self):
+        # 8 slots: people are guaranteed 4 and schedules 2, so an agent on an
+        # idle pool may have the other 2.
+        self.assertEqual(2, self.fill("mcp", 8))
+
+    def test_a_kind_with_more_guaranteed_above_it_gets_less(self):
+        self.guarantee(interactive=75, scheduled=25)
+        self.assertEqual(0, self.fill("mcp", 8))
+
+    def test_with_nothing_guaranteed_any_kind_may_use_every_free_slot(self):
+        self.guarantee(interactive=0, scheduled=0, notebook=0, mcp=0)
+        self.assertEqual(8, self.fill("mcp", 8))
+
+    def test_people_may_use_what_lower_kinds_are_guaranteed(self):
+        # Priority: a guarantee is held back only from the kinds below it.
+        self.guarantee(interactive=0, scheduled=50)
+        self.assertEqual(8, self.fill("interactive", 8))
+
+    def test_a_deployment_table_wins_and_says_so(self):
+        self.guarantee(interactive=10)
+        with mock.patch.object(settings, "QUERY_POOL_SHARES", {"interactive": (60, 100), "mcp": (0, 25)}):
+            made, set_in = pools.guarantees()
+        self.assertEqual("deployment", set_in)
+        self.assertEqual(60, made["interactive"])

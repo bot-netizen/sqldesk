@@ -377,3 +377,24 @@ class TestSharedPoolsOnTheAdminPage(BaseTestCase):
         models.db.session.commit()
         rv = self.make_request("delete", "/api/admin/query_pools/shared/warehouse", user=self.admin, org=False)
         self.assertEqual(200, rv.status_code)
+
+    def test_the_guarantees_are_listed_and_changed_here(self):
+        listed = self.make_request("get", "/api/admin/query_pools/shared", user=self.admin, org=False).json
+        self.assertEqual("default", listed["guarantees_set_in"])
+        self.assertEqual(
+            [("interactive", 50), ("scheduled", 25), ("notebook", 10), ("mcp", 0)],
+            [(g["kind"], g["percent"]) for g in listed["guarantees"]],
+        )
+
+        rv = self.post(
+            "/api/admin/query_pools/guarantees", {"interactive": 60, "scheduled": 20, "notebook": 10, "mcp": 5}
+        )
+        self.assertEqual(200, rv.status_code)
+        listed = self.make_request("get", "/api/admin/query_pools/shared", user=self.admin, org=False).json
+        self.assertEqual("app", listed["guarantees_set_in"])
+        self.assertEqual(5, listed["guarantees"][3]["percent"])
+
+    def test_guarantees_add_up_to_at_most_all_of_a_pool(self):
+        rv = self.post("/api/admin/query_pools/guarantees", {"interactive": 80, "scheduled": 30})
+        self.assertEqual(400, rv.status_code)
+        self.assertIn("110%", rv.json["message"])

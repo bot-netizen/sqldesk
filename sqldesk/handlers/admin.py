@@ -245,7 +245,51 @@ def admin_shared_pools():
     """The shared pools a data source can name, and the default size of a pool that is on."""
     from sqldesk import pools
 
-    return json_response({"pools": _shared_pools(), "default_slots": pools.default_slots(current_org.id)})
+    made, set_in = pools.guarantees()
+    return json_response(
+        {
+            "pools": _shared_pools(),
+            "default_slots": pools.default_slots(current_org.id),
+            # How every pool is shared, in priority order, and where that is set.
+            "guarantees": [{"kind": kind, "percent": made.get(kind, 0)} for kind in pools.GUARANTEES],
+            "guarantees_set_in": set_in,
+        }
+    )
+
+
+@routes.route("/api/admin/query_pools/guarantees", methods=["POST"])
+@login_required
+@require_super_admin
+def admin_pool_guarantees():
+    """
+    What each kind of work is guaranteed of every pool, in percent, people
+    first. Together at most 100: the rest goes to whoever asks first. Set by
+    the deployment, it changes only there.
+    """
+    from sqldesk import pools
+
+    if settings.QUERY_POOL_SHARES:
+        _refuse(400, "How pools are shared is set by the deployment (SQLDESK_QUERY_POOL_SHARES); change it there.")
+    body = request.get_json(force=True, silent=True) or {}
+    made = {}
+    for kind in pools.GUARANTEES:
+        try:
+            made[kind] = int(body.get(kind, 0))
+        except (TypeError, ValueError):
+            _refuse(400, "Each guarantee is a whole percentage.")
+        if not 0 <= made[kind] <= 100:
+            _refuse(400, "Each guarantee is between 0 and 100%.")
+    if sum(made.values()) > 100:
+        _refuse(400, "Together the guarantees are at most 100%; they add up to {}%.".format(sum(made.values())))
+    pools.set_guarantees(current_org, made)
+    models.db.session.add(current_org)
+    models.db.session.commit()
+    record_event(
+        current_org,
+        current_user._get_current_object(),
+        {"action": "edit", "object_type": "query_pool_guarantees", "guarantees": made},
+    )
+    return json_response({"guarantees": made})
 
 
 @routes.route("/api/admin/query_pools/shared", methods=["POST"])
