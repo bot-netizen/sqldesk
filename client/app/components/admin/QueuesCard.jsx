@@ -8,9 +8,8 @@ import "./queues-card.less";
 
 /*
   The job queues, one row each: who takes it, what runs, what waits, and a
-  state in a word. Shared by System Status (from the Redis gauges) and RQ
-  Status (from its own read of the queues and workers), so the two pages say
-  the same thing the same way.
+  state in a word. On RQ Status, from its own read of the queues and workers;
+  a component of its own so another page can show the same rows the same way.
 
   A row is `{ name, waiting, running, workers }`; `running` and `workers` may
   be null where they have not been read.
@@ -107,7 +106,7 @@ export default function QueuesCard({ queues, workers, className, title, info }) 
       title={info ? <LabelWithInfo info={info}>{title}</LabelWithInfo> : title}
       aside={aside}
       className={className}
-      data-test="SystemStatusQueues"
+      data-test="Queues"
     >
       {queues.length === 0 ? (
         <span className="kit-hint">No queues reported.</span>

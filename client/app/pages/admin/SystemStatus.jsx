@@ -11,7 +11,6 @@ import Link from "@/components/Link";
 import TimeAgo from "@/components/TimeAgo";
 import LoadingState from "@/components/items-list/components/LoadingState";
 import { Card, KeyValues } from "@/components/kit";
-import QueuesCard, { queueState } from "@/components/admin/QueuesCard";
 
 import { axios } from "@/services/axios";
 import recordEvent from "@/services/recordEvent";
@@ -33,9 +32,6 @@ import "./system-status.less";
   nothing a day later. The copy carries clock times instead.
 */
 const REFRESH_MS = 60 * 1000;
-// The queues move by the second; their counts are Redis reads, so cheap to
-// take every ten seconds (the same gauges Admin -> Overview reads).
-const QUEUES_MS = 10 * 1000;
 const COPIED_MS = 2000;
 
 /* The database sizes the endpoint reports, in words a person would use. */
@@ -146,31 +142,6 @@ export function bugReportText(data, readAt) {
  * origin, and plenty of installs are plain http inside a company network, so
  * the old selection-and-execCommand route is the fallback rather than nothing.
  */
-/**
- * Each queue as the page shows it: what waits, what runs, and how many
- * workers take it -- from the gauges when they have been read, otherwise the
- * waiting counts `/status.json` carries.
- */
-export { queueState };
-
-export function queueRows(gauges, fallback) {
-  if (gauges && gauges.queues) {
-    return map(toPairs(gauges.queues), ([name, q]) => ({
-      name,
-      waiting: Number(q.queued) || 0,
-      running: Number(q.started) || 0,
-      workers: isFinite(q.workers) ? q.workers : null,
-    }));
-  }
-  return map(fallback, ({ name, size: waiting }) => ({ name, waiting, running: null, workers: null }));
-}
-
-/** The gauges' worker totals, or nothing when they have not been read (or are not what they should be). */
-export function workerTotals(gauges) {
-  const workers = gauges && gauges.workers;
-  return workers && isFinite(workers.total) ? workers : null;
-}
-
 export function copyText(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     return navigator.clipboard.writeText(text);
@@ -241,8 +212,6 @@ function timeRow({ k, v }) {
 export default function SystemStatus({ onError }) {
   const load = useCallback(() => axios.get("/status.json"), []);
   const { data, loadedAt, failedAt, refresh } = usePolledData(load, { intervalMs: REFRESH_MS, onError });
-  const loadGauges = useCallback(() => axios.get("/api/admin/overview/gauges"), []);
-  const { data: gauges } = usePolledData(loadGauges, { intervalMs: QUEUES_MS, enabled: !!data });
 
   useEffect(() => {
     recordEvent("view", "page", "admin/status");
@@ -284,11 +253,22 @@ export default function SystemStatus({ onError }) {
                   Storage status
                 </Link>
               </Card>
-              <QueuesCard
-                queues={queueRows(gauges, figures.queues)}
-                workers={workerTotals(gauges)}
-                className="system-status__queues"
-              />
+              {/*
+                The depth of each queue, as /status.json reports it: the
+                figure to quote. Who takes each queue and what is running is
+                on RQ Status, the page about the job system.
+              */}
+              <Card title="Queues" data-test="SystemStatusQueues">
+                <KeyValues
+                  items={map(figures.queues, ({ name, size }) => ({
+                    k: <code className="system-status__queue">{name}</code>,
+                    v: `${size.toLocaleString()} waiting`,
+                  }))}
+                />
+                <Link href="admin/queries/jobs" className="system-status__link">
+                  Workers and queues
+                </Link>
+              </Card>
             </div>
           </React.Fragment>
         )}

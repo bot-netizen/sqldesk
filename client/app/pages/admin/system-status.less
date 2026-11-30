@@ -27,21 +27,26 @@
     color: var(--color-text-muted);
   }
 
-  // Three cards across and the queues under them. With auto-fit the
-  // full-width queues card held a fourth, empty column open beside them.
+  // Four cards across, two on a tablet, one on a phone.
   .system-status__grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-
-    @media (max-width: 900px) {
-      grid-template-columns: minmax(0, 1fr);
-    }
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: @sp-5;
     align-items: start;
+
+    @media (max-width: 1200px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    @media (max-width: 700px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
-  .system-status__queues {
-    grid-column: ~"1 / -1"; // escaped: Less does the division otherwise and leaves -1
+  .system-status__queue {
+    font-size: 12px;
+    background: none;
+    padding: 0;
+    color: inherit;
   }
 
   .system-status__link {

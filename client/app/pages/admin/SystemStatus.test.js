@@ -17,7 +17,7 @@ const mockGet = jest.fn();
 jest.mock("@/services/axios", () => ({ axios: { get: (...args) => mockGet(...args) } }));
 
 // eslint-disable-next-line import/first
-import SystemStatus, { bugReportText, queueRows, queueState, statusFigures } from "./SystemStatus";
+import SystemStatus, { bugReportText, statusFigures } from "./SystemStatus";
 
 // What /status.json returns, with the manager's times as Redis hands them back: strings.
 const STATUS = {
@@ -153,45 +153,16 @@ describe("admin System Status", () => {
     expect(shown.find(".badge").exists()).toBe(false);
   });
 
-  test("before the gauges are read, shows each queue's waiting count from the status", async () => {
-    mockGet.mockImplementation((url) => (url === "/status.json" ? Promise.resolve(STATUS) : new Promise(() => {})));
+  test("shows each queue's depth, and sends the rest to RQ Status", async () => {
+    mockGet.mockImplementation(statusAnswers(STATUS));
     const shown = await render();
     const queues = shown.find('[data-test="SystemStatusQueues"]').hostNodes();
 
-    expect(queues.find(".queues-card__name").map((name) => name.text())).toEqual([
-      "queries",
-      "schemas",
-      "periodic",
-    ]);
-    expect(queues.find('[data-test="Queue-queries"]').hostNodes().text()).toContain("4 waiting");
-  });
-
-  test("with the gauges, each queue says who takes it, what runs and what waits", async () => {
-    const gauges = {
-      queues: {
-        notebooks: { queued: 0, started: 0, workers: 0 },
-        queries: { queued: 5, started: 2, workers: 2 },
-        schemas: { queued: 0, started: 0, workers: 1 },
-      },
-      workers: { total: 3, busy: 2 },
-      redis: {},
-    };
-    mockGet.mockImplementation((url) => Promise.resolve(url === "/status.json" ? STATUS : gauges));
-    const shown = await render();
-    await act(async () => {});
-    shown.update();
-    const queues = shown.find('[data-test="SystemStatusQueues"]').hostNodes();
-    const row = (name) => queues.find(`[data-test="Queue-${name}"]`).hostNodes().text();
-
-    expect(mockGet).toHaveBeenCalledWith("/api/admin/overview/gauges");
-    expect(queues.find(".kit-card__aside").text()).toBe("3 workers · 2 running · 5 waiting");
-    expect(row("queries")).toContain("2 workers take it");
-    expect(row("queries")).toContain("2 of 2 workers busy");
-    expect(row("queries")).toContain("5 waiting");
-    expect(row("queries")).toContain("Backing up");
-    expect(row("notebooks")).toContain("no worker takes it");
-    expect(row("notebooks")).toContain("No worker");
-    expect(row("schemas")).toContain("Idle");
+    expect(queues.find(".system-status__queue").map((name) => name.text())).toEqual(["queries", "schemas", "periodic"]);
+    expect(queues.text()).toContain("4 waiting");
+    expect(queues.find('a[href="admin/queries/jobs"]').text()).toBe("Workers and queues");
+    // One read, every minute: the queue rows and their ten-second refresh are RQ Status's.
+    expect(mockGet).not.toHaveBeenCalledWith("/api/admin/overview/gauges");
   });
 
   test("copies every figure for a bug report, and says it did", async () => {
@@ -275,24 +246,5 @@ describe("the bug report text", () => {
     const storage = statusFigures(noBytes).storage.filter(({ k }) => k === "Redis memory");
 
     expect(storage).toEqual([{ k: "Redis memory", v: "2.60M" }]);
-  });
-});
-
-describe("a queue's state", () => {
-  test("is said from what waits, what runs and who takes it", () => {
-    expect(queueState({ waiting: 0, running: 0, workers: 2 }).label).toBe("Idle");
-    expect(queueState({ waiting: 0, running: 1, workers: 2 }).label).toBe("Working");
-    expect(queueState({ waiting: 2, running: 2, workers: 2 }).label).toBe("Waiting");
-    expect(queueState({ waiting: 3, running: 2, workers: 2 }).label).toBe("Backing up");
-    expect(queueState({ waiting: 0, running: 0, workers: 0 })).toEqual({ label: "No worker", tone: "warning" });
-    expect(queueState({ waiting: 1, running: 0, workers: 0 })).toEqual({ label: "No worker", tone: "critical" });
-    // From /status.json alone the workers are unknown: waiting is all it can say.
-    expect(queueState({ waiting: 4, running: null, workers: null }).label).toBe("Waiting");
-  });
-
-  test("falls back to the status's waiting counts until the gauges are read", () => {
-    expect(queueRows(null, [{ name: "queries", size: 4 }])).toEqual([
-      { name: "queries", waiting: 4, running: null, workers: null },
-    ]);
   });
 });
