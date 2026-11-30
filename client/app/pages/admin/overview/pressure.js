@@ -79,7 +79,12 @@ export function formatElapsed(seconds) {
   if (minutes < 60) {
     return `${minutes}m ${Math.floor(seconds % 60)}s`;
   }
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) {
+    return `${hours}h ${minutes % 60}m`;
+  }
+  // A worker up for a week: days and hours, not "170h 12m".
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
 /** A ratio as a percentage, or a dash when there is nothing to divide. */

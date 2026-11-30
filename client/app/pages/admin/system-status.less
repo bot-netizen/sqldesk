@@ -49,35 +49,4 @@
     font-weight: 600;
     align-self: flex-start;
   }
-
-  // A queue's name in the face its workers are configured with.
-  .system-status__queue-name {
-    font-family: @font-mono;
-    font-size: 13px;
-    color: var(--color-text);
-    background: none;
-    padding: 0;
-  }
-
-  // A figure over its meter, like a pool's "in use now".
-  .system-status__cell {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .system-status__waiting {
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-
-    &--warning strong {
-      color: var(--color-warning);
-    }
-    &--critical strong {
-      color: var(--color-critical);
-    }
-  }
 }

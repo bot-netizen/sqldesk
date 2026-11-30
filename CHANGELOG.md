@@ -107,6 +107,11 @@ Connect. Query pools set up in the app and shown live. No migrations.
   seconds from Redis. The rest refreshes once a minute, with two Postgres
   queries for the hour where there were four. It no longer fetches every
   running job.
+- **Admin → RQ Status** in the same cards, on one page instead of four
+  tabs: workers busy, running, waiting and failed; the queues (the same rows
+  as System Status); each worker's state, queues, job in hand, what it has
+  done and how long it has been up; and every job running, a query linked to
+  its query, data source and person.
 - **Admin → System Status** and **Admin → Audit** in the same cards. System
   Status shows each queue's workers, what is running and what waits, with a
   state (Idle, Working, Waiting, Backing up, No worker), read from Redis

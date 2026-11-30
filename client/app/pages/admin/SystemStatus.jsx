@@ -1,4 +1,4 @@
-import { isFinite, map, sumBy, toPairs } from "lodash";
+import { isFinite, map, toPairs } from "lodash";
 import moment from "moment";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
@@ -10,7 +10,8 @@ import StaleNotice from "@/components/admin/StaleNotice";
 import Link from "@/components/Link";
 import TimeAgo from "@/components/TimeAgo";
 import LoadingState from "@/components/items-list/components/LoadingState";
-import { AlignedRow, AlignedRows, Card, Chip, KeyValues, Meter, Primary, DATA_INK } from "@/components/kit";
+import { Card, KeyValues } from "@/components/kit";
+import QueuesCard, { queueState } from "@/components/admin/QueuesCard";
 
 import { axios } from "@/services/axios";
 import recordEvent from "@/services/recordEvent";
@@ -150,6 +151,8 @@ export function bugReportText(data, readAt) {
  * workers take it -- from the gauges when they have been read, otherwise the
  * waiting counts `/status.json` carries.
  */
+export { queueState };
+
 export function queueRows(gauges, fallback) {
   if (gauges && gauges.queues) {
     return map(toPairs(gauges.queues), ([name, q]) => ({
@@ -162,113 +165,11 @@ export function queueRows(gauges, fallback) {
   return map(fallback, ({ name, size: waiting }) => ({ name, waiting, running: null, workers: null }));
 }
 
-/** A queue's state in a word, from what is counted. */
-export function queueState({ waiting, running, workers }) {
-  if (workers === 0) {
-    return waiting ? { label: "No worker", tone: "critical" } : { label: "No worker", tone: "warning" };
-  }
-  if (waiting && workers !== null && waiting > workers) {
-    return { label: "Backing up", tone: "critical" };
-  }
-  if (waiting) {
-    return { label: "Waiting", tone: "warning" };
-  }
-  if (running) {
-    return { label: "Working", tone: "good" };
-  }
-  return { label: "Idle", tone: "neutral" };
-}
-
 /** The gauges' worker totals, or nothing when they have not been read (or are not what they should be). */
 export function workerTotals(gauges) {
   const workers = gauges && gauges.workers;
   return workers && isFinite(workers.total) ? workers : null;
 }
-
-function plural(n, one, many) {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
-}
-
-function QueueRow({ queue }) {
-  const state = queueState(queue);
-  const known = queue.workers !== null;
-  return (
-    <AlignedRow data-test={`Queue-${queue.name}`}>
-      <Primary
-        title={<code className="system-status__queue-name">{queue.name}</code>}
-        sub={
-          known
-            ? queue.workers
-              ? `${plural(queue.workers, "worker takes", "workers take")} it`
-              : "no worker takes it"
-            : null
-        }
-      />
-      <span className="system-status__cell">
-        <span>
-          {queue.running === null ? (
-            <span className="kit-hint">running: not read yet</span>
-          ) : (
-            <>
-              <strong>{queue.running.toLocaleString()}</strong>
-              <span className="kit-hint">
-                {known ? ` of ${plural(queue.workers, "worker", "workers")} busy` : " running"}
-              </span>
-            </>
-          )}
-        </span>
-        <Meter
-          thin
-          segments={[{ value: queue.running || 0, color: DATA_INK }]}
-          total={Math.max(queue.workers || 0, queue.running || 0, 1)}
-          label={`${queue.running || 0} running`}
-        />
-      </span>
-      <span
-        className={
-          queue.waiting ? `system-status__waiting system-status__waiting--${state.tone}` : "system-status__waiting"
-        }
-      >
-        <strong>{queue.waiting.toLocaleString()}</strong> <span className="kit-hint">waiting</span>
-      </span>
-      <span>
-        <Chip tone={state.tone}>{state.label}</Chip>
-      </span>
-    </AlignedRow>
-  );
-}
-
-QueueRow.propTypes = { queue: PropTypes.object.isRequired }; // eslint-disable-line react/forbid-prop-types
-
-function QueuesCard({ queues, workers }) {
-  const running = sumBy(queues, (q) => q.running || 0);
-  const waiting = sumBy(queues, "waiting");
-  const aside = workers
-    ? `${plural(workers.total, "worker", "workers")} · ${running.toLocaleString()} running · ${waiting.toLocaleString()} waiting`
-    : `${waiting.toLocaleString()} waiting`;
-  return (
-    <Card title="Queues" aside={aside} className="system-status__queues" data-test="SystemStatusQueues">
-      {queues.length === 0 ? (
-        <span className="kit-hint">No queues reported.</span>
-      ) : (
-        <AlignedRows
-          columns="minmax(0, 1.2fr) minmax(0, 1.6fr) 130px 130px"
-          header={["Queue", "Running", "Waiting", "State"]}
-        >
-          {map(queues, (queue) => (
-            <QueueRow key={queue.name} queue={queue} />
-          ))}
-        </AlignedRows>
-      )}
-    </Card>
-  );
-}
-
-QueuesCard.propTypes = {
-  queues: PropTypes.arrayOf(PropTypes.object).isRequired, // eslint-disable-line react/forbid-prop-types
-  workers: PropTypes.shape({ total: PropTypes.number, busy: PropTypes.number }),
-};
-QueuesCard.defaultProps = { workers: null };
 
 export function copyText(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -383,7 +284,11 @@ export default function SystemStatus({ onError }) {
                   Storage status
                 </Link>
               </Card>
-              <QueuesCard queues={queueRows(gauges, figures.queues)} workers={workerTotals(gauges)} />
+              <QueuesCard
+                queues={queueRows(gauges, figures.queues)}
+                workers={workerTotals(gauges)}
+                className="system-status__queues"
+              />
             </div>
           </React.Fragment>
         )}

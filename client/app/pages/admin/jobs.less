@@ -1,0 +1,52 @@
+@import (reference) "../../assets/less/inc/tokens";
+
+// Admin -> RQ Status. Built from the kit; only what it has no piece for is here.
+.jobs-page {
+  .jobs-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: @sp-4;
+  }
+
+  .jobs-title {
+    display: flex;
+    align-items: center;
+    gap: @sp-3;
+    min-width: 0;
+  }
+
+  .jobs-queue,
+  .jobs-current code {
+    font-size: 12px;
+    background: none;
+    padding: 0;
+    color: var(--color-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .jobs-current {
+    min-width: 0;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .jobs-queues {
+    font-size: 13px;
+    min-width: 0;
+  }
+
+  .jobs-figure {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .jobs-failed {
+    color: var(--color-critical);
+    font-weight: 600;
+  }
+}

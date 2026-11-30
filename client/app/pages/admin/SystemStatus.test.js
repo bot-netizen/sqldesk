@@ -158,7 +158,7 @@ describe("admin System Status", () => {
     const shown = await render();
     const queues = shown.find('[data-test="SystemStatusQueues"]').hostNodes();
 
-    expect(queues.find(".system-status__queue-name").map((name) => name.text())).toEqual([
+    expect(queues.find(".queues-card__name").map((name) => name.text())).toEqual([
       "queries",
       "schemas",
       "periodic",

@@ -75,6 +75,11 @@ describe("formatElapsed", () => {
     expect(formatElapsed(272)).toBe("4m 32s");
   });
 
+  test("counts days and hours past two days", () => {
+    expect(formatElapsed(47 * 3600)).toBe("47h 0m");
+    expect(formatElapsed(7 * 86400 + 2 * 3600 + 5)).toBe("7d 2h");
+  });
+
   test("counts hours after that", () => {
     expect(formatElapsed(3600)).toBe("1h 0m");
     expect(formatElapsed(3600 * 2 + 60 * 13)).toBe("2h 13m");
