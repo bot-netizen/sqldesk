@@ -157,70 +157,72 @@ not that the query was broken, and the next tick tries again.
 We chose a sentence over a hidden queue on purpose. A query that sits silently behind fifty others
 looks exactly like a broken one.
 
-## Who gets the slots: floors, ceilings and borrowing
+## Who gets the slots: a guarantee each, and priority
 
 A single number per warehouse stops the stampede, but not the starvation. A refresh storm can still
-take every slot while somebody presents a dashboard. So each kind of work gets a **floor**, reserved
-for it, and a **ceiling** it may not pass:
+take every slot while somebody presents a dashboard. So each kind of work is **guaranteed** a share of
+every pool, and they come in a priority order:
 
-| Kind | Floor | Ceiling |
+| Priority | Kind | Guaranteed |
 |---|---|---|
-| Interactive: the editor and dashboards | 50% | 100% |
-| Scheduled refreshes | 25% | 50% |
-| Notebooks | 10% | 50% |
-| AI agents, through MCP | **0%** | 25% |
+| 1 | Interactive: the editor and dashboards | 50% |
+| 2 | Scheduled refreshes | 25% |
+| 3 | Notebooks | 10% |
+| 4 | AI agents, through MCP | **0%** |
 
-You can change the table with `SQLDESK_QUERY_POOL_SHARES="interactive=50:100,mcp=0:25,..."`.
+An administrator changes these on **Admin → Query Pools**, together at most 100%; whatever is not
+guaranteed goes to whoever asks first.
 
-**Both halves are load-bearing.** Floors without borrowing waste the warehouse: a reserved slot
-nobody is using is money burning. Borrowing without floors lets whatever is busiest take everything.
+**A guarantee and borrowing need each other.** A guaranteed slot nobody is using is money burning,
+so free slots are lent out. But lending everything lets whatever is busiest take everything.
 
 The hard part is that **nothing here preempts a query already running**. YARN can kill a container
 to hand capacity back to the queue that is owed it; we will not kill somebody's query. Without
-preemption, a floor can only be kept by refusing somebody. And if every kind's floor were held back
-from every other kind, the pool would sit idle protecting work that may never arrive.
+preemption, a guarantee can only be kept by refusing somebody. And if every kind's guarantee were held
+back from every other kind, the pool would sit idle protecting work that may never arrive.
 
-So the table's order is a priority, and the rule is asymmetric. **A kind must leave room for the
-unused floors of every kind above it, and may borrow freely from the floors below it.** Interactive
-work can fill the whole pool. An agent has to leave everyone else's floor alone:
+So the order is a priority, and the rule is asymmetric. **A query never takes a slot still guaranteed
+to a kind above it, and may borrow freely from the kinds below.** Interactive work can fill the whole
+pool. An agent has to leave everyone else's guarantee alone:
 
 ```python
 def room_for(feature, taken, limit):
-    order = list(SHARES)                            # most important first
+    order = list(GUARANTEES)                        # most important first
     held_by_others = sum(w for f, w in taken.items() if f != feature)
     reserved_above = sum(
-        max(0, floor_slots(other, limit) - taken.get(other, 0))
+        max(0, guaranteed_slots(other, limit) - taken.get(other, 0))
         for other in order[: order.index(feature)]
     )
-    by_ceiling = ceiling_slots(feature, limit) - taken.get(feature, 0)
-    by_pool = limit - held_by_others - taken.get(feature, 0) - reserved_above
-    return max(0, min(by_ceiling, by_pool))
+    return max(0, limit - held_by_others - taken.get(feature, 0) - reserved_above)
 ```
 
 Here is a pool of 20, computed with that function:
 
-| | Floor | Ceiling | Most it can hold in an empty pool |
-|---|---|---|---|
-| Interactive | 10 | 20 | **20** |
-| Scheduled | 5 | 10 | **10** |
-| Notebooks | 2 | 10 | **5** |
-| AI agents | 0 | 5 | **3** |
+| | Guaranteed | Most it can hold in an empty pool |
+|---|---|---|
+| Interactive | 10 | **20** |
+| Scheduled | 5 | **10** |
+| Notebooks | 2 | **5** |
+| AI agents | 0 | **3** |
 
 - **A refresh storm** gets at most 10 slots. When people arrive, the other 10 are there for them.
 - **People can borrow everything.** With agents holding 2 and refreshes 4, the editor and dashboards
   may still take 14.
-- **An agent's 25% is rarely what binds it.** In an empty pool it gets 3, not 5, because 17 slots are
-  other kinds' floors. While people hold 3 and refreshes 6, it may take 2. Once people hold 12, it
-  gets none.
+- **An agent** gets 3 in an empty pool, because 17 slots are guaranteed to kinds above it. While
+  people hold 3 and refreshes 6, it may take 2. Once people hold 12, it gets none.
 
 That last line is the point of the whole table. **An agent may use capacity that is idle, and may
 never take the last slot.** A queue cannot say that, and a worker count cannot either. It is the
-rule that matters more every month.
+rule that matters more every month. Give agents a guarantee of their own and they always have it.
+
+An earlier version also gave each kind a ceiling, a most it could ever hold. We took the ceilings
+out: in practice the guarantees above a kind were what bound it, and two numbers per kind was one
+more than anybody could keep in their head.
 
 Borrowing without preemption has a known cost: YARN's operators know capacity that is lent can be
 slow to come back. It matters less here because a query holds a slot for seconds or minutes, not the
-hours a YARN container can. Borrowed capacity comes back when the query ends, and the lender's floor
-is waiting for it.
+hours a YARN container can. Borrowed capacity comes back when the query ends, and the guarantee is
+waiting for it.
 
 ## One query, one slot
 

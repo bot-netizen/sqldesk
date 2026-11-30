@@ -347,19 +347,23 @@ do. Queries already running finish; anything new, notebook cells included, is re
 sentence saying so, and the pool&rsquo;s page shows it as stopped. The same goes for a data source&rsquo;s
 own <em>Slots</em> set to 0.</p>
 
-<h3 id="pools-shares">How a pool&rsquo;s slots are shared</h3>
-<p>Each kind of work always has some slots and may use spare ones, in order: people first, then scheduled
-refreshes, notebooks and AI clients. A kind may borrow spare slots, but never the ones held for a kind
-above it, and nothing already running is stopped. In a pool of 8:</p>
+<h3 id="pools-shares">How every pool is shared</h3>
+<p>Each kind of work is <strong>guaranteed</strong> a share of every pool, and any free slot can be used by
+whoever asks, in priority order: people first, then scheduled refreshes, notebooks and AI clients. The one
+rule: <strong>a query never takes a slot still guaranteed to a kind above it</strong>. People can use what
+schedules are guaranteed while schedules are quiet; an AI client never uses what people are guaranteed.
+Nothing already running is stopped &mdash; which is why that rule is what keeps a guarantee.</p>
+<p>The shares are set on <strong>Admin &rarr; Query Pools &rarr; How every pool is shared</strong>, together
+at most 100%; the rest goes to whoever asks first. With the defaults, in a pool of 8:</p>
 <table>
-  <tr><th>Kind</th><th>Always has</th><th>Up to</th></tr>
-  <tr><td>People</td><td>4</td><td>all 8</td></tr>
-  <tr><td>Scheduled refreshes</td><td>2</td><td>4</td></tr>
-  <tr><td>Notebooks</td><td>spare slots only (10% of 8 rounds down)</td><td>4</td></tr>
-  <tr><td>AI clients</td><td>spare slots only</td><td>2</td></tr>
+  <tr><th>Priority</th><th>Guaranteed</th><th>In a pool of 8</th></tr>
+  <tr><td>1. People</td><td>50%</td><td>always 4, up to all 8 when free</td></tr>
+  <tr><td>2. Scheduled refreshes</td><td>25%</td><td>always 2, up to 4 when free</td></tr>
+  <tr><td>3. Notebooks</td><td>10%</td><td>nothing held back (10% of 8 rounds down), up to 2</td></tr>
+  <tr><td>4. AI clients</td><td>0%</td><td>nothing held back, up to 2</td></tr>
 </table>
-<p>So a burst of refreshes cannot crowd out a dashboard, and an agent only uses capacity nobody else
-needs. The split is the same for every pool.</p>
+<p>So a burst of refreshes cannot crowd out a dashboard, and an agent only uses capacity nobody above it
+needs. Give AI clients a guarantee of their own, and they always have it.</p>
 
 <h3 id="pools-deployment">Set by the deployment</h3>
 <p>For installs configured as code, the same things can be set in the environment. Pools set this way
@@ -371,7 +375,7 @@ show on Admin &rarr; Query Pools as <em>set by the deployment</em> and cannot be
   <tr><td><code>SQLDESK_QUERY_SLOTS_DEFAULT</code></td><td>Only for data sources never switched on or off,
     from before the switch: what their pool is worth. <code>0</code>, unlimited, by default, so upgrading
     caps nothing.</td></tr>
-  <tr><td><code>SQLDESK_QUERY_POOL_SHARES</code></td><td>The split above, as
+  <tr><td><code>SQLDESK_QUERY_POOL_SHARES</code></td><td>How every pool is shared, as
     <code>kind=always:up-to</code> percentages, for example <code>interactive=50:100,mcp=0:25</code>.</td></tr>
   <tr><td><code>SQLDESK_QUERY_SLOT_WAIT_SECONDS</code></td><td>How long a query waits for room before
     giving up and saying so (10). Short on purpose: a worker waiting is a worker doing nothing.</td></tr>
@@ -390,24 +394,36 @@ on; a pool that is off records nothing, so there is nothing to show.</p>
   <li><strong>Pool</strong> &mdash; this source&rsquo;s own, or a shared pool from the list.</li>
   <li><strong>Slots</strong> &mdash; for its own pool. Empty follows the default size; <code>0</code> stops
     new work, like Pause. A shared pool&rsquo;s size is shown, and set on Admin &rarr; Query Pools.</li>
-  <li><strong>Offer &ldquo;Estimate cost&rdquo; in the query editor</strong>: off by default on every data
-    source. Turn it on and the editor shows the box on this source; a person who ticks it sees the
-    engine&rsquo;s <a href="queries.html#estimate-cost">estimate</a> before running. The setting only
-    appears for engines that estimate.</li>
-  <li><strong>Ask AI clients first above</strong> &mdash; see <a href="mcp.html#cost-question">MCP</a>.</li>
-  <li><strong>Show what each run used</strong>: on by default. Under each result, and to AI clients, the
-    engine&rsquo;s own figures for the run, like CPU time and data read. Off, the worker stores none of
-    them and the page hides them on older results too. The setting only appears for engines that report
-    usage (<a href="connectors.html#cost-by-engine">which ones</a>).</li>
-  <li><strong>Price per CPU hour</strong> and <strong>Price per TB read</strong>, with a
-    <strong>Currency</strong>: whatever your contract says, converted to those units. With a price set,
-    every result shows roughly <a href="queries.html#usage">what it cost</a>, and so does what MCP tells
-    an agent. Each price is offered only for what the engine reports: CPU and data read on Trino, data
-    scanned on BigQuery, Athena and others. A TB here is 1024&#x2074; bytes, the unit BigQuery and Athena
-    bill in. Where both prices are set, they add up. A price is applied when a query runs, so changing
-    it does not change older results.</li>
 </ul>
-<p>Under the pool&rsquo;s settings, <a href="#pools-shares">how its slots are shared</a>.</p>
+<p><strong>Cost and usage</strong> is on every data source. What its engine cannot do is shown switched off,
+with the reason &mdash; &ldquo;This data source doesn&rsquo;t report CPU time&rdquo; &mdash; rather than
+hidden (<a href="connectors.html#cost-by-engine">which engines report what</a>).</p>
+<ul>
+  <li><strong>After a run</strong>:
+    <ul>
+      <li><strong>Show what each run used</strong>, on by default: under each result, and to AI clients,
+        the engine&rsquo;s own figures for the run, like CPU time and data read. Off, the worker stores none
+        of them and the page hides them on older results too.</li>
+      <li><strong>Price per CPU hour</strong> and <strong>Price per TB read</strong>, with a
+        <strong>Currency</strong>: whatever your contract says, in those units. With a price set, every
+        result shows roughly <a href="queries.html#usage">what it cost</a>, and so does what MCP tells an
+        agent. A TB is 1024&#x2074; bytes, as BigQuery and Athena bill. Both prices add up where both are
+        set, and a price applies from the next run.</li>
+    </ul>
+  </li>
+  <li><strong>Before a run</strong>:
+    <ul>
+      <li><strong>Offer &ldquo;Estimate cost&rdquo; in the query editor</strong>, off by default: a person
+        who ticks it sees the engine&rsquo;s <a href="queries.html#estimate-cost">estimate</a> before
+        running.</li>
+      <li><strong>Ask before an AI client runs a query costing more than</strong> an amount, in money at the
+        price per TB read. On engines that estimate the data a query reads (Trino, BigQuery); see
+        <a href="mcp.html#cost-question">MCP</a>.</li>
+    </ul>
+  </li>
+</ul>
+<p>Under the pool&rsquo;s settings, <a href="#pools-shares">how its slots are shared</a>, as set for every
+pool.</p>
 
 <h3 id="pools-page">Admin &rarr; Query Pools</h3>
 <p>Every pool with a limit, as a row: what is in use now against its size, split by kind of work, how many

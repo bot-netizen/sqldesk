@@ -265,9 +265,12 @@ narrower rather than another guess.</p>
 <a href="connectors.html#cost-by-engine">the connectors page</a>.</p>
 
 <h3 id="cost-question">Asking you before an expensive query</h3>
-<p>A ceiling refuses whoever asks. Below it, a data source can draw a second line: <strong>Ask AI clients
-first above</strong>, on the data source&rsquo;s page. Past it, <code>run_query</code> runs nothing. It hands
-the agent the engine&rsquo;s estimate and a token, and tells it to put the figure to you; the query runs
+<p>A ceiling refuses whoever asks. Below it, a data source can draw a second line, in money: <strong>Ask
+before an AI client runs a query costing more than</strong>, under Cost and usage on the data source&rsquo;s
+page. It is priced at the source&rsquo;s price per TB read, so it is there on engines that estimate the
+data a query reads (Trino, BigQuery). Past it, <code>run_query</code> runs nothing. It hands the agent the
+engine&rsquo;s estimate &mdash; &ldquo;1.2 TB scanned (about CAD 6.00)&rdquo; &mdash; and a token, and
+tells it to put the figure to you; the query runs
 only when the agent calls again with that token. The token is good for that SQL, from that person, on that
 data source, and lapses within half an hour &mdash; a yes to one query is not a yes to a bigger one.</p>
 <p>A token cannot prove the agent asked; the instruction it is given says not to answer for you, and a

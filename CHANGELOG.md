@@ -46,8 +46,9 @@ Connect. Query pools set up in the app and shown live. No migrations.
   the editor show the **Estimate cost** box for it. A person who ticks the box
   sees the estimate before running, with *Run it* and *Don't run*. The server
   refuses estimates on sources where it is off.
-- **MCP asks before it spends.** Above a data source's *Ask AI clients first
-  above* line, `run_query` runs nothing. It returns the estimate and a token,
+- **MCP asks before it spends.** Above a data source's *Ask before an AI
+  client runs a query costing more than* amount, in money at its price per
+  TB read (Trino, BigQuery), `run_query` runs nothing. It returns the estimate and a token,
   and the agent must put the figure to its person and call again with that
   token. The token is tied to that SQL, that person and that data source, and
   lapses within half an hour. The install-wide ceilings
@@ -74,6 +75,11 @@ Connect. Query pools set up in the app and shown live. No migrations.
   for all data sources…** switch the pool on and follow it.
   `SQLDESK_QUERY_SLOTS_DEFAULT` now applies only to sources never switched.
 - **A query is one slot.** A pool's number is how many queries run at once.
+- **How every pool is shared is set on Admin → Query Pools**: one
+  *Guaranteed %* per kind of work (people 50, schedules 25, notebooks 10,
+  AI clients 0 unless changed). Free slots go to whoever asks, in that
+  order, except a slot still guaranteed to a kind above. The "up to" limits
+  are gone; `SQLDESK_QUERY_POOL_SHARES` still sets the whole table.
 - **Any pool's size can be changed from Admin → Query Pools**, a data
   source's own included. 0 stops it.
 - **The last hour of each pool**, recorded in Redis only: one sample a
@@ -90,6 +96,9 @@ Connect. Query pools set up in the app and shown live. No migrations.
 
 ### Settings and admin pages, redesigned
 
+- **Cost and usage on every data source**, in two groups (after a run,
+  before a run). What the engine cannot do is shown switched off, with the
+  reason, rather than hidden.
 - **Full width, in cards**, on one set of shared pieces (stat tiles, rows
   that line up like a table, meters, small charts), so the pages match.
 - **A data source's page**: a header with Test connection, Pause and Save
@@ -107,6 +116,8 @@ Connect. Query pools set up in the app and shown live. No migrations.
   seconds from Redis. The rest refreshes once a minute, with two Postgres
   queries for the hour where there were four. It no longer fetches every
   running job.
+- **Queues live on RQ Status**; System Status keeps each queue's depth and
+  links there.
 - **Admin → RQ Status** in the same cards, on one page instead of four
   tabs: workers busy, running, waiting and failed; the queues (the same rows
   as System Status); each worker's state, queues, job in hand, what it has
