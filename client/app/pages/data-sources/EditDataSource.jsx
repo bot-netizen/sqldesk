@@ -122,12 +122,11 @@ export function settingsToSave(dataSource, settings) {
   if (typeof settings.pool_enabled === "boolean") {
     names.push("pool_enabled");
   }
-  // What this data source cannot have is shown switched off and left as it is.
+  // Prices on any source; what this one cannot use is shown switched off
+  // and left as it is.
+  names.push("price_per_cpu_hour", "price_per_tb_read", "price_currency");
   [
     ["show_usage", can.usage],
-    ["price_per_cpu_hour", can.cpu],
-    ["price_per_tb_read", can.bytes],
-    ["price_currency", can.cpu && can.bytes],
     ["estimate_cost", can.estimate],
     ["ask_ai_above", can.askAi],
   ].forEach(([name, unsupported]) => {

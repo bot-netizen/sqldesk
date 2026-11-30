@@ -395,29 +395,28 @@ on; a pool that is off records nothing, so there is nothing to show.</p>
   <li><strong>Slots</strong> &mdash; for its own pool. Empty follows the default size; <code>0</code> stops
     new work, like Pause. A shared pool&rsquo;s size is shown, and set on Admin &rarr; Query Pools.</li>
 </ul>
-<p><strong>Cost and usage</strong> is on every data source. What its engine cannot do is shown switched off,
-with the reason &mdash; &ldquo;This data source doesn&rsquo;t report CPU time&rdquo; &mdash; rather than
-hidden (<a href="connectors.html#cost-by-engine">which engines report what</a>).</p>
+<p><strong>Cost and usage</strong> is on every data source: your prices first, then what to do with
+them. What the engine cannot do is shown switched off, with the reason, rather than hidden
+(<a href="connectors.html#cost-by-engine">which engines report what</a>).</p>
 <ul>
-  <li><strong>After a run</strong>:
-    <ul>
-      <li><strong>Show what each run used</strong>, on by default: under each result, and to AI clients,
-        the engine&rsquo;s own figures for the run, like CPU time and data read. Off, the worker stores none
-        of them and the page hides them on older results too.</li>
-      <li><strong>Price per CPU hour</strong> and <strong>Price per TB read</strong>, with a
-        <strong>Currency</strong>: whatever your contract says, in those units. With a price set, every
-        result shows roughly <a href="queries.html#usage">what it cost</a>, and so does what MCP tells an
-        agent. A TB is 1024&#x2074; bytes, as BigQuery and Athena bill. Both prices add up where both are
-        set, and a price applies from the next run.</li>
-    </ul>
-  </li>
+  <li><strong>Your prices</strong>: a <strong>price per CPU hour</strong>, a <strong>price per TB
+    read</strong> and a <strong>currency</strong>, whatever your contract says, in those units. A TB is
+    1024&#x2074; bytes, as BigQuery and Athena bill. Both prices add up where both apply, and a price
+    applies from the next run.</li>
+  <li><strong>After a run</strong> &mdash; <strong>Show what each run used, and what it cost</strong>, on by
+    default where the engine reports it: under each result, and to AI clients, the engine&rsquo;s own figures,
+    priced. It costs nothing extra: the engine sends them with the result. Engines that keep no such account
+    have nothing to show.</li>
   <li><strong>Before a run</strong>:
     <ul>
-      <li><strong>Offer &ldquo;Estimate cost&rdquo; in the query editor</strong>, off by default: a person
-        who ticks it sees the engine&rsquo;s <a href="queries.html#estimate-cost">estimate</a> before
-        running.</li>
-      <li><strong>Ask before an AI client runs a query costing more than</strong> an amount, in money at the
-        price per TB read. On engines that estimate the data a query reads (Trino, BigQuery); see
+      <li><strong>Offer &ldquo;Estimate cost&rdquo; in the query editor</strong>, off by default. It runs an
+        <code>EXPLAIN</code> against the warehouse before the query &mdash; one extra round trip &mdash;
+        only when the person ticks the box, so nobody waits who didn&rsquo;t ask. Trino and BigQuery estimate
+        the data a query will read, which is priced; Postgres, Redshift and Vertica estimate a plan cost and
+        rows, shown but not priced. Other engines give no estimate SQLDesk can read.</li>
+      <li><strong>Ask before an AI client runs a query costing more than</strong> an amount, at the price per
+        TB read, on engines that estimate the data a query reads. It runs an <code>EXPLAIN</code> before each
+        AI client&rsquo;s query on that source, a round trip an agent doesn&rsquo;t notice; see
         <a href="mcp.html#cost-question">MCP</a>.</li>
     </ul>
   </li>

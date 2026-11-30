@@ -56,21 +56,23 @@ describe("offering estimates and pricing runs, on a data source's form", () => {
 });
 
 describe("what a data source's engine can do for cost", () => {
-  it("is everything on Trino, which reports CPU and data read and estimates bytes", () => {
+  it("is everything on Trino, which reports what a run used and estimates the data it reads", () => {
     const can = costSupport({ cost_unit: "bytes", usage_reported: ["cpu", "bytes"] });
-    expect(can).toEqual({ usage: null, cpu: null, bytes: null, estimate: null, askAi: null });
+    expect(can).toEqual({ usage: null, estimate: null, estimatePriced: true, askAi: null });
   });
 
   it("is said in words where it cannot, rather than hidden", () => {
     const can = costSupport({ cost_unit: null, usage_reported: [] });
-    expect(can.usage).toBe("This data source doesn’t report what a run used.");
-    expect(can.estimate).toBe("This data source can’t estimate a query before it runs.");
+    expect(can.usage).toMatch(/doesn’t report what a run used/);
+    expect(can.estimate).toMatch(/gives no estimate SQLDesk can read/);
     expect(can.askAi).toMatch(/can’t price a query before it runs/);
   });
 
-  it("cannot price an AI query on an engine that estimates a plan cost", () => {
-    expect(costSupport({ cost_unit: "cost", usage_reported: [] }).askAi).not.toBeNull();
-    expect(costSupport({ cost_unit: "cost", usage_reported: [] }).estimate).toBeNull();
+  it("estimates a plan cost on Postgres, which is shown but cannot be priced, so AI clients cannot be asked", () => {
+    const can = costSupport({ cost_unit: "cost", usage_reported: [] });
+    expect(can.estimate).toBeNull();
+    expect(can.estimatePriced).toBe(false);
+    expect(can.askAi).toMatch(/plan cost, not the data a query reads/);
   });
 });
 
@@ -99,7 +101,7 @@ describe("the query pool switch, on a data source's form", () => {
 });
 
 describe("what the cards save", () => {
-  it("only what this data source can have; the rest is left as it is", () => {
+  it("prices on any source, and the rest only where the engine can use it", () => {
     const source = {
       cost_unit: "bytes",
       usage_reported: ["cpu"],
@@ -124,14 +126,14 @@ describe("what the cards save", () => {
         "show_usage",
       ].sort()
     );
-    expect(limits.ask_ai_above).toBe(2);
     expect(connection).toEqual({ queue_name: "queries", scheduled_queue_name: "scheduled_queries" });
 
-    const mysql = { cost_unit: null, usage_reported: [], limits: {} };
-    expect(Object.keys(splitLimits(settingsToSave(mysql, initialSettings(mysql))).limits).sort()).toEqual([
-      "query_pool",
-      "query_slots",
-    ]);
+    const mysql = { cost_unit: null, usage_reported: [], limits: { price_per_tb_read: 5 } };
+    const saved = splitLimits(settingsToSave(mysql, initialSettings(mysql))).limits;
+    expect(Object.keys(saved).sort()).toEqual(
+      ["price_currency", "price_per_cpu_hour", "price_per_tb_read", "query_pool", "query_slots"].sort()
+    );
+    expect(saved.price_per_tb_read).toBe(5);
   });
 });
 
@@ -262,15 +264,23 @@ describe("a data source's page", () => {
     expect(wrapper.find('[data-test="SharedPoolSize"]').hostNodes().text()).toContain("Admin › Query Pools");
   });
 
-  it("a source whose engine reports nothing still shows the cost card, switched off, saying why", async () => {
+  it("a source whose engine reports nothing takes prices, and shows the rest switched off, saying why", async () => {
     const { wrapper } = await render({ ...source({}), type: "mysql", usage_reported: [], cost_unit: null }, []);
     const card = wrapper.find('[data-test="DataSourceCost"]').hostNodes();
 
     expect(card).toHaveLength(1);
-    expect(card.text()).toContain("This data source doesn’t report what a run used.");
-    expect(card.text()).toContain("can’t estimate a query before it runs");
-    expect(card.find('[data-test="PricePerCpuHour"]').hostNodes().find("input").prop("disabled")).toBe(true);
+    expect(card.find('[data-test="PricePerCpuHour"]').hostNodes().find("input").prop("disabled")).toBeFalsy();
+    expect(card.text()).toContain("doesn’t report what a run used");
+    expect(card.text()).toContain("gives no estimate SQLDesk can read");
     expect(card.find('[data-test="AskAiAbove"]').hostNodes().find("input").prop("disabled")).toBe(true);
+  });
+
+  it("before a run, it says an estimate is one extra round trip, and only for whoever asks", async () => {
+    const { wrapper } = await render({ ...source({ price_per_tb_read: 5 }), cost_unit: "bytes" }, []);
+    const card = wrapper.find('[data-test="DataSourceCost"]').hostNodes();
+
+    expect(card.text()).toContain("one extra round trip");
+    expect(card.text()).toContain("an extra round trip an agent doesn’t notice");
   });
 
   it("an own pool's slots say what empty means: the default", async () => {
