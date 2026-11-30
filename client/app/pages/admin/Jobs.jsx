@@ -66,6 +66,12 @@ function seconds(from, to) {
   return Number.isFinite(diff) && diff >= 0 ? diff : null;
 }
 
+/** RQ describes a worker's job as "<id> (<function>)": the function is what a person reads first. */
+export function currentJob(described) {
+  const match = /^(\S+) \((.+)\)$/.exec(String(described || ""));
+  return match ? { id: match[1], name: match[2] } : { id: "", name: String(described || "") };
+}
+
 /** The queue rows from RQ's own read: workers per queue counted from the worker list, worker-only queues included. */
 export function queuesFrom(queues, workers) {
   const rows = {};
@@ -209,8 +215,15 @@ function Workers({ workers }) {
                   <Chip tone={state.tone}>{state.label}</Chip>
                 </span>
                 <span className="jobs-queues">{worker.queues || "—"}</span>
-                <span className="jobs-current">
-                  {worker.current_job ? <code>{worker.current_job}</code> : <span className="kit-hint">nothing</span>}
+                <span className="jobs-current" title={worker.current_job || null}>
+                  {worker.current_job ? (
+                    <>
+                      <code>{currentJob(worker.current_job).name}</code>{" "}
+                      <span className="kit-hint">{currentJob(worker.current_job).id}</span>
+                    </>
+                  ) : (
+                    <span className="kit-hint">nothing</span>
+                  )}
                 </span>
                 <span className="jobs-figure">
                   {Number(worker.successful_jobs || 0).toLocaleString()}

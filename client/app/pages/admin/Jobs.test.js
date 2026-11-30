@@ -12,7 +12,7 @@ const mockGet = jest.fn();
 jest.mock("@/services/axios", () => ({ axios: { get: (...args) => mockGet(...args) } }));
 
 // eslint-disable-next-line import/first
-import Jobs, { queuesFrom, runningJobs } from "./Jobs";
+import Jobs, { currentJob, queuesFrom, runningJobs } from "./Jobs";
 
 const QUERY_JOB = {
   id: "job-q",
@@ -95,7 +95,7 @@ describe("RQ Status", () => {
 
     expect(row).toContain("worker-a");
     expect(row).toContain("Busy");
-    expect(row).toContain("job-q (execute_query)");
+    expect(row).toContain("execute_query job-q");
     expect(row).toContain("120");
     expect(row).toContain("worked 1h 1m");
   });
@@ -132,5 +132,12 @@ describe("the queues, from RQ's own read", () => {
     expect(jobs.map((job) => job.id)).toEqual(["job-e", "job-q"]);
     expect(jobs[1].query).toBe(true);
     expect(jobs[1].waited).toBe(12);
+  });
+});
+
+describe("a worker's job in hand", () => {
+  test("is named by its function first, then its id", () => {
+    expect(currentJob("22029d9e-260f (record_event)")).toEqual({ id: "22029d9e-260f", name: "record_event" });
+    expect(currentJob("something else")).toEqual({ id: "", name: "something else" });
   });
 });
