@@ -456,4 +456,3 @@ class TestSharedPoolsOnTheAdminPage(BaseTestCase):
         self.assertEqual(200, rv.status_code)
         self.assertIs(False, models.DataSource.query.get(source.id).limits["pool_enabled"])
         self.assertEqual(400, self.post("/api/admin/query_pools/turn_off", {"pool": "warehouse"}).status_code)
-
