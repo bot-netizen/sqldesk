@@ -154,7 +154,11 @@ def admin_query_pools():
         # pool's, filtered afterwards.
         names = {pools.pool_for(source) for source in sources if source.id == wanted}
         sources = [source for source in sources if pools.pool_for(source) in names]
-    return json_response({"pools": pools.overview(sources)})
+        return json_response({"pools": pools.overview(sources)})
+    # And the shared pools nothing has joined yet: made a moment ago, say.
+    used = {pools.pool_for(source) for source in sources}
+    unused = [pool["name"] for pool in _shared_pools() if pool["name"] not in used]
+    return json_response({"pools": pools.overview(sources, unused=unused)})
 
 
 def _pooled_sources():
@@ -341,24 +345,64 @@ def admin_make_shared_pool():
 @login_required
 @require_super_admin
 def admin_remove_shared_pool(name):
-    """Only a pool no data source names: removing one in use would resize those sources without a word."""
+    """
+    Delete a shared pool made here. One a data source uses is deleted only
+    with `?move_sources=true`, which puts each of them back on a pool of its
+    own -- said first, on the page, because it changes what those sources
+    may run at once.
+    """
     from sqldesk import pools
 
     made = (current_org.settings or {}).get(pools.SHARED_SETTING) or {}
     if name not in made:
         _refuse(404, "There is no shared pool named {} made here.".format(name))
-    users = [ds["name"] for pool in _shared_pools() if pool["name"] == name for ds in pool["data_sources"]]
-    if users:
-        _refuse(400, "{} is used by {}. Move them to another pool first.".format(name, ", ".join(users)))
+    users = [source for source in _pooled_sources() if (source.options or {}).get("query_pool") == name]
+    if users and request.args.get("move_sources") != "true":
+        _refuse(
+            400,
+            "{} is used by {}. Delete it with them moved back to their own pools, or move them first.".format(
+                name, ", ".join(source.name for source in users)
+            ),
+        )
+    for source in users:
+        source.set_limits({"query_pool": None})
+        models.db.session.add(source)
     pools.remove_shared(current_org, name)
     models.db.session.add(current_org)
     models.db.session.commit()
     record_event(
         current_org,
         current_user._get_current_object(),
-        {"action": "delete", "object_type": "query_pool", "object_id": name},
+        {"action": "delete", "object_type": "query_pool", "object_id": name, "moved": [s.id for s in users]},
     )
-    return json_response({"removed": name})
+    return json_response({"removed": name, "moved": [{"id": s.id, "name": s.name} for s in users]})
+
+
+@routes.route("/api/admin/query_pools/turn_off", methods=["POST"])
+@login_required
+@require_super_admin
+def admin_turn_pool_off():
+    """A data source's own pool, switched off: its queries run as fast as the workers take them."""
+    from sqldesk import pools
+
+    body = request.get_json(force=True, silent=True) or {}
+    name = str(body.get("pool") or "")
+    if not name.startswith("ds:"):
+        _refuse(400, "Only a data source's own pool is switched off here; a shared pool is deleted.")
+    try:
+        source_id = int(name[3:])
+    except ValueError:
+        _refuse(400, "No such pool.")
+    source = get_object_or_404(models.DataSource.get_by_id_and_org, source_id, current_org)
+    source.set_limits({pools.ENABLED_OPTION: False})
+    models.db.session.add(source)
+    models.db.session.commit()
+    record_event(
+        current_org,
+        current_user._get_current_object(),
+        {"action": "turn_off", "object_type": "query_pool", "object_id": name},
+    )
+    return json_response({"pool": name, "pool_enabled": False})
 
 
 @routes.route("/api/admin/query_pools/resize", methods=["POST"])

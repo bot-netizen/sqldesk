@@ -377,7 +377,7 @@ class TestSharedPoolsOnTheAdminPage(BaseTestCase):
             rv = self.post("/api/admin/query_pools/resize", {"pool": "vendor-api", "slots": 5})
         self.assertEqual(400, rv.status_code)
 
-    def test_one_in_use_is_not_removed(self):
+    def test_one_in_use_is_deleted_only_with_its_sources_moved_back(self):
         self.post("/api/admin/query_pools/shared", {"name": "warehouse", "slots": 6})
         source = self.factory.data_source
         source.options["query_pool"] = "warehouse"
@@ -388,11 +388,14 @@ class TestSharedPoolsOnTheAdminPage(BaseTestCase):
         self.assertEqual(400, rv.status_code)
         self.assertIn(source.name, rv.json["message"])
 
-        source.options["query_pool"] = None
-        models.db.session.add(source)
-        models.db.session.commit()
-        rv = self.make_request("delete", "/api/admin/query_pools/shared/warehouse", user=self.admin, org=False)
+        # Said on the page first, then deleted with its sources moved back
+        # to pools of their own.
+        rv = self.make_request(
+            "delete", "/api/admin/query_pools/shared/warehouse?move_sources=true", user=self.admin, org=False
+        )
         self.assertEqual(200, rv.status_code)
+        self.assertEqual([source.id], [moved["id"] for moved in rv.json["moved"]])
+        self.assertIsNone(models.DataSource.query.get(source.id).limits["query_pool"])
 
     def test_the_guarantees_are_listed_and_changed_here(self):
         listed = self.make_request("get", "/api/admin/query_pools/shared", user=self.admin, org=False).json
@@ -436,3 +439,21 @@ class TestSharedPoolsOnTheAdminPage(BaseTestCase):
             "/api/admin/query_pools/guarantees", {"pool": "ds:{}".format(self.factory.data_source.id), "reset": True}
         )
         self.assertEqual("default", pools.guarantees("ds:{}".format(self.factory.data_source.id))[1])
+
+    def test_a_pool_nothing_uses_yet_is_listed_with_the_rest(self):
+        self.post("/api/admin/query_pools/shared", {"name": "fresh", "slots": 4})
+
+        listed = self.make_request("get", "/api/admin/query_pools", user=self.admin, org=False).json["pools"]
+        fresh = [pool for pool in listed if pool["name"] == "fresh"]
+        self.assertEqual(1, len(fresh))
+        self.assertEqual((4, [], "app"), (fresh[0]["limit"], fresh[0]["data_sources"], fresh[0]["set_in"]))
+
+    def test_a_sources_own_pool_is_switched_off_here(self):
+        source = self.factory.data_source
+        self.post("/api/admin/query_pools/resize", {"pool": "ds:{}".format(source.id), "slots": 4})
+
+        rv = self.post("/api/admin/query_pools/turn_off", {"pool": "ds:{}".format(source.id)})
+        self.assertEqual(200, rv.status_code)
+        self.assertIs(False, models.DataSource.query.get(source.id).limits["pool_enabled"])
+        self.assertEqual(400, self.post("/api/admin/query_pools/turn_off", {"pool": "warehouse"}).status_code)
+

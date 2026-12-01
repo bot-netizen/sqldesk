@@ -5,6 +5,7 @@ import cx from "classnames";
 import Button from "antd/lib/button";
 import Input from "antd/lib/input";
 import InputNumber from "antd/lib/input-number";
+import Modal from "antd/lib/modal";
 
 import Layout from "@/components/admin/Layout";
 import Link from "@/components/Link";
@@ -62,7 +63,7 @@ function sourcesLine(pool) {
   if (pool.name.startsWith("ds:")) {
     return pool.stopped ? "its own pool · set to 0 slots" : "its own pool";
   }
-  return names.join(" · ");
+  return names.length ? names.join(" · ") : "no data source yet";
 }
 
 function displayName(pool) {
@@ -176,6 +177,49 @@ export function resize(pool, slots) {
   return axios.post("api/admin/query_pools/resize", { pool, slots });
 }
 
+/** Delete a shared pool made here, after saying which data sources go back to pools of their own. */
+export function confirmDelete(pool, onChanged) {
+  const users = map(pool.data_sources, "name");
+  Modal.confirm({
+    title: `Delete ${pool.name}?`,
+    content: users.length
+      ? `${users.join(", ")} ${users.length === 1 ? "goes" : "go"} back to a pool of ${
+          users.length === 1 ? "its" : "their"
+        } own, at its own slots or the default size.`
+      : "No data source uses it.",
+    okText: "Delete",
+    okType: "danger",
+    cancelText: "Keep it",
+    onOk: () =>
+      axios
+        .delete(`api/admin/query_pools/shared/${encodeURIComponent(pool.name)}?move_sources=true`)
+        .then(() => {
+          notification.success(`${pool.name} is deleted.`);
+          onChanged();
+        })
+        .catch((error) => failed(error, "Could not delete the pool.")),
+  });
+}
+
+/** Switch a data source's own pool off: its queries are no longer capped. */
+export function confirmTurnOff(pool, onChanged) {
+  const name = displayName(pool);
+  Modal.confirm({
+    title: `Stop limiting ${name}?`,
+    content: "Its queries run as fast as the workers take them, and nothing is recorded for its pool.",
+    okText: "Turn the limit off",
+    cancelText: "Keep it",
+    onOk: () =>
+      axios
+        .post("api/admin/query_pools/turn_off", { pool: pool.name })
+        .then(() => {
+          notification.success(`${name} is no longer limited.`);
+          onChanged();
+        })
+        .catch((error) => failed(error, "Could not turn it off.")),
+  });
+}
+
 /** The selected pool's size, changed here; no redeploy. */
 function PoolSize({ pool, onChanged }) {
   const [slots, setSlots] = useState(pool.limit || 0);
@@ -231,6 +275,19 @@ function PoolSize({ pool, onChanged }) {
         <strong>{pool.stopped ? "Stopped" : `${pool.limit} slots`}</strong>
       )}
       <p className="kit-hint query-pools-size__note">{SET_IN[pool.set_in] || SET_IN.own}</p>
+      {(pool.set_in === "app" || pool.set_in === "own") && (
+        <div className="query-pools-danger">
+          {pool.set_in === "app" ? (
+            <Button danger onClick={() => confirmDelete(pool, onChanged)} data-test="DeletePool">
+              Delete pool
+            </Button>
+          ) : (
+            <Button onClick={() => confirmTurnOff(pool, onChanged)} data-test="TurnPoolOff">
+              Turn the limit off
+            </Button>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
@@ -250,6 +307,7 @@ function SelectedPool({ pool, onChanged }) {
   return (
     <>
       <PoolSize pool={pool} onChanged={onChanged} />
+      <PoolSharing key={pool.name} pool={pool} onChanged={onChanged} />
       <Card
         title={`${name} · last 60 minutes`}
         aside={
@@ -318,14 +376,7 @@ function SharedPoolRow({ pool, onChanged }) {
       .catch((error) => fail(error, "Could not resize the pool."))
       .finally(() => setBusy(false));
   };
-  const remove = () => {
-    setBusy(true);
-    axios
-      .delete(`api/admin/query_pools/shared/${encodeURIComponent(pool.name)}`)
-      .then(() => onChanged())
-      .catch((error) => fail(error, "Could not remove the pool."))
-      .finally(() => setBusy(false));
-  };
+  const remove = () => confirmDelete(pool, onChanged);
   const users = pool.data_sources;
   return (
     <AlignedRow data-test={`SharedPool-${pool.name}`}>
@@ -356,13 +407,8 @@ function SharedPoolRow({ pool, onChanged }) {
       </span>
       <span className="query-pools-actions">
         {fromApp && (
-          <Button
-            size="small"
-            onClick={remove}
-            disabled={busy || users.length > 0}
-            title={users.length ? "Move its data sources to another pool first." : null}
-          >
-            Remove
+          <Button size="small" onClick={remove} danger disabled={busy} data-test={`DeleteSharedPool-${pool.name}`}>
+            Delete
           </Button>
         )}
       </span>
@@ -487,11 +533,6 @@ function failed(error, fallback) {
   notification.error((error.response && error.response.data && error.response.data.message) || fallback);
 }
 
-/** "People 50% · Schedules 25% · Notebooks 10% · AI clients 0%" */
-export function sharingLine(guarantees) {
-  return guarantees.map((g) => `${KIND_NAMES[g.kind] || g.kind} ${g.percent || 0}%`).join(" · ");
-}
-
 /** The rows: one guaranteed percentage per kind, in priority order, with an example for a pool of `size`. */
 function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
   const [made, setMade] = useState(guarantees);
@@ -502,12 +543,22 @@ function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
   return (
     <>
       <AlignedRows
-        columns="minmax(0, 1.4fr) 150px minmax(0, 1.4fr)"
-        header={["In priority order", "Guaranteed", `In a pool of ${size}`]}
+        columns="minmax(0, 1fr) 104px"
+        header={["In priority order", "Guaranteed"]}
+        className="query-pools-sharing"
       >
         {made.map((g, i) => (
           <AlignedRow key={g.kind} data-test={`Guarantee-${g.kind}`}>
-            <Primary title={`${i + 1}. ${KIND_NAMES[g.kind] || g.kind}`} sub={KIND_DESCRIPTIONS[g.kind]} />
+            <Primary
+              title={
+                <LabelWithInfo title={KIND_NAMES[g.kind] || g.kind} info={KIND_DESCRIPTIONS[g.kind]}>
+                  {`${i + 1}. ${KIND_NAMES[g.kind] || g.kind}`}
+                </LabelWithInfo>
+              }
+              sub={`${example[i].always ? `always ${example[i].always}` : "nothing held back"} · up to ${
+                example[i].upTo
+              } when free`}
+            />
             <span className="query-pools-size">
               <InputNumber
                 min={0}
@@ -522,10 +573,6 @@ function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
               />
               <span className="kit-hint">%</span>
             </span>
-            <span className="query-pools-example">
-              {example[i].always ? `always ${example[i].always}` : "nothing held back"}
-              <span className="kit-hint"> · up to {example[i].upTo} when free</span>
-            </span>
           </AlignedRow>
         ))}
       </AlignedRows>
@@ -533,7 +580,7 @@ function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
         <span className={total > 100 ? "query-pools-over" : "kit-hint"}>
           {total > 100
             ? `Together ${total}%: at most 100%.`
-            : `Guaranteed in all: ${total}%. The other ${100 - total}% goes to whoever asks first.`}
+            : `${total}% guaranteed; the other ${100 - total}% goes to whoever asks first.`}
         </span>
         <span className="query-pools-actions">
           {extra}
@@ -558,61 +605,8 @@ SharingEditor.propTypes = {
 };
 SharingEditor.defaultProps = { locked: false, saving: false, extra: null };
 
-/** The default: how a pool is shared unless it has its own. */
-function Guarantees({ guarantees, setIn, size, onChanged }) {
-  const [saving, setSaving] = useState(false);
-  const save = (made) => {
-    setSaving(true);
-    saveGuarantees(made)
-      .then(() => {
-        notification.success("Saved. Every pool without its own sharing follows it now.");
-        onChanged();
-      })
-      .catch((error) => failed(error, "Could not save."))
-      .finally(() => setSaving(false));
-  };
-  return (
-    <Card
-      title={
-        <LabelWithInfo
-          title="Default sharing"
-          info={
-            <>
-              {SHARING_INFO}
-              <p>A pool can be shared its own way instead: select it in the list, and open “How it is shared”.</p>
-            </>
-          }
-        >
-          Default sharing
-        </LabelWithInfo>
-      }
-      aside={
-        setIn === "deployment" ? "set by the deployment (SQLDESK_QUERY_POOL_SHARES)" : "for every pool without its own"
-      }
-      data-test="Guarantees"
-    >
-      <SharingEditor
-        guarantees={guarantees}
-        size={size}
-        locked={setIn === "deployment"}
-        saving={saving}
-        onSave={save}
-      />
-    </Card>
-  );
-}
-
-Guarantees.propTypes = {
-  guarantees: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string, percent: PropTypes.number })).isRequired,
-  setIn: PropTypes.string,
-  size: PropTypes.number,
-  onChanged: PropTypes.func.isRequired,
-};
-Guarantees.defaultProps = { setIn: "default", size: 8 };
-
-/** How the selected pool is shared: a line when closed, the rows when opened. */
+/** How the selected pool is shared, under its size: its own, or the default until it has one. */
 function PoolSharing({ pool, onChanged }) {
-  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const guarantees = pool.guarantees || [];
   if (!guarantees.length || !pool.limit) {
@@ -634,7 +628,7 @@ function PoolSharing({ pool, onChanged }) {
     axios
       .post("api/admin/query_pools/guarantees", { pool: pool.name, reset: true })
       .then(() => {
-        notification.success(`${name} follows the default sharing again.`);
+        notification.success(`${name} is shared the default way again.`);
         onChanged();
       })
       .catch((error) => failed(error, "Could not reset."))
@@ -644,7 +638,7 @@ function PoolSharing({ pool, onChanged }) {
     <Card
       title={
         <LabelWithInfo title="How a pool is shared" info={SHARING_INFO}>
-          How {name} is shared
+          How its {pool.limit} slots are shared
         </LabelWithInfo>
       }
       aside={
@@ -652,34 +646,19 @@ function PoolSharing({ pool, onChanged }) {
       }
       data-test="PoolSharing"
     >
-      <button
-        type="button"
-        className="query-pools-disclosure"
-        aria-expanded={open ? "true" : "false"}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="query-pools-disclosure__caret" aria-hidden="true">
-          {open ? "▾" : "▸"}
-        </span>
-        <span>{sharingLine(guarantees)}</span>
-      </button>
-      {open && (
-        <div className="query-pools-disclosure__body">
-          <SharingEditor
-            guarantees={guarantees}
-            size={pool.limit}
-            saving={saving}
-            onSave={save}
-            extra={
-              pool.guarantees_own ? (
-                <Button onClick={reset} disabled={saving}>
-                  Use the default
-                </Button>
-              ) : null
-            }
-          />
-        </div>
-      )}
+      <SharingEditor
+        guarantees={guarantees}
+        size={pool.limit}
+        saving={saving}
+        onSave={save}
+        extra={
+          pool.guarantees_own ? (
+            <Button onClick={reset} disabled={saving}>
+              Use the default
+            </Button>
+          ) : null
+        }
+      />
     </Card>
   );
 }
@@ -828,16 +807,7 @@ export default function QueryPools() {
                   </div>
                 )}
               </Card>
-              {selected && <PoolSharing key={selected.name} pool={selected} onChanged={changed} />}
               <SharedPools shared={shared && shared.pools} onChanged={changed} />
-              {shared && shared.guarantees && (
-                <Guarantees
-                  guarantees={shared.guarantees}
-                  setIn={shared.guarantees_set_in}
-                  size={(selected && selected.limit) || 8}
-                  onChanged={changed}
-                />
-              )}
             </div>
             <div className="kit-split__side">
               <SelectedPool pool={selected} onChanged={changed} />

@@ -1,8 +1,9 @@
 import React from "react";
 import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
+import Modal from "antd/lib/modal";
 
-import QueryPools, { holdersLine, hourOf, shareExample, sharingLine, stateOf } from "./QueryPools";
+import QueryPools, { holdersLine, hourOf, shareExample, stateOf } from "./QueryPools";
 import { axios } from "@/services/axios";
 
 /*
@@ -203,10 +204,8 @@ describe("changing pools on the page", () => {
 
     expect(card().find('[data-test="SharedPool-warehouse"]').hostNodes().text()).toContain("Trino");
     expect(card().find('[data-test="SharedPool-vendor-api"]').hostNodes().text()).toContain("set by the deployment");
-    // A pool somebody is in cannot be removed until they move.
-    expect(card().find('[data-test="SharedPool-warehouse"]').hostNodes().find("button").last().prop("disabled")).toBe(
-      true
-    );
+    // Deleting one somebody is in is allowed: the confirmation names them.
+    expect(card().find('button[data-test="DeleteSharedPool-warehouse"]').prop("disabled")).toBeFalsy();
 
     await act(async () => {
       card().find('button[data-test="NewSharedPool"]').simulate("click");
@@ -228,7 +227,7 @@ describe("changing pools on the page", () => {
   });
 });
 
-describe("how every pool is shared", () => {
+describe("how a pool is shared", () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -241,67 +240,9 @@ describe("how every pool is shared", () => {
       { kind: "mcp", always: 0, upTo: 2 },
     ]);
   });
-
-  test("the guarantees are changed here and saved for every pool", async () => {
-    const post = jest.spyOn(axios, "post").mockResolvedValue({});
-    const wrapper = await render([pool()]);
-    const card = () => wrapper.find('[data-test="Guarantees"]').hostNodes();
-
-    expect(card().find('[data-test="Guarantee-interactive"]').hostNodes().text()).toContain("always 4");
-    await act(async () => {
-      card()
-        .find('[data-test="Guarantee-mcp"]')
-        .hostNodes()
-        .find("input")
-        .simulate("change", { target: { value: "5" } });
-    });
-    wrapper.update();
-    expect(card().text()).toContain("Guaranteed in all: 90%");
-    await act(async () => {
-      card()
-        .find("button")
-        .filterWhere((b) => b.text() === "Save")
-        .simulate("click");
-    });
-    expect(post).toHaveBeenCalledWith("api/admin/query_pools/guarantees", {
-      interactive: 50,
-      scheduled: 25,
-      notebook: 10,
-      mcp: 5,
-    });
-  });
-
-  test("more than 100% in all cannot be saved", async () => {
-    const wrapper = await render([pool()]);
-    const card = () => wrapper.find('[data-test="Guarantees"]').hostNodes();
-
-    await act(async () => {
-      card()
-        .find('[data-test="Guarantee-scheduled"]')
-        .hostNodes()
-        .find("input")
-        .simulate("change", { target: { value: "60" } });
-    });
-    wrapper.update();
-    expect(card().text()).toContain("Together 120%: at most 100%.");
-    expect(
-      card()
-        .find("button")
-        .filterWhere((b) => b.text() === "Save")
-        .prop("disabled")
-    ).toBe(true);
-  });
-
-  test("set by the deployment, they are shown and not changed here", async () => {
-    const wrapper = await render([pool()], [], GUARANTEES, "deployment");
-    const card = wrapper.find('[data-test="Guarantees"]').hostNodes();
-
-    expect(card.text()).toContain("set by the deployment");
-    expect(card.find("input").first().prop("disabled")).toBe(true);
-  });
 });
 
-describe("a pool shared its own way", () => {
+describe("a pool's own sharing, under its size", () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -313,25 +254,23 @@ describe("a pool shared its own way", () => {
     { kind: "mcp", percent: 50 },
   ];
 
-  test("is one line until opened, and says whether it is the default", async () => {
-    const wrapper = await render([pool({ guarantees: GUARANTEES, guarantees_own: false })]);
+  test("is open beside the pool, and says whether it is the default", async () => {
+    const wrapper = await render([pool({ limit: 10, guarantees: GUARANTEES, guarantees_own: false })]);
     const section = wrapper.find('[data-test="PoolSharing"]').hostNodes();
 
-    expect(section.text()).toContain("How warehouse is shared");
+    expect(section.text()).toContain("How its 10 slots are shared");
     expect(section.text()).toContain("Default");
-    expect(section.text()).toContain(sharingLine(GUARANTEES));
-    expect(section.find('[data-test="Guarantee-mcp"]')).toHaveLength(0);
+    expect(section.find('[data-test="Guarantee-interactive"]').hostNodes().text()).toContain(
+      "always 5 · up to 10 when free"
+    );
+    expect(wrapper.find('[data-test="Guarantees"]')).toHaveLength(0);
   });
 
-  test("opened, it is changed for this pool alone", async () => {
+  test("is changed for this pool alone", async () => {
     const post = jest.spyOn(axios, "post").mockResolvedValue({});
     const wrapper = await render([pool({ guarantees: GUARANTEES, guarantees_own: false })]);
     const section = () => wrapper.find('[data-test="PoolSharing"]').hostNodes();
 
-    await act(async () => {
-      section().find("button.query-pools-disclosure").simulate("click");
-    });
-    wrapper.update();
     await act(async () => {
       section()
         .find('[data-test="Guarantee-mcp"]')
@@ -361,11 +300,6 @@ describe("a pool shared its own way", () => {
     const section = () => wrapper.find('[data-test="PoolSharing"]').hostNodes();
 
     expect(section().text()).toContain("Its own");
-    expect(section().text()).toContain("AI clients 50%");
-    await act(async () => {
-      section().find("button.query-pools-disclosure").simulate("click");
-    });
-    wrapper.update();
     await act(async () => {
       section()
         .find("button")
@@ -373,5 +307,57 @@ describe("a pool shared its own way", () => {
         .simulate("click");
     });
     expect(post).toHaveBeenCalledWith("api/admin/query_pools/guarantees", { pool: "warehouse", reset: true });
+  });
+});
+
+describe("pools made, deleted and switched off", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("a shared pool nothing uses yet is a row like the rest", async () => {
+    const wrapper = await render([
+      pool(),
+      pool({ name: "fresh", in_use: 0, holders: [], data_sources: [], set_in: "app", refused_last_hour: 0 }),
+    ]);
+
+    expect(wrapper.find('[data-test="QueryPool-fresh"]').hostNodes().text()).toContain("no data source yet");
+  });
+
+  test("deleting a shared pool says who goes back to their own, and moves them", async () => {
+    const confirm = jest.spyOn(Modal, "confirm").mockImplementation(({ content, onOk }) => {
+      expect(content).toContain("Trino, StarRocks go back to a pool of their own");
+      return onOk();
+    });
+    const del = jest.spyOn(axios, "delete").mockResolvedValue({});
+    const wrapper = await render([
+      pool({
+        set_in: "app",
+        data_sources: [
+          { id: 1, name: "Trino", paused: false },
+          { id: 2, name: "StarRocks", paused: false },
+        ],
+      }),
+    ]);
+
+    await act(async () => {
+      wrapper.find('button[data-test="DeletePool"]').simulate("click");
+    });
+    expect(confirm).toHaveBeenCalled();
+    expect(del).toHaveBeenCalledWith("api/admin/query_pools/shared/warehouse?move_sources=true");
+  });
+
+  test("a data source's own pool is switched off, not deleted", async () => {
+    jest.spyOn(Modal, "confirm").mockImplementation(({ onOk }) => onOk());
+    const post = jest.spyOn(axios, "post").mockResolvedValue({});
+    const wrapper = await render([
+      pool({ name: "ds:7", set_in: "own", data_sources: [{ id: 7, name: "Trino", paused: false }] }),
+    ]);
+
+    expect(wrapper.find('button[data-test="DeletePool"]')).toHaveLength(0);
+    await act(async () => {
+      wrapper.find('button[data-test="TurnPoolOff"]').simulate("click");
+    });
+    expect(post).toHaveBeenCalledWith("api/admin/query_pools/turn_off", { pool: "ds:7" });
   });
 });

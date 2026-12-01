@@ -75,14 +75,16 @@ Connect. Query pools set up in the app and shown live. No migrations.
   for all data sources…** switch the pool on and follow it.
   `SQLDESK_QUERY_SLOTS_DEFAULT` now applies only to sources never switched.
 - **A query is one slot.** A pool's number is how many queries run at once.
-- **How every pool is shared is set on Admin → Query Pools**: one
-  *Guaranteed %* per kind of work (people 50, schedules 25, notebooks 10,
-  AI clients 0 unless changed). Free slots go to whoever asks, in that
-  order, except a slot still guaranteed to a kind above. The "up to" limits
-  are gone; `SQLDESK_QUERY_POOL_SHARES` still sets the whole table.
-- **A pool may be shared its own way**: select it on Admin → Query Pools
-  and open "How it is shared", for a pool meant for more AI work, say.
-  The rest follow the default.
+- **Each pool is shared its own way**, set under its size when it is
+  selected on Admin → Query Pools: one *Guaranteed %* per kind of work.
+  Free slots go to whoever asks, in priority order (people, schedules,
+  notebooks, AI clients), except a slot still guaranteed to a kind above.
+  A pool nobody changed is shared the default way (50, 25, 10, 0); the "up
+  to" limits are gone. `SQLDESK_QUERY_POOL_SHARES` still sets the default.
+- **A shared pool is listed as soon as it is made**, and can be deleted
+  even while in use: the confirmation names its data sources, which go
+  back to pools of their own. A data source's own pool is switched off
+  from the same panel.
 - **Any pool's size can be changed from Admin → Query Pools**, a data
   source's own included. 0 stops it.
 - **The last hour of each pool**, recorded in Redis only: one sample a

@@ -338,23 +338,26 @@ rate-limited HTTP connector is the same kind of scarce.</p>
 
 <h3 id="pools-shared">Shared pools</h3>
 <p>Made on <strong>Admin &rarr; Query Pools &rarr; Shared pools</strong>: a name and a size. Then choose it
-under <em>Query pool</em> on each data source&rsquo;s page; the sources in it share its slots. Resize it on
-the same card, or remove it once no data source uses it. A data source can only choose a pool that has
-been made, so a typo cannot quietly become a pool of its own.</p>
+under <em>Query pool</em> on each data source&rsquo;s page; the sources in it share its slots. A pool shows
+in the list as soon as it is made, before any data source joins it. Resize it there, or delete it: the
+confirmation names the data sources in it, which go back to pools of their own. A data source can only
+choose a pool that has been made, so a typo cannot quietly become a pool of its own. A data source&rsquo;s
+own pool is not deleted but switched off: <em>Turn the limit off</em>, beside its size.</p>
 <p><strong>A size of 0 stops a pool</strong>, which is the kill switch for a warehouse in trouble: the data
 sources keep their queries, dashboards, schema and permissions, and simply stop being given anything to
 do. Queries already running finish; anything new, notebook cells included, is refused at once with a
 sentence saying so, and the pool&rsquo;s page shows it as stopped. The same goes for a data source&rsquo;s
 own <em>Slots</em> set to 0.</p>
 
-<h3 id="pools-shares">How every pool is shared</h3>
+<h3 id="pools-shares">How a pool is shared</h3>
 <p>Each kind of work is <strong>guaranteed</strong> a share of every pool, and any free slot can be used by
 whoever asks, in priority order: people first, then scheduled refreshes, notebooks and AI clients. The one
 rule: <strong>a query never takes a slot still guaranteed to a kind above it</strong>. People can use what
 schedules are guaranteed while schedules are quiet; an AI client never uses what people are guaranteed.
 Nothing already running is stopped &mdash; which is why that rule is what keeps a guarantee.</p>
-<p>The shares are set on <strong>Admin &rarr; Query Pools &rarr; How every pool is shared</strong>, together
-at most 100%; the rest goes to whoever asks first. With the defaults, in a pool of 8:</p>
+<p>Each pool has its own: select a pool on <strong>Admin &rarr; Query Pools</strong> and its sharing is under
+its size, together at most 100%; the rest goes to whoever asks first. A pool nobody has changed is shared
+the default way, below, and <em>Use the default</em> puts one back. In a pool of 8, the defaults give:</p>
 <table>
   <tr><th>Priority</th><th>Guaranteed</th><th>In a pool of 8</th></tr>
   <tr><td>1. People</td><td>50%</td><td>always 4, up to all 8 when free</td></tr>
@@ -363,7 +366,7 @@ at most 100%; the rest goes to whoever asks first. With the defaults, in a pool 
   <tr><td>4. AI clients</td><td>0%</td><td>nothing held back, up to 2</td></tr>
 </table>
 <p>So a burst of refreshes cannot crowd out a dashboard, and an agent only uses capacity nobody above it
-needs. Give AI clients a guarantee of their own, and they always have it.</p>
+needs. Give a pool meant for agents a guarantee for AI clients, and they always have it there.</p>
 
 <h3 id="pools-deployment">Set by the deployment</h3>
 <p>For installs configured as code, the same things can be set in the environment. Pools set this way

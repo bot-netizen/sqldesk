@@ -741,9 +741,11 @@ def _holder(holder, weight, feature, owner):
     return {"holder": holder, "weight": weight, "feature": feature, "owner": owner}
 
 
-def overview(data_sources, now=None):
+def overview(data_sources, now=None, unused=()):
     """
-    Every pool these data sources draw from, and what is holding it right now.
+    Every pool these data sources draw from, and what is holding it right now
+    -- and the shared pools in `unused`, which no data source has joined yet,
+    so a pool somebody has just made is on the page before anything uses it.
 
     "3 of 8 slots on Warehouse" -- the question a person asks when a query is
     waiting, which until now had an answer only in Redis. Read from Redis and
@@ -756,6 +758,8 @@ def overview(data_sources, now=None):
         name = pool_for(source)
         entry = by_pool.setdefault(name, {"name": name, "data_sources": [], "_source": source})
         entry["data_sources"].append({"id": source.id, "name": source.name, "paused": bool(source.paused)})
+    for name in unused:
+        by_pool.setdefault(name, {"name": name, "data_sources": [], "_source": None})
 
     pools = []
     for name, entry in sorted(by_pool.items()):
