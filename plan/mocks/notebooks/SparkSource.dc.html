@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spark Connect data source</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf9}
+a{color:#086476}a:hover{color:#064c59}
+.btn{height:34px;padding:0 14px;border:1px solid #d8d3cb;border-radius:7px;background:#fff;font:inherit;font-size:13px;color:#1c1b1a;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.btn-primary{background:#0a7c93;border-color:#0a7c93;color:#fff;font-weight:600}
+.card{background:#fff;border:1px solid #e8e5e1;border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.card h2{margin:0;font-size:15px;font-weight:700;color:#1c1b1a}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:13px;font-weight:600;color:#1c1b1a}
+.field input,.field textarea{height:36px;border:1px solid #d8d3cb;border-radius:7px;padding:0 10px;font:inherit;font-size:14px;color:#1c1b1a;background:#fff;box-sizing:border-box;width:100%}
+.field textarea{height:76px;padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:12.5px;resize:vertical}
+.mono{font-family:'JetBrains Mono',monospace !important;font-size:13px !important}
+.help{font-size:12.5px;color:#6f6b66;line-height:18px}
+.rail a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;text-decoration:none;color:#34302b;font-size:13.5px}
+.rail a:hover{background:#f1efec}
+.grp{display:grid;grid-template-columns:minmax(0,1fr) 150px 36px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #f1efec;font-size:13.5px}
+.grp select{height:32px;border:1px solid #d8d3cb;border-radius:7px;font:inherit;font-size:13px;background:#fff;padding:0 8px}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;color:#1e7a4c}
+</style>
+</helmet>
+<div style="min-height: 1260px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
+
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      SQLDesk
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 22px; font-size: 14px; flex-wrap: wrap">
+      <a href="#" style="color: #6f6b66; text-decoration: none">Dashboards</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Queries</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Notebooks</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Catalog</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Alerts</a>
+      <a href="#" style="color: #086476; text-decoration: none; font-weight: 600">Settings</a>
+    </nav>
+    <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #9b3a55; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Dev">DE</div>
+  </header>
+
+  <div style="width: 100%; max-width: 1240px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 48px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+    <nav class="rail" aria-label="Data sources" style="flex: 1 1 220px; max-width: 250px; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 12px; font-weight: 700; letter-spacing: .04em; color: #6f6b66; padding: 0 10px 6px">DATA SOURCES</span>
+      <a href="#">Warehouse (Trino)</a>
+      <a href="#">Orders (PostgreSQL)</a>
+      <a href="#">Events (Kafka)</a>
+      <a href="#" style="background: #e4f4f7; color: #064c59; font-weight: 600" aria-current="page">Analytics cluster</a>
+      <a href="#">ETL cluster</a>
+      <a href="#" style="color: #086476; margin-top: 6px">+ New data source</a>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; max-width: 900px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 300px">
+          <h1 style="margin: 0; font-size: 22px; font-weight: 700; color: #1c1b1a">Analytics cluster</h1>
+          <span class="help">Spark Connect · notebook compute · used by 7 notebooks</span>
+        </div>
+        <button class="btn" type="button">Test connection</button>
+        <button class="btn btn-primary" type="button">Save</button>
+      </div>
+
+      <section class="card" aria-label="Connection">
+        <h2>Connection</h2>
+        <div class="field">
+          <label for="nm">Name</label>
+          <input id="nm" value="Analytics cluster">
+        </div>
+        <div class="field">
+          <label for="url">Spark Connect address</label>
+          <input id="url" class="mono" value="sc://spark-connect.analytics.svc:15002">
+          <span class="help">The address of the cluster's Spark Connect server. Start it on the cluster with <code style="font-family: 'JetBrains Mono', monospace">start-connect-server.sh</code>; port 15002 unless you changed it. SQLDesk's interpreter needs a network path to it: the Helm value <code style="font-family: 'JetBrains Mono', monospace">notebooks.spark.egress</code>.</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+          <div class="field">
+            <label for="tok">Token <span style="font-weight: 400; color: #6f6b66">(if the server asks for one)</span></label>
+            <input id="tok" type="password" value="xxxxxxxxxxxx" aria-describedby="tokh">
+            <span id="tokh" class="help">Stored encrypted, like other data source secrets.</span>
+          </div>
+          <div class="field">
+            <label for="idle">Stop an idle session after</label>
+            <input id="idle" value="30 minutes">
+            <span class="help">Frees the cluster's executors. One default, change it here.</span>
+          </div>
+        </div>
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 13.5px"><input type="checkbox" checked="" style="width: 16px; height: 16px; accent-color: #0a7c93">Use TLS</label>
+        <details>
+          <summary style="font-size: 13px; color: #086476; cursor: pointer">Spark settings for every session (optional)</summary>
+          <div class="field" style="margin-top: 10px">
+            <label for="conf">One per line</label>
+            <textarea id="conf">spark.sql.session.timeZone=America/Toronto
+spark.sql.shuffle.partitions=64</textarea>
+          </div>
+        </details>
+      </section>
+
+      <section class="card" aria-label="Test result" style="border-color: #bfdcc9; background: #e5f1ea">
+        <h2 style="color: #1e7a4c">Connected</h2>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px">
+          <span class="check"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5L6.5 12L13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>The server answered in 0.3 s</span>
+          <span class="check"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5L6.5 12L13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Spark 4.0.1 on the cluster and in SQLDesk's interpreter: they match</span>
+          <span class="check"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5L6.5 12L13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Ran SELECT 1 in 1.1 s</span>
+          <span class="check"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5L6.5 12L13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Scala cells can run (Spark 4 or later)</span>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Files and storage">
+        <h2>Files on S3, Ceph and HDFS</h2>
+        <p class="help" style="margin: 0; font-size: 13px; line-height: 20px; color: #34302b">The cluster reads files itself, with the credentials it already has: an instance role, a Hadoop config, or keys in its <code style="font-family: 'JetBrains Mono', monospace">spark-defaults.conf</code>. SQLDesk never sees or stores storage keys. Anything this cluster can read, a notebook using it can read.</p>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <div style="border: 1px solid #e8e5e1; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 600; color: #1c1b1a">S3 or Ceph</span><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #34302b">s3a://bucket/path/</code></div>
+          <div style="border: 1px solid #e8e5e1; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 600; color: #1c1b1a">HDFS</span><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #34302b">hdfs://namenode/path/</code></div>
+          <div style="border: 1px solid #e8e5e1; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 600; color: #1c1b1a">Hive tables</span><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #34302b">spark.table("db.events")</code></div>
+        </div>
+        <span class="help">Notebooks get these as snippets in the sidebar's Data tab. Test connection does not check storage: what the cluster can reach is its own setup.</span>
+      </section>
+
+      <section class="card" aria-label="Who can use it">
+        <h2>Who can use it</h2>
+        <span class="help">Same groups as any data source. "Use" lets a notebook pick this cluster as its compute.</span>
+        <div>
+          <div class="grp"><span>Data team</span><select aria-label="Data team access"><option>Use</option></select><button class="btn" type="button" aria-label="Remove Data team" style="height: 32px; width: 36px; padding: 0; justify-content: center">×</button></div>
+          <div class="grp"><span>Finance analysts</span><select aria-label="Finance analysts access"><option>Use</option></select><button class="btn" type="button" aria-label="Remove Finance analysts" style="height: 32px; width: 36px; padding: 0; justify-content: center">×</button></div>
+          <div class="grp" style="grid-template-columns: minmax(0, 1fr)"><a href="#" style="font-size: 13px">+ Add a group</a></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1260}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

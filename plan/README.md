@@ -23,6 +23,7 @@ belongs here, where a rename cannot reach it.
 | [0.7.10-plan.md](0.7.10-plan.md) | 0.7.10 Prism: panels, widget views, the roll-up, and alerts over MCP |
 | [0.8-plan.md](0.8-plan.md) | The next release: notebooks, query pools, and knowing what a query costs |
 | [0.8-notebooks.md](0.8-notebooks.md) | Notebooks: why they exist, where user code is allowed to run, and the decisions still open |
+| [0.8-notebook-redesign.md](0.8-notebook-redesign.md) | The notebook redesign and Spark Connect data sources: decisions, the API contract, and how the mocks test the UI |
 | [open-questions.md](open-questions.md) | What is waiting on Iqbal |
 
 ## Keeping it true

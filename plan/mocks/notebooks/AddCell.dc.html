@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adding a cell</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.opt{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:8px;border:0;background:transparent;font:inherit;text-align:left;width:100%;cursor:pointer;color:#34302b}
+.opt:hover{background:#f1efec}
+.badge{width:40px;height:40px;border-radius:8px;background:#e4f4f7;color:#064c59;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace}
+.t{font-size:14px;font-weight:600;color:#1c1b1a}
+.d{font-size:12.5px;color:#6f6b66;line-height:18px}
+.key{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:#34302b;border:1px solid #d8d3cb;border-bottom-width:2px;border-radius:4px;padding:1px 6px;background:#fff}
+</style>
+</helmet>
+<div style="width: 880px; height: 600px; box-sizing: border-box; padding: 32px 40px; background: #fbfaf9; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; display: flex; flex-direction: column; gap: 0">
+
+  <div style="background: #fff; border: 1px solid #e8e5e1; border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; opacity: .7">
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: #1c1b1a">orders</span>
+    <span style="font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #6f6b66">SQL</span>
+    <span style="margin-left: auto; font-size: 12px; color: #6f6b66">1,204 rows · 1.8 s</span>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 10px; margin: 8px 0">
+    <span style="flex: 1; height: 1px; background: #0a7c93; opacity: .45"></span>
+    <button type="button" aria-expanded="true" style="font: inherit; height: 28px; font-size: 12px; color: #fff; background: #0a7c93; border: 0; border-radius: 14px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2V10M2 6H10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
+      Add cell
+    </button>
+    <span style="flex: 1; height: 1px; background: #0a7c93; opacity: .45"></span>
+  </div>
+
+  <div role="menu" aria-label="Add a cell between orders and by_region" style="align-self: center; width: 520px; background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; box-shadow: 0 12px 32px rgba(28,27,26,.14); padding: 8px; display: flex; flex-direction: column; gap: 2px">
+    <button class="opt" role="menuitem" type="button" style="background: #f1efec">
+      <span class="badge">SQL</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span class="t">SQL</span><span class="d">Query a data source, or the cells above it. Runs on SQLDesk; needs no compute.</span></span>
+      <span class="key">Q</span>
+    </button>
+    <button class="opt" role="menuitem" type="button">
+      <span class="badge">PY</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span class="t">Python</span><span class="d">Runs in this notebook's compute. Cells above are DataFrames by name.</span></span>
+      <span class="key">P</span>
+    </button>
+    <button class="opt" role="menuitem" type="button" aria-disabled="true" style="cursor: default">
+      <span class="badge" style="background: #f1efec; color: #8a857e">SC</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span class="t" style="color: #6f6b66">Scala</span><span class="d">Needs a Spark cluster. This notebook uses Local Python. <a href="#" style="color: #086476">Change compute</a></span></span>
+      <span class="key" style="color: #8a857e">S</span>
+    </button>
+    <button class="opt" role="menuitem" type="button">
+      <span class="badge">T</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span class="t">Text</span><span class="d">Headings, notes and links. Shows in the report.</span></span>
+      <span class="key">T</span>
+    </button>
+    <div style="border-top: 1px solid #f1efec; margin: 6px 4px 0; padding: 8px 8px 4px; font-size: 12px; color: #6f6b66; display: flex; gap: 14px; flex-wrap: wrap">
+      <span>With a cell selected: <span class="key">A</span> adds above, <span class="key">B</span> below, then the letter.</span>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 10px; margin: 8px 0">
+    <span style="flex: 1; height: 1px; background: transparent"></span>
+  </div>
+
+  <div style="background: #fff; border: 1px solid #e8e5e1; border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; opacity: .7">
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: #1c1b1a">by_region</span>
+    <span style="font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #6f6b66">PYTHON</span>
+    <span style="margin-left: auto; font-size: 12px; color: #6f6b66">Succeeded in 0.4 s</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

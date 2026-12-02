@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A cell's states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.btn{height:28px;padding:0 10px;border:1px solid #d8d3cb;border-radius:7px;background:#fff;font:inherit;font-size:12px;color:#1c1b1a;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.cell{background:#fff;border:1px solid #e8e5e1;border-radius:10px;overflow:hidden}
+.head{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #f1efec;min-height:44px;box-sizing:border-box;flex-wrap:wrap}
+.handle{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:#1c1b1a}
+.kind{font-size:11px;font-weight:700;letter-spacing:.04em;color:#6f6b66}
+.meta{margin-left:auto;font-size:12px;color:#6f6b66;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.code{font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:19px;padding:10px 14px;background:#fbfaf9;white-space:pre;overflow-x:auto;color:#34302b;margin:0}
+.k{color:#086476;font-weight:600}.s{color:#9a4a12}
+.foot{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:12.5px;color:#6f6b66;border-top:1px solid #f1efec;flex-wrap:wrap}
+.lab{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6f6b66;margin:0 0 6px}
+.mi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;font-size:13px;color:#34302b;border:0;background:transparent;font:inherit;text-align:left;width:100%}
+.mi:hover{background:#f1efec}
+</style>
+</helmet>
+<div style="width: 1000px; height: 1060px; box-sizing: border-box; padding: 32px; background: #fbfaf9; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; display: flex; flex-direction: column; gap: 22px">
+
+  <div>
+    <p class="lab">Running</p>
+    <section class="cell" aria-label="Running cell">
+      <div style="height: 2px; background: linear-gradient(90deg, #0a7c93 0 38%, #e8e5e1 38% 100%)"></div>
+      <div class="head">
+        <span class="handle">orders</span><span class="kind">SQL</span>
+        <span class="meta">Running on Warehouse (Trino) since 10:42 · 0:14</span>
+        <button class="btn" type="button">Stop</button>
+      </div>
+      <pre class="code"><span class="k">SELECT</span> o.order_id, c.region, o.placed_at, o.amount <span class="k">FROM</span> sales.orders o ...</pre>
+    </section>
+  </div>
+
+  <div>
+    <p class="lab">Failed</p>
+    <section class="cell" aria-label="Failed cell" style="border-color: #e7c1b8">
+      <div class="head">
+        <span class="handle">by_region</span><span class="kind">PYTHON</span>
+        <span class="meta" style="color: #b4342c"><span style="width: 8px; height: 8px; border-radius: 4px; background: #b4342c"></span>Failed after 0.2 s</span>
+      </div>
+      <pre class="code">week = orders.placed_at.dt.to_period(<span class="s">"W"</span>).dt.start_time
+<span style="background: #f8e5e3; display: inline-block; width: 100%">by_region = orders.groupby([<span class="s">"week"</span>, <span class="s">"regoin"</span>]).amount.sum()</span></pre>
+      <div style="padding: 10px 14px; background: #f8e5e3; border-top: 1px solid #f3d9d2; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #b4342c; font-weight: 600">KeyError: 'regoin'  · line 2</span>
+        <span style="font-size: 12.5px; color: #34302b">orders has no column regoin. Its columns: order_id, region, placed_at, amount.</span>
+        <div style="display: flex; gap: 12px; font-size: 12.5px"><a href="#" style="color: #086476">Show the full traceback</a></div>
+      </div>
+      <div class="foot"><span>Run all stopped here. The 2 cells below did not run.</span></div>
+    </section>
+  </div>
+
+  <div>
+    <p class="lab">Out of date</p>
+    <section class="cell" aria-label="Out of date cell">
+      <div class="head">
+        <span class="handle">weekly</span><span class="kind">SQL</span>
+        <span class="meta"><span style="width: 8px; height: 8px; border-radius: 4px; background: #9a6510"></span>12 rows · ran at 09:12</span>
+      </div>
+      <div class="foot" style="background: #fbfaf9; border-top: 0">
+        <span style="color: #9a6510">by_region ran after this did, so the rows below are from 09:12.</span>
+        <button class="btn" type="button" style="margin-left: auto">Run this</button>
+      </div>
+    </section>
+  </div>
+
+  <div>
+    <p class="lab">Not run, waiting on a cell above</p>
+    <section class="cell" aria-label="Waiting cell">
+      <div class="head">
+        <span class="handle">top_regions</span><span class="kind">PYTHON</span>
+        <span class="meta">Not run yet</span>
+      </div>
+      <div class="foot" style="border-top: 0">
+        <span>Reads by_region, which has not run either.</span>
+        <button class="btn" type="button" style="margin-left: auto">Run up to here</button>
+      </div>
+    </section>
+  </div>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start">
+    <div>
+      <p class="lab">Code hidden, output kept</p>
+      <section class="cell" aria-label="Cell with code hidden">
+        <div class="head">
+          <span class="handle">by_region</span><span class="kind">PYTHON</span>
+          <span style="font-size: 12px; color: #6f6b66; border: 1px solid #e8e5e1; border-radius: 10px; padding: 1px 8px">code hidden</span>
+          <span class="meta">Succeeded in 0.4 s</span>
+        </div>
+        <div style="padding: 10px 14px; font-size: 12.5px; color: #6f6b66">32 rows · Chart shown</div>
+      </section>
+    </div>
+    <div>
+      <p class="lab">Cell menu</p>
+      <div role="menu" aria-label="Cell menu" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 10px; box-shadow: 0 10px 28px rgba(28,27,26,.12); padding: 6px">
+        <button class="mi" role="menuitemcheckbox" aria-checked="true" type="button"><span style="width: 16px; color: #0a7c93">✓</span>Hide code</button>
+        <button class="mi" role="menuitemcheckbox" aria-checked="false" type="button"><span style="width: 16px"></span>Hide output</button>
+        <button class="mi" role="menuitemcheckbox" aria-checked="false" type="button"><span style="width: 16px"></span>Leave out of the report</button>
+        <div style="height: 1px; background: #f1efec; margin: 4px 6px"></div>
+        <button class="mi" role="menuitem" type="button"><span style="width: 16px"></span>Download CSV</button>
+        <button class="mi" role="menuitem" type="button"><span style="width: 16px"></span>Move up</button>
+        <button class="mi" role="menuitem" type="button"><span style="width: 16px"></span>Move down</button>
+        <div style="height: 1px; background: #f1efec; margin: 4px 6px"></div>
+        <button class="mi" role="menuitem" type="button" style="color: #b4342c"><span style="width: 16px"></span>Delete cell</button>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

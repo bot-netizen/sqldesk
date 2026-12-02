@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sidebar: Data tab</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.stab{font:inherit;font-size:13px;border:0;background:transparent;padding:8px 2px;color:#6f6b66;border-bottom:2px solid transparent;cursor:pointer}
+.stab[aria-selected="true"]{color:#1c1b1a;font-weight:600;border-bottom-color:#0a7c93}
+.sec{font-size:11.5px;font-weight:700;letter-spacing:.05em;color:#6f6b66;text-transform:uppercase;margin:0}
+.tbl{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:13px;border:0;background:transparent;font:inherit;width:100%;text-align:left;color:#34302b;cursor:pointer}
+.tbl:hover{background:#f1efec}
+.nm{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#1c1b1a;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.n{font-size:11.5px;color:#6f6b66;white-space:nowrap}
+.col{display:flex;justify-content:space-between;gap:8px;padding:3px 8px 3px 30px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#34302b}
+.col span:last-child{color:#6f6b66}
+.snip{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid #e8e5e1;border-radius:8px;background:#fff;font:inherit;text-align:left;cursor:pointer;width:100%}
+.snip:hover{border-color:#0a7c93}
+</style>
+</helmet>
+<div style="width: 360px; height: 980px; box-sizing: border-box; padding: 20px 16px; background: #fbfaf9; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; display: flex; flex-direction: column; gap: 14px">
+
+  <div role="tablist" aria-label="Sidebar" style="display: flex; gap: 18px; border-bottom: 1px solid #e8e5e1">
+    <button class="stab" role="tab" aria-selected="false" type="button">Outline</button>
+    <button class="stab" role="tab" aria-selected="true" type="button">Data</button>
+  </div>
+
+  <label style="display: flex; align-items: center; gap: 8px; height: 34px; border: 1px solid #d8d3cb; border-radius: 7px; padding: 0 10px; background: #fff">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="#6f6b66" stroke-width="1.4"></circle><path d="M10.5 10.5L14 14" stroke="#6f6b66" stroke-width="1.4" stroke-linecap="round"></path></svg>
+    <input aria-label="Search tables and columns" placeholder="Search tables and columns" style="border: 0; outline: 0; font: inherit; font-size: 13px; flex: 1; background: transparent; min-width: 0">
+  </label>
+
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <p class="sec">From cells above</p>
+    <button class="tbl" type="button" aria-expanded="true">
+      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="#6f6b66" stroke-width="1.5" stroke-linecap="round"></path></svg>
+      <span class="nm">orders</span><span class="n">1,204 rows</span>
+    </button>
+    <div class="col"><span>order_id</span><span>int</span></div>
+    <div class="col"><span>region</span><span>text</span></div>
+    <div class="col"><span>placed_at</span><span>timestamp</span></div>
+    <div class="col"><span>amount</span><span>decimal</span></div>
+    <button class="tbl" type="button" aria-expanded="false">
+      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 3L7.5 6L4.5 9" stroke="#6f6b66" stroke-width="1.5" stroke-linecap="round"></path></svg>
+      <span class="nm">by_region</span><span class="n">32 rows</span>
+    </button>
+    <button class="tbl" type="button" aria-expanded="false">
+      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 3L7.5 6L4.5 9" stroke="#6f6b66" stroke-width="1.5" stroke-linecap="round"></path></svg>
+      <span class="nm">weekly</span><span class="n" style="color: #9a6510">out of date</span>
+    </button>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <p class="sec">Warehouse (Trino)</p>
+    <button class="tbl" type="button" aria-expanded="true">
+      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="#6f6b66" stroke-width="1.5" stroke-linecap="round"></path></svg>
+      <span class="nm">sales</span><span class="n">14 tables</span>
+    </button>
+    <button class="tbl" type="button" style="padding-left: 26px"><span class="nm">customers</span></button>
+    <button class="tbl" type="button" style="padding-left: 26px"><span class="nm">orders</span></button>
+    <button class="tbl" type="button" style="padding-left: 26px"><span class="nm">refunds</span></button>
+    <span style="font-size: 12px; color: #6f6b66; padding: 2px 8px">Click a table to put its name in the editor.</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <p class="sec">Read files on the cluster</p>
+    <span style="font-size: 12.5px; color: #6f6b66; line-height: 18px">This notebook runs on Analytics cluster. Each of these adds a Python cell you finish yourself.</span>
+    <button class="snip" type="button">
+      <span style="font-size: 13px; font-weight: 600; color: #1c1b1a">Parquet on S3 or Ceph</span>
+      <code style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: #34302b">spark.read.parquet("s3a://…")</code>
+    </button>
+    <button class="snip" type="button">
+      <span style="font-size: 13px; font-weight: 600; color: #1c1b1a">CSV on HDFS</span>
+      <code style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: #34302b">spark.read.option("header", True).csv("hdfs://…")</code>
+    </button>
+    <button class="snip" type="button">
+      <span style="font-size: 13px; font-weight: 600; color: #1c1b1a">A Hive or Iceberg table</span>
+      <code style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: #34302b">spark.table("db.table")</code>
+    </button>
+    <button class="snip" type="button">
+      <span style="font-size: 13px; font-weight: 600; color: #1c1b1a">Write a result back</span>
+      <code style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: #34302b">daily.write.mode("overwrite").parquet("s3a://…")</code>
+    </button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

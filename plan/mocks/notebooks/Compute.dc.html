@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compute for a notebook</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.btn{height:32px;padding:0 12px;border:1px solid #d8d3cb;border-radius:7px;background:#fff;font:inherit;font-size:13px;color:#1c1b1a;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.choice{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;padding:10px 12px;border-radius:8px;cursor:pointer;align-items:start}
+.choice:hover{background:#f6f4f1}
+.choice input{margin:3px 0 0;accent-color:#0a7c93;width:16px;height:16px}
+.ct{font-size:14px;font-weight:600;color:#1c1b1a}
+.cd{font-size:12.5px;color:#6f6b66;line-height:18px}
+.state{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e8e5e1;border-radius:9px;background:#fff;font-size:13px}
+.state .lbl{font-weight:600;color:#1c1b1a;white-space:nowrap}
+.state .sub{color:#6f6b66;font-size:12.5px}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.code{font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:19px;padding:10px 14px;background:#fbfaf9;white-space:pre;overflow-x:auto;color:#34302b;margin:0}
+.k{color:#086476;font-weight:600}.s{color:#9a4a12}.c{color:#6f6b66;font-style:italic}
+</style>
+</helmet>
+<div style="width: 1040px; height: 860px; box-sizing: border-box; padding: 32px; background: #fbfaf9; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start">
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <button class="btn" type="button" aria-expanded="true" style="align-self: flex-start; border-color: #0a7c93">
+      <span class="dot" style="background: #1e7a4c" aria-hidden="true"></span>
+      <span style="font-weight: 600">Local Python</span>
+      <span style="color: #6f6b66">Ready · 410 MB</span>
+    </button>
+    <div role="dialog" aria-label="Compute for this notebook" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; box-shadow: 0 12px 32px rgba(28,27,26,.14); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 4px">
+      <div style="padding: 0 12px 6px; display: flex; flex-direction: column; gap: 3px">
+        <span style="font-size: 15px; font-weight: 700; color: #1c1b1a">Compute for this notebook</span>
+        <span class="cd">Where Python and Scala cells run. SQL cells run on their data source either way.</span>
+      </div>
+      <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <legend style="position: absolute; width: 1px; height: 1px; overflow: hidden">Compute</legend>
+        <label class="choice" style="background: #e4f4f7">
+          <input type="radio" name="compute" checked="">
+          <span style="display: flex; flex-direction: column; gap: 2px"><span class="ct">Local Python</span><span class="cd">On SQLDesk, with pandas and DuckDB. Starts in a few seconds.</span></span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="compute">
+          <span style="display: flex; flex-direction: column; gap: 2px"><span class="ct">Analytics cluster <span style="font-weight: 400; color: #6f6b66">· Spark 4.0</span></span><span class="cd">A Spark Connect data source. Python gets <code style="font-family: 'JetBrains Mono', monospace">spark</code>; Scala cells work. Starting takes about 40 s.</span></span>
+        </label>
+        <label class="choice" style="cursor: default">
+          <input type="radio" name="compute" disabled="">
+          <span style="display: flex; flex-direction: column; gap: 2px"><span class="ct" style="color: #6f6b66">ETL cluster <span style="font-weight: 400">· Spark 4.0</span></span><span class="cd">Your groups can't use this one. An admin can add you on its data source page.</span></span>
+        </label>
+      </fieldset>
+      <div style="border-top: 1px solid #f1efec; margin-top: 6px; padding: 10px 12px 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+        <span class="cd" style="flex: 1 1 200px">Running for 12 min. Stops after 30 min with nothing run, and its variables go with it.</span>
+        <button class="btn" type="button">Stop now</button>
+      </div>
+    </div>
+    <p class="cd" style="margin: 4px 2px 0">Switching compute stops the current session. Cells keep their code and their last results.</p>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0 0 2px; font-size: 15px; color: #1c1b1a">What the chip says</h2>
+    <div class="state">
+      <span class="dot" style="background: #fff; border: 1.5px solid #8a857e; box-sizing: border-box" aria-hidden="true"></span>
+      <span class="lbl">Local Python</span><span class="sub">Starts when a Python cell runs</span>
+    </div>
+    <div class="state">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke="#d8d3cb" stroke-width="2"></circle><path d="M8 2A6 6 0 0 1 14 8" stroke="#0a7c93" stroke-width="2" stroke-linecap="round"></path></svg>
+      <span class="lbl">Analytics cluster</span><span class="sub">Starting · 12 s, usually about 40 s</span>
+    </div>
+    <div class="state">
+      <span class="dot" style="background: #1e7a4c" aria-hidden="true"></span>
+      <span class="lbl">Analytics cluster</span><span class="sub">Ready · Spark 4.0.1</span>
+    </div>
+    <div class="state">
+      <span class="dot" style="background: #0a7c93; box-shadow: 0 0 0 3px #c6e8ee" aria-hidden="true"></span>
+      <span class="lbl">Running daily</span><span class="sub">0:14</span>
+      <button class="btn" type="button" style="margin-left: auto; height: 28px; font-size: 12px">Stop</button>
+    </div>
+    <div class="state">
+      <span class="dot" style="background: #8a857e" aria-hidden="true"></span>
+      <span class="lbl">Stopped</span><span class="sub">After 30 min idle. Variables are gone; results stay.</span>
+    </div>
+    <div class="state" style="border-color: #e7c1b8; background: #f8e5e3">
+      <span class="dot" style="background: #b4342c" aria-hidden="true"></span>
+      <span class="lbl" style="color: #b4342c">Couldn't start</span><span class="sub">sc://spark-connect:15002 refused the connection</span>
+      <a href="#" style="margin-left: auto; font-size: 12.5px; color: #086476">Details</a>
+    </div>
+
+    <h2 style="margin: 12px 0 2px; font-size: 15px; color: #1c1b1a">A Python cell on the cluster</h2>
+    <section aria-label="Python cell daily" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 10px; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #f1efec">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: #1c1b1a">daily</span>
+        <span style="font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #6f6b66">PYTHON · SPARK</span>
+        <span style="margin-left: auto; font-size: 12px; color: #6f6b66">Succeeded in 6.2 s</span>
+      </div>
+      <pre class="code"><span class="c"># files are read by the cluster, with its own credentials</span>
+events = spark.read.parquet(<span class="s">"s3a://lake/events/2026/11/"</span>)
+daily = events.groupBy(<span class="s">"day"</span>).count().orderBy(<span class="s">"day"</span>)</pre>
+      <div style="padding: 8px 12px; font-size: 12px; color: #6f6b66; border-top: 1px solid #f1efec; line-height: 18px">A Spark DataFrame, brought back from the cluster: 30 rows. Later cells read it as <code style="font-family: 'JetBrains Mono', monospace; color: #1c1b1a">daily</code>.</div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1040,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

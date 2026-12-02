@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notebook: report view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf9}
+a{color:#086476}a:hover{color:#064c59}
+.btn{height:32px;padding:0 12px;border:1px solid #d8d3cb;border-radius:7px;background:#fff;font:inherit;font-size:13px;color:#1c1b1a;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#b5afa6}
+table.res{border-collapse:collapse;width:100%;font-size:13px}
+table.res th{text-align:left;font-weight:600;color:#34302b;padding:8px 12px;border-bottom:1px solid #e8e5e1;white-space:nowrap}
+table.res td{padding:7px 12px;border-bottom:1px solid #f1efec;white-space:nowrap;color:#34302b}
+table.res td.num,table.res th.num{text-align:right;font-family:'JetBrains Mono',monospace;font-size:12.5px}
+.fig{background:#fff;border:1px solid #e8e5e1;border-radius:10px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.fig h3{margin:0;font-size:15px;color:#1c1b1a}
+.stat{background:#fff;border:1px solid #e8e5e1;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+</style>
+</helmet>
+<div style="min-height: 1300px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
+
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      SQLDesk
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 22px; font-size: 14px; flex-wrap: wrap">
+      <a href="#" style="color: #6f6b66; text-decoration: none">Dashboards</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Queries</a>
+      <a href="#" style="color: #086476; text-decoration: none; font-weight: 600">Notebooks</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Catalog</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Alerts</a>
+      <a href="#" style="color: #6f6b66; text-decoration: none">Settings</a>
+    </nav>
+    <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #2f5d8a; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Priya">PR</div>
+  </header>
+
+  <div style="width: 100%; max-width: 920px; margin: 0 auto; box-sizing: border-box; padding: 28px 24px 56px; display: flex; flex-direction: column; gap: 22px">
+
+    <div style="display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap">
+      <div style="display: flex; flex-direction: column; gap: 6px; flex: 1 1 420px; min-width: 0">
+        <div style="font-size: 13px; color: #6f6b66"><a href="#" style="text-decoration: none">Notebooks</a></div>
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700; color: #1c1b1a">Weekly revenue by region</h1>
+        <div style="font-size: 13px; color: #6f6b66">Updated today at 06:00 · runs every day at 06:00 · by Dev</div>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <div role="tablist" aria-label="View" style="display: inline-flex; border: 1px solid #d8d3cb; border-radius: 7px; padding: 2px; background: #fbfaf9">
+          <button role="tab" aria-selected="false" type="button" style="font: inherit; font-size: 13px; height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #6f6b66">Edit</button>
+          <button role="tab" aria-selected="true" type="button" style="font: inherit; font-size: 13px; height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08); color: #1c1b1a; font-weight: 600">Report</button>
+        </div>
+        <button class="btn" type="button">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 8A5 5 0 1 1 11.5 4.4M13 2.5V5H10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          Refresh
+        </button>
+        <button class="btn" type="button">Share</button>
+      </div>
+    </div>
+
+    <p style="margin: 0; font-size: 15px; line-height: 24px">Orders from the warehouse, reshaped in Python, then summed by week for the Monday review. Figures are in CAD and exclude refunds.</p>
+
+    <section class="fig" aria-label="Revenue by week and region">
+      <h3>Revenue by week and region</h3>
+      <div style="display: flex; gap: 16px; font-size: 12px; color: #34302b; flex-wrap: wrap">
+        <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #4a45b8"></span>Ontario</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #12a07a"></span>Quebec</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #d45d00"></span>British Columbia</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #2e86c8"></span>Alberta</span>
+      </div>
+      <div role="img" aria-label="Stacked bars, eight weeks, Ontario largest every week" style="height: 220px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 16px; align-items: end; border-bottom: 1px solid #d8d3cb; padding: 0 4px">
+        <div style="display: flex; flex-direction: column-reverse; height: 62%"><span style="flex: 4; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
+        <div style="display: flex; flex-direction: column-reverse; height: 70%"><span style="flex: 4; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 3; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
+        <div style="display: flex; flex-direction: column-reverse; height: 66%"><span style="flex: 5; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
+        <div style="display: flex; flex-direction: column-reverse; height: 78%"><span style="flex: 5; background: #4a45b8"></span><span style="flex: 3; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
+        <div style="display: flex; flex-direction: column-reverse; height: 74%"><span style="flex: 4; background: #4a45b8"></span><span style="flex: 3; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 2; background: #2e86c8"></span></div>
+        <div style="display: flex; flex-direction: column-reverse; height: 84%"><span style="flex: 5; background: #4a45b8"></span><span style="flex: 3; background: #12a07a"></span><span style="flex: 3; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
+        <div style="display: flex; flex-direction: column-reverse; height: 90%"><span style="flex: 6; background: #4a45b8"></span><span style="flex: 3; background: #12a07a"></span><span style="flex: 3; background: #d45d00"></span><span style="flex: 2; background: #2e86c8"></span></div>
+        <div style="display: flex; flex-direction: column-reverse; height: 80%"><span style="flex: 5; background: #4a45b8"></span><span style="flex: 3; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 2; background: #2e86c8"></span></div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 16px; font-size: 11.5px; color: #6f6b66; padding: 0 4px; text-align: center">
+        <span>Oct 6</span><span>Oct 13</span><span>Oct 20</span><span>Oct 27</span><span>Nov 3</span><span>Nov 10</span><span>Nov 17</span><span>Nov 24</span>
+      </div>
+    </section>
+
+    <h2 style="margin: 6px 0 0; font-size: 19px; color: #1c1b1a">By week</h2>
+    <p style="margin: 0; font-size: 15px; line-height: 24px">Revenue fell about 9% last week, after the long weekend. Ontario held; Quebec and Alberta carried the drop.</p>
+
+    <section class="fig" aria-label="weekly table" style="padding: 8px 0 4px">
+      <div style="overflow-x: auto">
+        <table class="res">
+          <thead><tr><th>week</th><th class="num">revenue</th></tr></thead>
+          <tbody>
+            <tr><td>2026-11-24</td><td class="num">184,220.40</td></tr>
+            <tr><td>2026-11-17</td><td class="num">201,903.15</td></tr>
+            <tr><td>2026-11-10</td><td class="num">176,340.80</td></tr>
+            <tr><td>2026-11-03</td><td class="num">168,912.05</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display: flex; gap: 12px; padding: 8px 12px 6px; font-size: 12px; color: #6f6b66; flex-wrap: wrap">
+        <span>4 of 8 rows</span>
+        <a href="#" style="margin-left: auto">Show all</a>
+        <a href="#">Download CSV</a>
+      </div>
+    </section>
+
+    <div style="border-top: 1px solid #e8e5e1; padding-top: 14px; font-size: 12.5px; color: #6f6b66; display: flex; gap: 14px; flex-wrap: wrap">
+      <span>5 cells, 2 shown here. Code and working cells stay in Edit.</span>
+      <a href="#" style="margin-left: auto">How these numbers were made</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-12-02T13:20:00Z"},
+  "title": "SQLDesk notebooks redesign",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1800, "title": "Notebook: editing", "expand": "fill"},
+    "Report.dc.html": {"x": 1520, "y": 0, "w": 1440, "h": 1300, "title": "Notebook: report view", "expand": "fill"},
+    "AddCell.dc.html": {"x": 0, "y": 2200, "w": 880, "h": 600, "title": "Adding a cell"},
+    "Compute.dc.html": {"x": 960, "y": 2200, "w": 1040, "h": 860, "title": "Compute for a notebook"},
+    "CellStates.dc.html": {"x": 2080, "y": 2200, "w": 1000, "h": 1060, "title": "A cell's states"},
+    "SparkSource.dc.html": {"x": 0, "y": 3700, "w": 1280, "h": 1260, "title": "Spark Connect data source", "expand": "fill"},
+    "SidebarData.dc.html": {"x": 1360, "y": 3700, "w": 360, "h": 980, "title": "Sidebar: Data tab"}
+  },
+  "order": [
+    "Main.dc.html",
+    "Report.dc.html",
+    "AddCell.dc.html",
+    "Compute.dc.html",
+    "CellStates.dc.html",
+    "SparkSource.dc.html",
+    "SidebarData.dc.html"
+  ],
+  "notes": {
+    "row1": {"x": 0, "y": -300, "text": "The notebook", "kind": "title1", "maxW": 2960},
+    "row2": {"x": 0, "y": 1940, "text": "Cells and compute", "kind": "title1", "maxW": 3080},
+    "row3": {"x": 0, "y": 3440, "text": "Spark and data", "kind": "title1", "maxW": 1720},
+    "model1": {"x": 3040, "y": 0, "w": 460, "fill": "blue", "size": "s", "text": "How a notebook works\n\n• Cells run top to bottom. Each cell has ONE name (orders, by_region); later cells read it by that name.\n• SQL cells query a data source, or earlier cells.\n• Python and Scala cells run in the notebook's compute session.\n• Edit shows code. Report shows text, charts and tables only, for readers.\n• Run all stops at the first failure.\n• A cell whose inputs changed says so in one muted line, not a banner."},
+    "model2": {"x": 3160, "y": 2200, "w": 440, "fill": "teal", "size": "s", "text": "Compute\n\n• Chosen once per notebook, not per cell: Local Python (the default) or a Spark cluster.\n• Opening a notebook starts nothing. The first Python or Scala run starts it; the chip says Starting, Ready, Running.\n• An idle session stops after the admin-set time. Stop is one click.\n• Scala needs a Spark cluster. SQL cells need no compute at all."},
+    "model3": {"x": 1800, "y": 3700, "w": 460, "fill": "orange", "size": "s", "text": "Spark (proposal)\n\n• One way in: a Spark Connect data source (sc://host:15002). An admin adds it once; group permissions decide who may use it.\n• Test connection checks the server answers and that its Spark version matches the interpreter image (they must match; Scala needs Spark 4+).\n• Files on S3, Ceph or HDFS are read in code, on the cluster (s3a://, hdfs://), with the cluster's own credentials. SQLDesk holds no storage keys.\n• The Helm-level remote goes. Livy is the open question: dropping it leaves Spark 3, EMR and YARN clusters with Python only, no Scala."}
+  },
+  "designSystems": []
+}
