@@ -409,7 +409,8 @@ def _the_obvious_data_source(notebook, body, user):
         if user.has_permission("admin")
         else models.DataSource.all(notebook.org, group_ids=user.group_ids)
     )
-    distinct = {one.id: one for one in theirs}
+    # A Spark cluster is compute, not something a SQL cell queries.
+    distinct = {one.id: one for one in theirs if not one.compute_only}
     if len(distinct) == 1:
         return next(iter(distinct))
     return None
@@ -492,6 +493,12 @@ def _may_use(cell, user):
     """
     if cell.data_source_id:
         source = get_object_or_404(models.DataSource.get_by_id_and_org, cell.data_source_id, cell.notebook.org)
+        if source.compute_only:
+            abort(
+                400,
+                message="{} is a Spark cluster, which a notebook runs its code on rather than queries. "
+                "Choose it as this notebook's compute, at the top of the page.".format(source.name),
+            )
         require_access(source, user, view_only)
 
 

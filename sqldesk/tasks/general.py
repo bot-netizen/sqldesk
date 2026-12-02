@@ -92,11 +92,12 @@ def send_mail(to, subject, html, text):
 def test_connection(data_source_id):
     try:
         data_source = models.DataSource.get_by_id(data_source_id)
-        data_source.query_runner.test_connection()
+        found = data_source.query_runner.test_connection()
     except Exception as e:
         return e
-    else:
-        return True
+    # A runner that reports what it checked, line by line (a Spark cluster),
+    # answers with the list; every other one raises or says nothing.
+    return found if isinstance(found, dict) else True
 
 
 @job("schemas", queue_class=Queue, at_front=True, timeout=settings.SCHEMAS_REFRESH_TIMEOUT, ttl=90)

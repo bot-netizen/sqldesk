@@ -505,6 +505,7 @@ default_query_runners = [
     "sqldesk.query_runner.d1",
     "sqldesk.query_runner.duckdb",
     "sqldesk.query_runner.kafka_stream",
+    "sqldesk.query_runner.spark_connect",
 ]
 
 enabled_query_runners = array_from_string(

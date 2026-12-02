@@ -268,6 +268,18 @@ def require_result_from_the_same_source(query_def, data_source_id, org):
         abort(400, message="That result is not from this query's data source.")
 
 
+def require_a_query_source(data_source):
+    """
+    A Spark cluster is a notebook's compute, not somewhere a query runs: its
+    runner would refuse every run, so a query saved on it would be a query
+    that can never answer.
+    """
+    if data_source is not None and data_source.compute_only:
+        from sqldesk.query_runner.spark_connect import NOT_FOR_QUERIES
+
+        abort(400, message=NOT_FOR_QUERIES.format(name=data_source.name))
+
+
 def require_permission_to_schedule(user):
     if not user.has_permission("schedule_query"):
         abort(403, message="You do not have permission to schedule queries.")
@@ -333,6 +345,7 @@ class QueryListResource(BaseQueryListResource):
         require_valid_schedule(query_def)
         data_source = models.DataSource.get_by_id_and_org(query_def.pop("data_source_id"), self.current_org)
         require_access(data_source, self.current_user, not_view_only)
+        require_a_query_source(data_source)
         require_access_to_dropdown_queries(self.current_user, query_def)
 
         for field in NOT_FROM_THE_CLIENT:
@@ -467,6 +480,7 @@ class QueryResource(BaseResource):
         if "data_source_id" in query_def:
             data_source = models.DataSource.get_by_id_and_org(query_def["data_source_id"], self.current_org)
             require_access(data_source, self.current_user, not_view_only)
+            require_a_query_source(data_source)
 
         query_def["last_modified_by"] = self.current_user
         # SQLAlchemy handles the case where a concurrent transaction beats us

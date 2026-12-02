@@ -409,6 +409,13 @@ class DataSource(BelongsToOrgMixin, db.Model):
         return bool(runner is not None and getattr(runner, "streams_only", False))
 
     @property
+    def compute_only(self):
+        """Whether this is notebook compute (a Spark cluster) rather than somewhere queries run."""
+        from sqldesk.query_runner import query_runners
+
+        return bool(getattr(query_runners.get(self.type), "compute_only", False))
+
+    @property
     def uses_ssh_tunnel(self):
         return self.options and "ssh_tunnel" in self.options
 
