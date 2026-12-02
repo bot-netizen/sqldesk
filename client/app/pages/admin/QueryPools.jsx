@@ -307,7 +307,6 @@ function SelectedPool({ pool, onChanged }) {
   return (
     <>
       <PoolSize pool={pool} onChanged={onChanged} />
-      <PoolSharing key={pool.name} pool={pool} onChanged={onChanged} />
       <Card
         title={`${name} · last 60 minutes`}
         aside={
@@ -361,153 +360,67 @@ SelectedPool.propTypes = {
 };
 SelectedPool.defaultProps = { pool: null };
 
-/** One shared pool: its size, changed in place, and who is in it. */
-function SharedPoolRow({ pool, onChanged }) {
-  const [slots, setSlots] = useState(pool.slots);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setSlots(pool.slots), [pool.slots]);
-  const fromApp = pool.set_in === "app";
-  const fail = (error, fallback) =>
-    notification.error((error.response && error.response.data && error.response.data.message) || fallback);
-  const save = () => {
-    setBusy(true);
-    resize(pool.name, slots)
-      .then(() => onChanged())
-      .catch((error) => fail(error, "Could not resize the pool."))
-      .finally(() => setBusy(false));
-  };
-  const remove = () => confirmDelete(pool, onChanged);
-  const users = pool.data_sources;
-  return (
-    <AlignedRow data-test={`SharedPool-${pool.name}`}>
-      <Primary title={pool.name} sub={fromApp ? "made here" : "set by the deployment"} />
-      {fromApp ? (
-        <span className="query-pools-size">
-          <InputNumber min={0} precision={0} value={slots} onChange={setSlots} aria-label={`Slots for ${pool.name}`} />
-          {slots !== pool.slots && slots !== null && slots !== undefined && (
-            <Button size="small" onClick={save} loading={busy}>
-              Save
-            </Button>
-          )}
-        </span>
-      ) : (
-        <strong>{pool.slots === 0 ? "Stopped" : pool.slots}</strong>
-      )}
-      <span className="query-pools-users">
-        {users.length ? (
-          users.map((ds, i) => (
-            <span key={ds.id}>
-              {i > 0 && ", "}
-              <Link href={`data_sources/${ds.id}`}>{ds.name}</Link>
-            </span>
-          ))
-        ) : (
-          <span className="kit-hint">no data source yet</span>
-        )}
-      </span>
-      <span className="query-pools-actions">
-        {fromApp && (
-          <Button size="small" onClick={remove} danger disabled={busy} data-test={`DeleteSharedPool-${pool.name}`}>
-            Delete
-          </Button>
-        )}
-      </span>
-    </AlignedRow>
-  );
-}
-
-SharedPoolRow.propTypes = {
-  pool: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
-  onChanged: PropTypes.func.isRequired,
-};
-
-/** Shared pools: made, resized and removed here. A data source joins one from its page. */
-function SharedPools({ shared, onChanged }) {
-  const [making, setMaking] = useState(false);
+/** Making a shared pool: a name and a size, at the top of the Pools card. */
+function NewSharedPool({ onMade, onCancel }) {
   const [name, setName] = useState("");
   const [slots, setSlots] = useState(8);
   const [saving, setSaving] = useState(false);
   const make = () => {
+    const made = name.trim();
     setSaving(true);
     axios
-      .post("api/admin/query_pools/shared", { name: name.trim(), slots })
+      .post("api/admin/query_pools/shared", { name: made, slots })
       .then(() => {
-        setMaking(false);
-        setName("");
-        onChanged();
+        notification.success(`${made} is made. Choose it under Query pool on a data source’s page.`);
+        onMade(made);
       })
-      .catch((error) =>
-        notification.error(
-          (error.response && error.response.data && error.response.data.message) || "Could not make the pool."
-        )
-      )
-      .finally(() => setSaving(false));
+      .catch((error) => {
+        // Only on failure: on success the form closes, and nothing is left to update.
+        setSaving(false);
+        failed(error, "Could not make the pool.");
+      });
   };
   return (
-    <Card
-      title={
-        <LabelWithInfo
-          title="Shared pools"
-          info={
-            <>
-              <p>
-                One limit for several data sources on the same warehouse. Two sources with 8 slots each would give the
-                warehouse 16 queries at once; in one shared pool of 8, they share 8.
-              </p>
-              <p>Make a pool here, then choose it under Query pool on each data source’s page.</p>
-            </>
-          }
-        >
-          Shared pools
-        </LabelWithInfo>
-      }
-      aside={
-        !making && (
-          <Button size="small" onClick={() => setMaking(true)} data-test="NewSharedPool">
-            New shared pool
-          </Button>
-        )
-      }
-      data-test="SharedPools"
-    >
-      {making && (
-        <div className="query-pools-new">
-          <Input
-            placeholder="Name, like warehouse"
-            value={name}
-            maxLength={40}
-            onChange={(event) => setName(event.target.value)}
-            aria-label="Pool name"
-          />
-          <InputNumber min={0} precision={0} value={slots} onChange={setSlots} aria-label="Slots" />
-          <span className="kit-hint">slots</span>
-          <Button type="primary" onClick={make} loading={saving} disabled={!name.trim()}>
-            Make it
-          </Button>
-          <Button onClick={() => setMaking(false)}>Cancel</Button>
-        </div>
-      )}
-      {shared && shared.length > 0 ? (
-        <AlignedRows
-          columns="minmax(0, 1fr) 160px minmax(0, 1.4fr) 100px"
-          header={["Pool", "Slots", "Data sources", ""]}
-        >
-          {shared.map((pool) => (
-            <SharedPoolRow key={pool.name} pool={pool} onChanged={onChanged} />
-          ))}
-        </AlignedRows>
-      ) : (
-        !making && <p className="kit-hint">None yet. Every data source has a pool of its own until you make one.</p>
-      )}
-    </Card>
+    <div className="query-pools-new" data-test="NewSharedPoolForm">
+      <Input
+        placeholder="Name, like warehouse"
+        value={name}
+        maxLength={40}
+        onChange={(event) => setName(event.target.value)}
+        onPressEnter={() => name.trim() && make()}
+        aria-label="Pool name"
+        autoFocus
+      />
+      <InputNumber min={0} precision={0} value={slots} onChange={setSlots} aria-label="Slots" />
+      <span className="kit-hint">slots</span>
+      <Button type="primary" onClick={make} loading={saving} disabled={!name.trim()}>
+        Make it
+      </Button>
+      <Button onClick={onCancel} disabled={saving}>
+        Cancel
+      </Button>
+    </div>
   );
 }
 
-SharedPools.propTypes = {
-  shared: PropTypes.arrayOf(PropTypes.object), // eslint-disable-line react/forbid-prop-types
-  onChanged: PropTypes.func.isRequired,
+NewSharedPool.propTypes = {
+  onMade: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
 };
-SharedPools.defaultProps = { shared: null };
+
+const POOLS_INFO = (
+  <>
+    <p>
+      Each data source with a limit has a pool of its own. A shared pool is one limit for several data sources on the
+      same warehouse: two sources with 8 slots each would let it run 16 queries at once; in one shared pool of 8, they
+      share 8.
+    </p>
+    <p>
+      Make one with New shared pool, then choose it under Query pool on each data source’s page. Select a row to resize,
+      share out or delete its pool.
+    </p>
+  </>
+);
 
 export { shareExample };
 
@@ -533,31 +446,97 @@ function failed(error, fallback) {
   notification.error((error.response && error.response.data && error.response.data.message) || fallback);
 }
 
-/** The rows: one guaranteed percentage per kind, in priority order, with an example for a pool of `size`. */
-function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
+/** "people" from "People", but "AI clients" stays as it is. */
+function lower(name) {
+  return /^[A-Z][A-Z]/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+/** The guaranteed slots in a sentence: "Of 10 slots, people always get 5 and schedules 2. The other 3 go …" */
+export function keptLine(example, size) {
+  const kept = example
+    .filter((e) => e.always)
+    .map((e, i) => `${lower(KIND_NAMES[e.kind] || e.kind)}${i === 0 ? " always get" : ""} ${e.always}`);
+  const free = Math.max(0, size - sumBy(example, "always"));
+  if (!kept.length) {
+    return `No kind is kept any of the ${size} slots: whoever asks first gets one.`;
+  }
+  const list = kept.length > 1 ? `${kept.slice(0, -1).join(", ")} and ${kept[kept.length - 1]}` : kept[0];
+  const rest = free
+    ? `The other ${free} ${free === 1 ? "goes" : "go"} to whoever asks first.`
+    : "None is left over: a quiet kind lends its slots in priority order.";
+  return `Of ${size} slots, ${list}. ${rest}`;
+}
+
+/** The guaranteed slots as one bar, a colour per kind, with what is left for anyone in grey. */
+function SlotMap({ example, size }) {
+  const kept = example.filter((e) => e.always);
+  const free = Math.max(0, size - sumBy(example, "always"));
+  return (
+    <div className="query-pools-slotmap" data-test="SlotMap">
+      <p className="query-pools-slotmap__line">{keptLine(example, size)}</p>
+      <Meter
+        segments={kept
+          .map((e) => ({ value: e.always, color: KIND_COLORS[e.kind] }))
+          .concat(free ? [{ value: free, color: "var(--color-border)" }] : [])}
+        total={size}
+        label={keptLine(example, size)}
+      />
+      <Legend
+        items={kept
+          .map((e) => ({ name: `${KIND_NAMES[e.kind]} ${e.always}`, color: KIND_COLORS[e.kind], shape: "square" }))
+          .concat(free ? [{ name: `Anyone ${free}`, color: "var(--color-border)", shape: "square" }] : [])}
+      />
+    </div>
+  );
+}
+
+SlotMap.propTypes = {
+  example: PropTypes.arrayOf(PropTypes.object).isRequired, // eslint-disable-line react/forbid-prop-types
+  size: PropTypes.number.isRequired,
+};
+
+const GUARANTEED_INFO =
+  "The share of the pool kept for this kind while it has queries waiting. Rounded down to whole slots.";
+const UP_TO_INFO =
+  "The most this kind can hold when the pool is otherwise quiet: every slot not still kept for a kind above it.";
+
+/** One guaranteed percentage per kind, in priority order, with what it means for a pool of `size`. */
+function SharingEditor({ guarantees, size, saving, onSave, extra }) {
   const [made, setMade] = useState(guarantees);
-  useEffect(() => setMade(guarantees), [guarantees]);
+  // Keyed on the figures, not the array: the page re-reads the pools every few
+  // seconds, and a new array with the same figures must not wipe what is typed.
+  const figures = guarantees.map((g) => `${g.kind}:${g.percent}`).join(",");
+  useEffect(() => setMade(guarantees), [figures]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = sumBy(made, (g) => g.percent || 0);
   const changed = made.some((g, i) => g.percent !== guarantees[i].percent);
   const example = shareExample(made, size);
   return (
     <>
+      <SlotMap example={example} size={size} />
       <AlignedRows
-        columns="minmax(0, 1fr) 104px"
-        header={["In priority order", "Guaranteed"]}
+        columns="minmax(0, 1.7fr) 140px minmax(0, 1fr) minmax(0, 1fr)"
+        header={[
+          "In priority order",
+          <LabelWithInfo key="guaranteed" title="Guaranteed" info={GUARANTEED_INFO}>
+            Guaranteed
+          </LabelWithInfo>,
+          "Always kept",
+          <LabelWithInfo key="upto" title="Up to, when free" info={UP_TO_INFO}>
+            Up to, when free
+          </LabelWithInfo>,
+        ]}
         className="query-pools-sharing"
       >
         {made.map((g, i) => (
           <AlignedRow key={g.kind} data-test={`Guarantee-${g.kind}`}>
             <Primary
               title={
-                <LabelWithInfo title={KIND_NAMES[g.kind] || g.kind} info={KIND_DESCRIPTIONS[g.kind]}>
+                <span className="query-pools-kind">
+                  <span className="query-pools-kind__swatch" style={{ background: KIND_COLORS[g.kind] }} />
                   {`${i + 1}. ${KIND_NAMES[g.kind] || g.kind}`}
-                </LabelWithInfo>
+                </span>
               }
-              sub={`${example[i].always ? `always ${example[i].always}` : "nothing held back"} · up to ${
-                example[i].upTo
-              } when free`}
+              sub={KIND_DESCRIPTIONS[g.kind]}
             />
             <span className="query-pools-size">
               <InputNumber
@@ -565,7 +544,6 @@ function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
                 max={100}
                 precision={0}
                 value={g.percent}
-                disabled={locked}
                 onChange={(value) =>
                   setMade(made.map((one) => (one.kind === g.kind ? { ...one, percent: value } : one)))
                 }
@@ -573,6 +551,10 @@ function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
               />
               <span className="kit-hint">%</span>
             </span>
+            <span className="query-pools-figure">
+              {example[i].always ? plural(example[i].always, "slot", "slots") : <span className="kit-hint">none</span>}
+            </span>
+            <span className="query-pools-figure">{plural(example[i].upTo, "slot", "slots")}</span>
           </AlignedRow>
         ))}
       </AlignedRows>
@@ -584,11 +566,9 @@ function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
         </span>
         <span className="query-pools-actions">
           {extra}
-          {!locked && (
-            <Button type="primary" onClick={() => onSave(made)} loading={saving} disabled={!changed || total > 100}>
-              Save
-            </Button>
-          )}
+          <Button type="primary" onClick={() => onSave(made)} loading={saving} disabled={!changed || total > 100}>
+            Save
+          </Button>
         </span>
       </div>
     </>
@@ -598,14 +578,13 @@ function SharingEditor({ guarantees, size, locked, saving, onSave, extra }) {
 SharingEditor.propTypes = {
   guarantees: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string, percent: PropTypes.number })).isRequired,
   size: PropTypes.number.isRequired,
-  locked: PropTypes.bool,
   saving: PropTypes.bool,
   onSave: PropTypes.func.isRequired,
   extra: PropTypes.node,
 };
-SharingEditor.defaultProps = { locked: false, saving: false, extra: null };
+SharingEditor.defaultProps = { saving: false, extra: null };
 
-/** How the selected pool is shared, under its size: its own, or the default until it has one. */
+/** How the selected pool is shared, under the Pools card: its own, or the default until it has one. */
 function PoolSharing({ pool, onChanged }) {
   const [saving, setSaving] = useState(false);
   const guarantees = pool.guarantees || [];
@@ -638,7 +617,7 @@ function PoolSharing({ pool, onChanged }) {
     <Card
       title={
         <LabelWithInfo title="How a pool is shared" info={SHARING_INFO}>
-          How its {pool.limit} slots are shared
+          {name} · how its {pool.limit} slots are shared
         </LabelWithInfo>
       }
       aside={
@@ -682,22 +661,15 @@ const INFO = {
 export default function QueryPools() {
   const { pools, failed, reload } = usePoolOverview();
   const [selectedName, setSelectedName] = useState(null);
-  const [shared, setShared] = useState(null);
-  const loadShared = useCallback(
-    () =>
-      axios
-        .get("api/admin/query_pools/shared")
-        .then((answer) => setShared(answer))
-        .catch(() => setShared({ pools: [] })),
-    []
+  const [making, setMaking] = useState(false);
+  const made = useCallback(
+    (name) => {
+      setMaking(false);
+      setSelectedName(name);
+      reload();
+    },
+    [reload]
   );
-  useEffect(() => {
-    loadShared();
-  }, [loadShared]);
-  const changed = useCallback(() => {
-    loadShared();
-    reload();
-  }, [loadShared, reload]);
 
   const { counted, unlimited } = useMemo(
     () => ({
@@ -754,13 +726,30 @@ export default function QueryPools() {
           <div className="kit-split">
             <div className="kit-split__main">
               <Card
-                title="Pools"
-                aside={
-                  <Legend
-                    items={KINDS.map((kind) => ({ name: KIND_NAMES[kind], color: KIND_COLORS[kind], shape: "square" }))}
-                  />
+                title={
+                  <LabelWithInfo title="Pools" info={POOLS_INFO}>
+                    Pools
+                  </LabelWithInfo>
                 }
+                aside={
+                  <span className="query-pools-aside">
+                    <Legend
+                      items={KINDS.map((kind) => ({
+                        name: KIND_NAMES[kind],
+                        color: KIND_COLORS[kind],
+                        shape: "square",
+                      }))}
+                    />
+                    {!making && (
+                      <Button size="small" onClick={() => setMaking(true)} data-test="NewSharedPool">
+                        New shared pool
+                      </Button>
+                    )}
+                  </span>
+                }
+                data-test="Pools"
               >
+                {making && <NewSharedPool onMade={made} onCancel={() => setMaking(false)} />}
                 {counted.length ? (
                   <AlignedRows
                     columns={COLUMNS}
@@ -788,7 +777,9 @@ export default function QueryPools() {
                     ))}
                   </AlignedRows>
                 ) : (
-                  <p className="kit-hint">No data source has its query pool switched on.</p>
+                  <p className="kit-hint">
+                    No pool has a limit yet. Switch one on from a data source’s page, or make a shared pool.
+                  </p>
                 )}
                 {unlimited.length > 0 && (
                   <div className="query-pools-unlimited" data-test="UnlimitedPools">
@@ -807,10 +798,10 @@ export default function QueryPools() {
                   </div>
                 )}
               </Card>
-              <SharedPools shared={shared && shared.pools} onChanged={changed} />
+              {selected && <PoolSharing key={selected.name} pool={selected} onChanged={reload} />}
             </div>
             <div className="kit-split__side">
-              <SelectedPool pool={selected} onChanged={changed} />
+              <SelectedPool pool={selected} onChanged={reload} />
             </div>
           </div>
         </div>

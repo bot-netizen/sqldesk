@@ -337,10 +337,11 @@ rate-limited HTTP connector is the same kind of scarce.</p>
 </ul>
 
 <h3 id="pools-shared">Shared pools</h3>
-<p>Made on <strong>Admin &rarr; Query Pools &rarr; Shared pools</strong>: a name and a size. Then choose it
-under <em>Query pool</em> on each data source&rsquo;s page; the sources in it share its slots. A pool shows
-in the list as soon as it is made, before any data source joins it. Resize it there, or delete it: the
-confirmation names the data sources in it, which go back to pools of their own. A data source can only
+<p>Made on <strong>Admin &rarr; Query Pools</strong> with <em>New shared pool</em>, at the top of the pools:
+a name and a size. Then choose it under <em>Query pool</em> on each data source&rsquo;s page; the sources in
+it share its slots. A pool is a row as soon as it is made, before any data source joins it. Select its row
+to resize it or delete it: the confirmation names the data sources in it, which go back to pools of their
+own. A data source can only
 choose a pool that has been made, so a typo cannot quietly become a pool of its own. A data source&rsquo;s
 own pool is not deleted but switched off: <em>Turn the limit off</em>, beside its size.</p>
 <p><strong>A size of 0 stops a pool</strong>, which is the kill switch for a warehouse in trouble: the data
@@ -355,8 +356,8 @@ whoever asks, in priority order: people first, then scheduled refreshes, noteboo
 rule: <strong>a query never takes a slot still guaranteed to a kind above it</strong>. People can use what
 schedules are guaranteed while schedules are quiet; an AI client never uses what people are guaranteed.
 Nothing already running is stopped &mdash; which is why that rule is what keeps a guarantee.</p>
-<p>Each pool has its own: select a pool on <strong>Admin &rarr; Query Pools</strong> and its sharing is under
-its size, together at most 100%; the rest goes to whoever asks first. A pool nobody has changed is shared
+<p>Each pool has its own: select a pool on <strong>Admin &rarr; Query Pools</strong> and its sharing is the
+section under the pools, together at most 100%, with what each kind always gets and can reach in slots; the rest goes to whoever asks first. A pool nobody has changed is shared
 the default way, below, and <em>Use the default</em> puts one back. In a pool of 8, the defaults give:</p>
 <table>
   <tr><th>Priority</th><th>Guaranteed</th><th>In a pool of 8</th></tr>
@@ -429,12 +430,14 @@ pool.</p>
 
 <h3 id="pools-page">Admin &rarr; Query Pools</h3>
 <p>Every pool with a limit, as a row: what is in use now against its size, split by kind of work, how many
-queries it refused in the last hour, and whether it is OK, busy, full or stopped. Select one and the right
-side shows its last 60 minutes, a line for each kind of work against the limit with the minutes that
-refused a query marked, and who holds a slot now: whose query, what kind and the job. Above that,
-its <strong>Size</strong>, changed in place for a source&rsquo;s own pool or a shared pool made here.
-Pools with no limit record nothing, so they are listed by name on one line. Below the pools,
-<a href="#pools-shared">Shared pools</a>.</p>
+queries it refused in the last hour, and whether it is OK, busy, full or stopped. Pools with no limit
+record nothing, so they are listed by name on one line. <em>New shared pool</em>, at the top, makes a
+<a href="#pools-shared">shared pool</a>.</p>
+<p>Select a row and <a href="#pools-shares">how that pool is shared</a> opens under the pools. The right
+side shows its <strong>Size</strong>, changed in place for a source&rsquo;s own pool or a shared pool made
+here, with <em>Delete pool</em> or <em>Turn the limit off</em>; its last 60 minutes, a line for each kind of
+work against the limit with the minutes that refused a query marked; and who holds a slot now: whose
+query, what kind and the job.</p>
 <p>It refreshes every five seconds and reads Redis only. The hour costs no more than that: the scheduler
 takes one sample of each pool used this hour once a minute, and a refused query adds one to a counter
 that expires after the hour.</p>

@@ -61,8 +61,9 @@ Connect. Query pools set up in the app and shown live. No migrations.
 
 - **Nothing about a pool needs a redeploy.** Shared pools, their sizes and
   the default size are all set in the app.
-- **Shared pools are made on Admin → Query Pools**: a name and a size,
-  resized there, removed once no data source uses one. A data source
+- **Shared pools are made on Admin → Query Pools**, with *New shared
+  pool* at the top of the pools: a name and a size, then resized or
+  deleted from the pool's own panel. A data source
   chooses its pool from a list (its own, or a shared one), so a typo can no
   longer become a pool nobody sized. Pools in `SQLDESK_QUERY_POOLS` still
   work and show as set by the deployment, read-only.
@@ -75,8 +76,9 @@ Connect. Query pools set up in the app and shown live. No migrations.
   for all data sources…** switch the pool on and follow it.
   `SQLDESK_QUERY_SLOTS_DEFAULT` now applies only to sources never switched.
 - **A query is one slot.** A pool's number is how many queries run at once.
-- **Each pool is shared its own way**, set under its size when it is
-  selected on Admin → Query Pools: one *Guaranteed %* per kind of work.
+- **Each pool is shared its own way**, in a section under the pools when it
+  is selected on Admin → Query Pools: one *Guaranteed %* per kind of work,
+  what that always keeps for each kind and how far it can reach, in slots.
   Free slots go to whoever asks, in priority order (people, schedules,
   notebooks, AI clients), except a slot still guaranteed to a kind above.
   A pool nobody changed is shared the default way (50, 25, 10, 0); the "up

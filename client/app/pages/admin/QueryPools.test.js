@@ -3,7 +3,7 @@ import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
 import Modal from "antd/lib/modal";
 
-import QueryPools, { holdersLine, hourOf, shareExample, stateOf } from "./QueryPools";
+import QueryPools, { holdersLine, hourOf, keptLine, shareExample, stateOf } from "./QueryPools";
 import { axios } from "@/services/axios";
 
 /*
@@ -44,15 +44,18 @@ const GUARANTEES = [
 ];
 
 async function render(pools, shared = [], guarantees = GUARANTEES, setIn = "default") {
-  jest
-    .spyOn(axios, "get")
-    .mockImplementation((url) =>
-      Promise.resolve(
-        url === "api/admin/query_pools/shared"
-          ? { pools: shared, default_slots: 8, guarantees, guarantees_set_in: setIn }
-          : { pools }
+  jest.spyOn(axios, "get").mockImplementation((url) =>
+    // A fresh copy on every read, as over the network: nothing may rely on getting the same objects back.
+    Promise.resolve(
+      JSON.parse(
+        JSON.stringify(
+          url === "api/admin/query_pools/shared"
+            ? { pools: shared, default_slots: 8, guarantees, guarantees_set_in: setIn }
+            : { pools }
+        )
       )
-    );
+    )
+  );
   let wrapper;
   await act(async () => {
     wrapper = mount(<QueryPools />);
@@ -191,22 +194,12 @@ describe("changing pools on the page", () => {
     expect(size.text()).toContain("SQLDESK_QUERY_POOLS");
   });
 
-  test("shared pools are listed with who is in them, and a new one is made here", async () => {
+  test("a shared pool is made from the Pools card, and there is no separate list of them", async () => {
     const post = jest.spyOn(axios, "post").mockResolvedValue({});
-    const wrapper = await render(
-      [pool()],
-      [
-        { name: "warehouse", slots: 8, set_in: "app", data_sources: [{ id: 1, name: "Trino" }] },
-        { name: "vendor-api", slots: 2, set_in: "deployment", data_sources: [] },
-      ]
-    );
-    const card = () => wrapper.find('[data-test="SharedPools"]').hostNodes();
+    const wrapper = await render([pool()]);
+    const card = () => wrapper.find('[data-test="Pools"]').hostNodes();
 
-    expect(card().find('[data-test="SharedPool-warehouse"]').hostNodes().text()).toContain("Trino");
-    expect(card().find('[data-test="SharedPool-vendor-api"]').hostNodes().text()).toContain("set by the deployment");
-    // Deleting one somebody is in is allowed: the confirmation names them.
-    expect(card().find('button[data-test="DeleteSharedPool-warehouse"]').prop("disabled")).toBeFalsy();
-
+    expect(wrapper.find('[data-test="SharedPools"]')).toHaveLength(0);
     await act(async () => {
       card().find('button[data-test="NewSharedPool"]').simulate("click");
     });
@@ -223,7 +216,11 @@ describe("changing pools on the page", () => {
         .filterWhere((b) => b.text() === "Make it")
         .simulate("click");
     });
+    wrapper.update();
     expect(post).toHaveBeenCalledWith("api/admin/query_pools/shared", { name: "reporting", slots: 8 });
+    // Made: the form closes, and the button is back for the next one.
+    expect(wrapper.find('[data-test="NewSharedPoolForm"]')).toHaveLength(0);
+    expect(card().find('button[data-test="NewSharedPool"]')).toHaveLength(1);
   });
 });
 
@@ -240,9 +237,19 @@ describe("how a pool is shared", () => {
       { kind: "mcp", always: 0, upTo: 2 },
     ]);
   });
+
+  test("is said in one sentence: what each kind always gets, and what is left for anyone", () => {
+    expect(keptLine(shareExample(GUARANTEES, 10), 10)).toBe(
+      "Of 10 slots, people always get 5, schedules 2 and notebooks 1. The other 2 go to whoever asks first."
+    );
+    expect(keptLine(shareExample([{ kind: "mcp", percent: 100 }], 4), 4)).toBe(
+      "Of 4 slots, AI clients always get 4. None is left over: a quiet kind lends its slots in priority order."
+    );
+    expect(keptLine(shareExample([{ kind: "interactive", percent: 0 }], 4), 4)).toContain("whoever asks first");
+  });
 });
 
-describe("a pool's own sharing, under its size", () => {
+describe("a pool's own sharing, under the pools", () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -254,15 +261,20 @@ describe("a pool's own sharing, under its size", () => {
     { kind: "mcp", percent: 50 },
   ];
 
-  test("is open beside the pool, and says whether it is the default", async () => {
+  test("is a section of its own under the Pools card, and says whether it is the default", async () => {
     const wrapper = await render([pool({ limit: 10, guarantees: GUARANTEES, guarantees_own: false })]);
     const section = wrapper.find('[data-test="PoolSharing"]').hostNodes();
 
-    expect(section.text()).toContain("How its 10 slots are shared");
+    // In the wide column with the pools, not squeezed into the side one.
+    expect(wrapper.find(".kit-split__main").find('[data-test="PoolSharing"]').hostNodes()).toHaveLength(1);
+    expect(wrapper.find(".kit-split__side").find('[data-test="PoolSharing"]')).toHaveLength(0);
+    expect(section.text()).toContain("warehouse · how its 10 slots are shared");
     expect(section.text()).toContain("Default");
-    expect(section.find('[data-test="Guarantee-interactive"]').hostNodes().text()).toContain(
-      "always 5 · up to 10 when free"
-    );
+    expect(section.find('[data-test="SlotMap"]').hostNodes().text()).toContain("people always get 5");
+    const people = section.find('[data-test="Guarantee-interactive"]').hostNodes().text();
+    expect(people).toContain("People at a dashboard or in the query editor");
+    expect(people).toContain("5 slots");
+    expect(people).toContain("10 slots");
     expect(wrapper.find('[data-test="Guarantees"]')).toHaveLength(0);
   });
 
@@ -292,6 +304,28 @@ describe("a pool's own sharing, under its size", () => {
       notebook: 10,
       mcp: 15,
     });
+  });
+
+  test("keeps what is typed when the page re-reads the pools every few seconds", async () => {
+    jest.useFakeTimers();
+    try {
+      const wrapper = await render([pool({ guarantees: GUARANTEES, guarantees_own: false })]);
+      const mcp = () =>
+        wrapper.find('[data-test="PoolSharing"]').hostNodes().find('[data-test="Guarantee-mcp"]').hostNodes();
+      await act(async () => {
+        mcp()
+          .find("input")
+          .simulate("change", { target: { value: "15" } });
+      });
+      // The next read brings the same figures in a new array.
+      await act(async () => {
+        jest.advanceTimersByTime(5000);
+      });
+      wrapper.update();
+      expect(mcp().find("input").prop("value")).toBe("15");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a pool with its own can go back to the default", async () => {
