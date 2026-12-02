@@ -19,7 +19,20 @@ const FONT_MONO =
 const editorProps = { $blockScrolling: Infinity };
 
 const QueryEditor = React.forwardRef(function (
-  { className, syntax, value, autocompleteEnabled, schema, onChange, onSelectionChange, ...props },
+  {
+    className,
+    syntax,
+    value,
+    autocompleteEnabled,
+    schema,
+    onChange,
+    onSelectionChange,
+    aceOptions,
+    autoFocus,
+    editorHeight,
+    onEditorLoad,
+    ...props
+  },
   ref
 ) {
   const [container, setContainer] = useState(null);
@@ -54,8 +67,11 @@ const QueryEditor = React.forwardRef(function (
       // makes Ace re-measure.
       fontFamily: FONT_MONO,
       fontSize: 13,
+      // A caller that lays the editor out differently -- a notebook cell grows
+      // with its code instead of filling a pane -- says so here.
+      ...aceOptions,
     }),
-    [autocompleteEnabled]
+    [autocompleteEnabled, aceOptions]
   );
 
   useEffect(() => {
@@ -91,58 +107,68 @@ const QueryEditor = React.forwardRef(function (
     [editorRef, onSelectionChange]
   );
 
-  const initEditor = useCallback((editor) => {
-    // Release Cmd/Ctrl+L to the browser
-    editor.commands.bindKey({ win: "Ctrl+L", mac: "Cmd+L" }, null);
+  const initEditor = useCallback(
+    (editor) => {
+      // Release Cmd/Ctrl+L to the browser
+      editor.commands.bindKey({ win: "Ctrl+L", mac: "Cmd+L" }, null);
 
-    // Release Cmd/Ctrl+Shift+F for format query action
-    editor.commands.bindKey({ win: "Ctrl+Shift+F", mac: "Cmd+Shift+F" }, null);
+      // Release Cmd/Ctrl+Shift+F for format query action
+      editor.commands.bindKey({ win: "Ctrl+Shift+F", mac: "Cmd+Shift+F" }, null);
 
-    // Release Ctrl+P for open new parameter dialog
-    editor.commands.bindKey({ win: "Ctrl+P", mac: null }, null);
-    // Lineup only mac
-    editor.commands.bindKey({ win: null, mac: "Ctrl+P" }, "golineup");
+      // Release Ctrl+P for open new parameter dialog
+      editor.commands.bindKey({ win: "Ctrl+P", mac: null }, null);
+      // Lineup only mac
+      editor.commands.bindKey({ win: null, mac: "Ctrl+P" }, "golineup");
 
-    // Esc for exiting
-    editor.commands.bindKey({ win: "Esc", mac: "Esc" }, () => {
-      editor.blur();
-    });
-
-    let notificationCleanup = null;
-    editor.on("focus", () => {
-      notificationCleanup = srNotify({
-        text: "You've entered the SQL editor. To exit press the ESC key.",
-        politeness: "assertive",
+      // Esc for exiting
+      editor.commands.bindKey({ win: "Esc", mac: "Esc" }, () => {
+        editor.blur();
       });
-    });
 
-    editor.on("blur", () => {
-      if (notificationCleanup) {
-        notificationCleanup();
-      }
-    });
-
-    // Reset Completer in case dot is pressed
-    editor.commands.on("afterExec", (e) => {
-      if (e.command.name === "insertstring" && e.args === "." && editor.completer) {
-        editor.completer.showPopup(editor);
-      }
-    });
-
-    QuerySnippet.query().then((snippets) => {
-      const snippetManager = snippetsModule.snippetManager;
-      const m = {
-        snippetText: "",
-      };
-      m.snippets = snippetManager.parseSnippetFile(m.snippetText);
-      snippets.forEach((snippet) => {
-        m.snippets.push(snippet.getSnippet());
+      let notificationCleanup = null;
+      editor.on("focus", () => {
+        notificationCleanup = srNotify({
+          text: "You've entered the SQL editor. To exit press the ESC key.",
+          politeness: "assertive",
+        });
       });
-      snippetManager.register(m.snippets || [], m.scope);
-    });
 
-    editor.focus();
-  }, []);
+      editor.on("blur", () => {
+        if (notificationCleanup) {
+          notificationCleanup();
+        }
+      });
+
+      // Reset Completer in case dot is pressed
+      editor.commands.on("afterExec", (e) => {
+        if (e.command.name === "insertstring" && e.args === "." && editor.completer) {
+          editor.completer.showPopup(editor);
+        }
+      });
+
+      QuerySnippet.query().then((snippets) => {
+        const snippetManager = snippetsModule.snippetManager;
+        const m = {
+          snippetText: "",
+        };
+        m.snippets = snippetManager.parseSnippetFile(m.snippetText);
+        snippets.forEach((snippet) => {
+          m.snippets.push(snippet.getSnippet());
+        });
+        snippetManager.register(m.snippets || [], m.scope);
+      });
+
+      if (onEditorLoad) {
+        onEditorLoad(editor);
+      }
+      // The query page has one editor and it is where you type. A notebook has
+      // one per cell, and the last to load would take the focus from the rest.
+      if (autoFocus) {
+        editor.focus();
+      }
+    },
+    [autoFocus, onEditorLoad]
+  );
 
   useImperativeHandle(
     ref,
@@ -174,7 +200,7 @@ const QueryEditor = React.forwardRef(function (
         value={currentValue}
         editorProps={editorProps}
         width="100%"
-        height="100%"
+        height={editorHeight}
         setOptions={editorOptions}
         showPrintMargin={false}
         wrapEnabled={false}
@@ -194,6 +220,10 @@ QueryEditor.propTypes = {
   schema: PropTypes.arrayOf(SchemaItemType),
   onChange: PropTypes.func,
   onSelectionChange: PropTypes.func,
+  aceOptions: PropTypes.object,
+  autoFocus: PropTypes.bool,
+  editorHeight: PropTypes.string,
+  onEditorLoad: PropTypes.func,
 };
 
 QueryEditor.defaultProps = {
@@ -204,6 +234,10 @@ QueryEditor.defaultProps = {
   schema: [],
   onChange: () => {},
   onSelectionChange: () => {},
+  aceOptions: null,
+  autoFocus: true,
+  editorHeight: "100%",
+  onEditorLoad: null,
 };
 
 QueryEditor.Controls = QueryEditorControls;

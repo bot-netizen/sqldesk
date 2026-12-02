@@ -1,10 +1,8 @@
 import React, { useCallback, useState } from "react";
 import PropTypes from "prop-types";
-import Button from "antd/lib/button";
 import Dropdown from "antd/lib/dropdown";
 import Menu from "antd/lib/menu";
 import Modal from "antd/lib/modal";
-import ShareAltOutlinedIcon from "@ant-design/icons/ShareAltOutlined";
 import LinkOutlinedIcon from "@ant-design/icons/LinkOutlined";
 import FilePdfOutlinedIcon from "@ant-design/icons/FilePdfOutlined";
 import FileImageOutlinedIcon from "@ant-design/icons/FileImageOutlined";
@@ -137,7 +135,12 @@ export default function ShareNotebookButton({ notebook, getExportTarget, onChang
           <span className="m-l-5">{notebook.public_url ? "Shared — show or stop" : "Copy a public link"}</span>
         </Menu.Item>
       )}
-      <Menu.Item key="pdf" disabled={!!busy} onClick={() => runExport("pdf", renderPagedPdf, "pdf")} data-test="SharePdf">
+      <Menu.Item
+        key="pdf"
+        disabled={!!busy}
+        onClick={() => runExport("pdf", renderPagedPdf, "pdf")}
+        data-test="SharePdf"
+      >
         <FilePdfOutlinedIcon />
         <span className="m-l-5">{busy === "pdf" ? "Making the PDF…" : "Download as PDF"}</span>
       </Menu.Item>
@@ -155,9 +158,9 @@ export default function ShareNotebookButton({ notebook, getExportTarget, onChang
 
   return (
     <Dropdown overlay={menu} trigger={["click"]} placement="bottomRight" getPopupContainer={popupInPage}>
-      <Button size="small" data-test="ShareNotebook">
-        <ShareAltOutlinedIcon /> {notebook.public_url ? "Shared" : "Share"}
-      </Button>
+      <button type="button" className="nb-btn" data-test="ShareNotebook">
+        {notebook.public_url ? "Shared" : "Share"}
+      </button>
     </Dropdown>
   );
 }

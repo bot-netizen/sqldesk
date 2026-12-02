@@ -32,6 +32,19 @@
         "webpack-dev-server"
       ],
       "port": 8080
+    },
+    {
+      "name": "notebook-eval",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "SQLDESK_BACKEND=http://127.0.0.1:5090",
+        "DEV_SERVER_HOST=0.0.0.0",
+        "node_modules/.bin/webpack-dev-server",
+        "--allowed-hosts",
+        "all",
+        "--no-client-overlay"
+      ],
+      "port": 8080
     }
   ]
 }

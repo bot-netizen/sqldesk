@@ -15,7 +15,16 @@ import cx from "classnames";
   without being told. Whitespace is trimmed and an empty result means "no
   title", not a title that happens to be blank.
 */
-export default function EditableTitle({ value, placeholder, canEdit, onChange, className, inputClassName, dataTest }) {
+export default function EditableTitle({
+  value,
+  placeholder,
+  canEdit,
+  onChange,
+  className,
+  inputClassName,
+  dataTest,
+  inputDataTest,
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value || "");
 
@@ -31,7 +40,7 @@ export default function EditableTitle({ value, placeholder, canEdit, onChange, c
 
   if (!canEdit) {
     return value ? (
-      <span className={className} data-test={dataTest}>
+      <span className={className} data-test={dataTest || undefined}>
         {value}
       </span>
     ) : null;
@@ -55,7 +64,7 @@ export default function EditableTitle({ value, placeholder, canEdit, onChange, c
             setEditing(false);
           }
         }}
-        data-test={`${dataTest}Input`}
+        data-test={inputDataTest || (dataTest ? `${dataTest}Input` : undefined)}
       />
     );
   }
@@ -67,7 +76,7 @@ export default function EditableTitle({ value, placeholder, canEdit, onChange, c
       role="button"
       tabIndex={0}
       onKeyDown={(e) => e.key === "Enter" && setEditing(true)}
-      data-test={dataTest}
+      data-test={dataTest || undefined}
     >
       {value || placeholder}
     </span>
@@ -82,6 +91,8 @@ EditableTitle.propTypes = {
   className: PropTypes.string,
   inputClassName: PropTypes.string,
   dataTest: PropTypes.string,
+  // The input's own hook, when the name's is on an element around this one.
+  inputDataTest: PropTypes.string,
 };
 
 EditableTitle.defaultProps = {
@@ -91,4 +102,5 @@ EditableTitle.defaultProps = {
   className: null,
   inputClassName: null,
   dataTest: "EditableTitle",
+  inputDataTest: null,
 };

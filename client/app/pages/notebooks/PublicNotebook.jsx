@@ -1,13 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import Alert from "antd/lib/alert";
-import { map, sortBy } from "lodash";
+import { sortBy } from "lodash";
 
 import LoadingState from "@/components/items-list/components/LoadingState";
 import { axios } from "@/services/axios";
 
-import NotebookCell from "./NotebookCell";
-import { NotebookContents, NotebookSize } from "./Notebook";
+import NotebookReport from "./NotebookReport";
 import "./notebook.less";
 
 /*
@@ -25,6 +24,12 @@ import "./notebook.less";
 export default function PublicNotebookPage({ token }) {
   const [notebook, setNotebook] = useState(null);
   const [failed, setFailed] = useState(null);
+  // The link's own endpoint: a reader here has no account, and the signed-in
+  // one refuses them every cell's output.
+  const fetchResult = useCallback(
+    (notebookId, cellId) => axios.get(`api/notebooks/public/${token}/cells/${cellId}/result`),
+    [token]
+  );
 
   useEffect(() => {
     let live = true;
@@ -38,7 +43,7 @@ export default function PublicNotebookPage({ token }) {
   }, [token]);
 
   if (failed) {
-    return <Alert type="warning" showIcon message={failed} className="notebook-load-error" />;
+    return <Alert type="warning" showIcon message={failed} className="nb-load-error" />;
   }
   if (!notebook) {
     return <LoadingState className="" />;
@@ -47,31 +52,9 @@ export default function PublicNotebookPage({ token }) {
   const cells = sortBy(notebook.cells || [], "position");
 
   return (
-    <div className="notebook-page" data-test="PublicNotebookPage">
-      <div className="notebook-header">
-        <div className="notebook-title">
-          <h3 data-test="NotebookName">{notebook.name}</h3>
-          {notebook.description && <p className="notebook-description">{notebook.description}</p>}
-          <NotebookSize cells={cells} />
-        </div>
-      </div>
-
-      <div className="notebook-body">
-        <NotebookContents cells={cells} />
-        <div className="notebook-cells">
-          {map(cells, (cell) => (
-            <div key={cell.id} id={`cell-${cell.id}`}>
-              <NotebookCell
-                cell={cell}
-                notebookId={notebook.id}
-                canEdit={false}
-                onChanged={() => Promise.resolve()}
-                onRemoved={() => {}}
-                onRunningChanged={() => {}}
-              />
-            </div>
-          ))}
-        </div>
+    <div className="nb-screen">
+      <div className="notebook-page nb-page" data-test="PublicNotebookPage">
+        <NotebookReport notebook={notebook} cells={cells} fetchResult={fetchResult} downloadable={false} />
       </div>
     </div>
   );

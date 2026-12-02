@@ -21,6 +21,8 @@ routes.register(
   routeWithUserSession({
     path: "/notebooks/:notebookId",
     title: "Notebook",
+    // The page paints its own canvas to the bottom edge (notebook.less).
+    bodyClass: "notebook-layout",
     render: (pageProps) => <NotebookPage {...pageProps} />,
   })
 );

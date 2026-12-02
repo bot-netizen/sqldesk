@@ -58,6 +58,14 @@ const Notebook = {
   // Lets the interpreter go. Variables go with it; the handoffs do not, so the
   // notebook still reads and still re-runs.
   detach: (notebookId) => axios.delete(`api/notebooks/${notebookId}/session`),
+  // Where Python and Scala cells run: `{state, memory_mb, running_cell, ...}`.
+  // Polled while a session is starting or running, otherwise read on demand.
+  session: (notebookId) => axios.get(`api/notebooks/${notebookId}/session`),
+  // A Spark Connect data source's id, or null for Local Python. Switching
+  // stops the session that is there.
+  setCompute: (notebookId, compute) => axios.post(`api/notebooks/${notebookId}`, { compute }),
+  // Where a cell sits. Moving one is two of these: it and the cell it swaps with.
+  moveCell: (notebookId, cellId, position) => axios.post(`api/notebooks/${notebookId}/cells/${cellId}`, { position }),
 };
 
 export default Notebook;

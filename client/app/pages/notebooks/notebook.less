@@ -1,531 +1,1870 @@
+@import (reference) "../../assets/less/inc/tokens";
 @import (reference) "~@/assets/less/inc/visualizations/fills-its-box";
 
 /*
-  A notebook page: a column of cells, each a card.
+  A notebook page, as drawn in plan/mocks/notebooks/.
 
-  Everything here uses the application's own tokens rather than fixed colours,
-  so the page follows the theme like every other page -- including dark, where
-  a hard-coded white card is the thing that gives it away.
+  The mocks are the spec and `scripts/ui-eval` checks this page against them
+  element by element, so the numbers here are the mock's numbers: a padding
+  that "looks about right" is a failing check. Colours go through the
+  theme's variables where the theme has one for that colour, and the token
+  where it does not.
+
+  Everything is under `.nb-page` and says what it inherits. The app's global
+  styles (antd's reset, the old Bootstrap rules for `code`, `pre`, `h1`, `p`)
+  would otherwise leak a margin or a line height in.
 */
 
-/*
-  No max-width, and the same padding tokens the lists use.
-
-  It was capped at 1200px and centred, which left a band of dead space on a
-  wide display while the cells inside were still squeezing their tables and
-  charts -- the same thing `.list-page-shell` already refuses to do, and for
-  the same reason: here the content is the width.
-*/
-.notebook-page {
-  padding: var(--sp-6) var(--sp-7) var(--sp-7);
-  /*
-    Every dropdown on this page hangs here rather than on the body (see
-    popup.js): the window is not the scroller, so a body-anchored overlay does
-    not travel with the control that opened it.
-  */
-  position: relative;
+body.notebook-layout #application-root .application-layout-content {
+  padding-bottom: 0;
+  background: var(--color-canvas);
 }
 
-/*
-  The same header the lists have.
+.nb-screen {
+  flex: 1 0 auto;
+  background: var(--color-canvas);
+}
 
-  Deliberately matched to `.list-page-header` rather than merely similar: a
-  notebook opened from the notebooks list should not look like a page from a
-  different product, and the h3 this used to be sat two sizes below every
-  other page's title.
-*/
-.notebook-header {
+.nb-page {
+  // Every dropdown on the page hangs here (see popup.js).
+  position: relative;
+  font-family: @font-sans;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--color-text-secondary);
+
+  a {
+    color: var(--color-action-text);
+    text-decoration: none;
+
+    &:hover {
+      color: @ac-800;
+    }
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  p {
+    margin: 0;
+  }
+
+  code {
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    font-family: @font-mono;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  button {
+    margin: 0;
+  }
+}
+
+/* Buttons, the mock's `.btn` family. */
+.nb-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid @n-400;
+  border-radius: 7px;
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  text-decoration: none;
+
+  &:hover {
+    border-color: @n-500;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-action);
+    outline-offset: 1px;
+  }
+
+  &[disabled],
+  &[aria-disabled="true"] {
+    cursor: not-allowed;
+    color: @n-600;
+  }
+}
+
+.nb-btn-primary {
+  background: var(--color-action);
+  border-color: var(--color-action);
+  color: var(--color-action-on);
+  font-weight: 600;
+
+  &:hover {
+    background: @ac-700;
+    border-color: @ac-700;
+  }
+
+  &[disabled] {
+    background: @n-400;
+    border-color: @n-400;
+    color: var(--color-action-on);
+  }
+}
+
+.nb-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+
+  &:hover {
+    background: @n-200;
+    border-color: transparent;
+  }
+}
+
+.nb-icon-btn {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+.nb-btn-small {
+  height: 28px;
+  font-size: 12px;
+}
+
+/* A button that reads as a link: Show more, a chart's description. */
+.nb-linkish {
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-action-text);
+  text-decoration: underline;
+  text-align: start;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+
+  &:hover {
+    color: @ac-800;
+  }
+}
+
+.nb-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  display: inline-block;
+  flex: none;
+  background: var(--color-good);
+}
+
+.nb-dot-stale {
+  background: var(--color-warning);
+}
+
+.nb-dot-failed {
+  background: var(--color-critical);
+}
+
+.nb-dot-running {
+  background: var(--color-action);
+  box-shadow: 0 0 0 3px @ac-200;
+}
+
+.nb-dot-stopped {
+  background: @n-600;
+}
+
+.nb-dot-none {
+  background: var(--color-surface);
+  border: 1.5px solid @n-600;
+  box-sizing: border-box;
+}
+
+.nb-spinner {
+  flex: none;
+  animation: nb-spin 0.9s linear infinite;
+}
+
+@keyframes nb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- The bar across the top ---- */
+
+.nb-bar {
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.nb-bar-inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 14px 24px;
   display: flex;
-  align-items: flex-start;
-  gap: var(--sp-4);
-  margin-bottom: var(--sp-5);
+  align-items: center;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
-.notebook-header-spacer {
-  flex: 1 1 auto;
-}
-
-.notebook-title {
-  flex: 1 1 auto;
-  min-width: 0;
-
-  h3 {
-    margin: 0;
-    font-size: 30px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-    color: var(--color-text);
-  }
-}
-
-.notebook-description {
-  margin: 3px 0 0;
-  font-size: var(--fs-small);
-  color: var(--color-text-muted);
-}
-
-.notebook-draft {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 6px;
-  border-radius: var(--radius-chip);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  background: var(--color-surface-sunken);
-  color: var(--color-text-muted);
-  vertical-align: middle;
-}
-
-.notebook-back {
-  align-self: center;
-  white-space: nowrap;
-}
-
-.notebook-interpreter {
-  align-self: center;
-  font-size: 12px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-
-  &.notebook-interpreter-on {
-    color: var(--color-good);
-  }
-
-  &.notebook-interpreter-off {
-    opacity: 0.75;
-  }
-}
-
-.notebook-empty,
-.notebook-load-error {
-  margin: 24px 0;
-}
-
-.notebook-cells {
+.nb-bar-title {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 360px;
 }
 
-.notebook-cell {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  overflow: hidden;
-
-  /*
-    A code cell is marked on its edge rather than by a different background.
-    Two cell colours down a long page is noise; one stripe says "this one runs
-    somewhere else" and stays out of the way.
-  */
-  &.notebook-cell-python {
-    border-left: 3px solid var(--color-action);
-  }
-}
-
-/*
-  One row, one baseline.
-
-  White rather than the sunken grey it was: the grey made every cell look
-  like a disabled control, and against a white page it read as a band rather
-  than a header. `align-items: center` with a fixed row height is what keeps
-  the fold arrow, the title, the chip and four icons on the same line --
-  they are different elements at different natural heights, and without it
-  they sit a pixel or two apart each.
-
-  No wrapping: a header that reflows onto two lines on a narrow window is
-  worse than one that lets its title ellipsise.
-*/
-.notebook-cell-header {
+.nb-crumb {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface-raised, #fff);
-  flex-wrap: nowrap;
-
-  > * {
-    flex-shrink: 0;
-  }
-
-  .ant-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-}
-
-/*
-  The title a person gave this step, and the name later cells are written
-  against. Both shown: somebody who titles a cell "Orders, cleaned" still
-  needs to know they type `orders` to read it, so the name stays -- quieter,
-  because it is a reference and not a heading.
-*/
-.notebook-cell-title {
-  font-weight: 600;
   font-size: 13px;
-  cursor: text;
-  padding: 1px 4px;
-  margin: -1px -4px;
-  border-radius: 3px;
-
-  &:hover {
-    background: var(--color-surface, rgba(0, 0, 0, 0.04));
-  }
-}
-
-.notebook-cell-title-unset {
-  font-weight: 400;
   color: var(--color-text-muted);
-  font-style: italic;
 }
 
-.notebook-cell-title-input {
-  font-weight: 600;
-  font-size: 13px;
-  padding: 1px 4px;
-  margin: -1px -4px;
-  border: 1px solid var(--color-primary, #2b7ddb);
-  border-radius: 3px;
-  background: var(--color-surface-raised, #fff);
-  min-width: 160px;
-}
-
-/*
-  Icons, not words.
-
-  Five labelled controls per cell was most of a cell header, and on a
-  notebook of thirty cells most of the page. Sized to the row so they read as
-  one strip rather than five buttons.
-*/
-.notebook-cell-icon {
-  width: 28px;
-  min-width: 28px;
-  padding: 0;
-  color: var(--color-text-muted);
-  display: inline-flex;
+.nb-name-row {
+  display: flex;
   align-items: center;
-  justify-content: center;
-
-  &:hover {
-    color: var(--color-text);
-  }
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-/* A fold control, sized to the row rather than to a button. */
-.notebook-cell-fold {
-  width: 18px;
-  min-width: 18px;
-  padding: 0;
-  line-height: 1;
-  color: var(--color-text-muted);
-}
-
-/*
-  What a folded cell says for itself, so folding hides the work and not the
-  fact that there is some.
-*/
-.notebook-cell-folded {
-  padding: 6px 10px 6px 34px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-.notebook-cell-kind {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-text-muted);
-}
-
-/*
-  The handle, looking like the identifier it is.
-
-  Monospace and bracketed so it reads as code rather than as a second title --
-  it is the thing somebody types into the cell below, and a word in the page's
-  own font beside a title is indistinguishable from part of the title.
-*/
-.notebook-cell-handle {
-  font-family: var(--font-mono, monospace);
-  font-size: 11.5px;
-  color: var(--color-text-muted);
-  background: var(--color-surface, rgba(0, 0, 0, 0.04));
-  border: 1px solid transparent;
-  border-radius: 3px;
-  padding: 0 5px;
-  line-height: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  cursor: pointer;
-
-  &:hover,
-  &:focus-visible {
-    color: var(--color-text);
-    border-color: var(--color-border, rgba(0, 0, 0, 0.12));
-  }
-}
-
-.notebook-cell-handle-input {
-  font-family: var(--font-mono, monospace);
-  font-size: 11.5px;
-  line-height: 18px;
-  height: 20px;
-  padding: 0 5px;
-  border: 1px solid var(--color-primary, #2b7ddb);
-  border-radius: 3px;
-  background: var(--color-surface-raised, #fff);
-  width: 130px;
-  flex: 0 0 auto;
-}
-
-/*
-  Under the editor rather than over it: it is the answer to a question
-  somebody has while typing, and above the box it would be one more line
-  between the header and the code on every cell in the notebook.
-*/
-.notebook-cell-available {
-  font-size: 11.5px;
-  color: var(--color-text-muted);
-  padding: 3px 10px 0;
-
-  code {
-    font-family: var(--font-mono, monospace);
-    font-size: 11px;
-    background: var(--color-surface, rgba(0, 0, 0, 0.04));
-    border-radius: 3px;
-    padding: 0 4px;
-    color: var(--color-text);
-  }
-}
-
-.notebook-cell-source-select {
-  min-width: 160px;
-}
-
-.notebook-cell-spacer {
-  flex: 1 1 auto;
-}
-
-.notebook-cell-notice {
-  margin: 8px 10px 0;
-}
-
-/*
-  The code, flush against the cell.
-
-  It was a bordered, rounded box inside a bordered, rounded card -- two
-  frames around one thing. The cell is the frame; the editor is just the
-  part of it you type in.
-*/
-.notebook-cell-editor {
-  height: 160px;
-  min-height: 120px;
-  background: var(--color-surface-raised, #fff);
-
-  .ace_editor,
-  .ace-sqldesk {
-    border: none !important;
-    border-radius: 0 !important;
-    background: var(--color-surface-raised, #fff) !important;
-  }
-
-  .ace_gutter {
-    background: var(--color-surface-raised, #fff) !important;
-  }
-}
-
-/*
-  The output, set apart from the code above it.
-
-  They ran together before and the eye could not find the seam: a margin and
-  a sunken strip above the border do more for that than the border did on its
-  own.
-*/
-.notebook-cell-output {
-  margin-top: 10px;
-  border-top: 1px solid var(--color-border);
-  padding: 12px 10px;
-  overflow: auto;
-  background: var(--color-surface-raised, transparent);
-}
-
-.notebook-cell-output-text {
+.nb-page .nb-name {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  white-space: pre-wrap;
-  max-height: 320px;
-}
-
-/*
-  What the cell printed, above whatever it produced. Set apart from the table
-  so it reads as the cell talking rather than as data, and scrollable on its
-  own: a cell that prints per row should not push its table off the screen.
-*/
-.notebook-cell-printed {
-  margin: 0 0 8px;
-  padding: 6px 8px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  white-space: pre-wrap;
-  max-height: 180px;
-  overflow: auto;
-  color: var(--text-secondary, #5b6372);
-  background: var(--surface-sunken, #f6f7f9);
-  border-left: 2px solid var(--border-subtle, #d9dde3);
-  border-radius: 2px;
-}
-
-.notebook-cell-output-chart {
-  /* Tall enough for a chart to be a chart rather than a strip. */
-  min-height: 280px;
-}
-
-.notebook-cell-chart-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.notebook-cell-chart-name {
-  font-weight: 600;
-}
-
-.notebook-cell-output-count {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-.notebook-cell-output-empty {
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-.notebook-cell-null {
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-
-/* A phone reads a notebook rather than edits one, but it must still read. */
-@media (max-width: 767px) {
-  .notebook-page {
-    padding: 12px 16px 48px;
-  }
-
-  .notebook-cell-editor {
-    height: 120px;
-  }
-}
-
-/*
-  The notebook as a document: contents down the left, cells to the right.
-
-  Sticky rather than scrolling with the page, because its whole job is to be
-  reachable from cell thirty.
-*/
-.notebook-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.notebook-cells {
-  flex: 1;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+  color: var(--color-text);
   min-width: 0;
 }
 
-.notebook-contents {
-  position: sticky;
-  top: 12px;
-  width: 190px;
-  min-width: 190px;
-  max-height: calc(100vh - 140px);
-  overflow: auto;
-  padding: 10px 0;
-  border-right: 1px solid var(--color-border);
-
-  ol {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    counter-reset: cell;
-  }
-
-  li {
-    counter-increment: cell;
-  }
-}
-
-.notebook-contents-heading {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-text-muted);
-  padding: 0 10px 6px;
-}
-
-.notebook-contents-entry {
-  display: block;
-  padding: 4px 10px;
-  font-size: 13px;
-  color: var(--color-text);
-  border-left: 2px solid transparent;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  &::before {
-    content: counter(cell) ".";
-    color: var(--color-text-muted);
-    margin-right: 6px;
-    font-variant-numeric: tabular-nums;
-  }
+.nb-name-edit {
+  cursor: text;
+  border-radius: 4px;
 
   &:hover {
-    background: var(--color-surface-sunken);
-    border-left-color: var(--color-primary, #2b7ddb);
-    text-decoration: none;
+    background: @n-100;
   }
 }
 
-/* A folded cell is still in the contents -- quieter, so it reads as put away. */
-.notebook-contents-folded {
-  color: var(--color-text-muted);
-  font-style: italic;
+.nb-name-input {
+  font: inherit;
+  color: inherit;
+  height: 30px;
+  width: ~"min(640px, 100%)";
+  padding: 0 6px;
+  margin-left: -7px;
+  border: 1px solid @ac-300;
+  border-radius: 6px;
+  outline: 0;
+  background: var(--color-surface);
 }
 
-/* How big it is, under the title. */
-.notebook-size {
+.nb-draft {
   font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: @n-200;
+  border-radius: 10px;
+  padding: 2px 9px;
+}
+
+.nb-summary {
+  font-size: 12.5px;
+  line-height: 18px;
   color: var(--color-text-muted);
 }
 
-/* Below a tablet the contents would take a third of the width, so it goes. */
-@media (max-width: 900px) {
-  .notebook-contents {
+.nb-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nb-compute-name {
+  font-weight: 600;
+}
+
+.nb-compute-state {
+  color: var(--color-text-muted);
+}
+
+.nb-compute-chip[aria-expanded="true"] {
+  border-color: var(--color-action);
+}
+
+.nb-compute-failed {
+  .nb-compute-name {
+    color: var(--color-critical);
+  }
+}
+
+.nb-view {
+  display: inline-flex;
+  border: 1px solid @n-400;
+  border-radius: 7px;
+  padding: 2px;
+  background: var(--color-canvas);
+
+  button {
+    font: inherit;
+    font-size: 13px;
+    height: 26px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+  }
+
+  button[aria-selected="true"] {
+    background: var(--color-surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    color: var(--color-text);
+    font-weight: 600;
+  }
+}
+
+/* The compute popover (plan/mocks/notebooks/Compute.dc.html). */
+.nb-popover {
+  .ant-popover-inner {
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(28, 27, 26, 0.14);
+  }
+
+  .ant-popover-inner-content {
+    padding: 0;
+  }
+
+  .ant-popover-arrow {
     display: none;
   }
 }
 
-/*
-  Taking a result out of here. Styled as a header action rather than a link,
-  because it sits among buttons -- but it stays an anchor so the browser's own
-  download handles Content-Disposition.
-*/
-.notebook-cell-download {
-  height: 24px;
+.nb-compute {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  padding: 14px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: @font-sans;
+  color: var(--color-text-secondary);
+  line-height: normal;
+}
+
+.nb-compute-head {
+  padding: 0 12px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nb-compute-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.nb-compute-note {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  line-height: 18px;
+}
+
+.nb-compute-choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nb-choice {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  align-items: start;
+  margin: 0;
+  font-weight: 400;
 
   &:hover {
+    background: @n-100;
+  }
+
+  &.is-chosen {
+    background: var(--color-accent-wash);
+  }
+
+  &.is-unusable {
+    cursor: default;
+
+    &:hover {
+      background: transparent;
+    }
+
+    .nb-choice-title {
+      color: var(--color-text-muted);
+    }
+  }
+
+  input {
+    margin: 3px 0 0;
+    accent-color: var(--color-action);
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.nb-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nb-choice-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.nb-choice-version {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.nb-compute-foot {
+  border-top: 1px solid @n-200;
+  margin-top: 6px;
+  padding: 10px 12px 2px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+
+  .nb-compute-note {
+    flex: 1 1 200px;
+  }
+}
+
+.nb-compute-error {
+  font-family: @font-mono;
+  font-size: 12px;
+  color: var(--color-critical);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---- Sidebar and cells ---- */
+
+.nb-body {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 20px 24px 48px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.nb-sidebar {
+  flex: 1 1 240px;
+  max-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: sticky;
+  top: 12px;
+}
+
+.nb-tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.nb-tab {
+  font: inherit;
+  font-size: 13px;
+  border: 0;
+  background: transparent;
+  padding: 8px 2px;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+
+  &[aria-selected="true"] {
+    color: var(--color-text);
+    font-weight: 600;
+    border-bottom-color: var(--color-action);
+  }
+}
+
+.nb-outline {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nb-outline-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: @n-200;
+  }
+
+  &.is-current {
+    background: var(--color-accent-wash);
+  }
+}
+
+.nb-outline-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-outline-name {
+  font-family: @font-mono;
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.nb-outline-when {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.nb-outline-legend {
+  border-top: 1px solid var(--color-border);
+  padding-top: 10px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 18px;
+}
+
+/* The Data tab (plan/mocks/notebooks/SidebarData.dc.html). */
+.nb-data {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.nb-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  border: 1px solid @n-400;
+  border-radius: 7px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  margin: 0;
+  font-weight: 400;
+
+  input {
+    border: 0;
+    outline: 0;
+    font: inherit;
+    font-size: 13px;
+    flex: 1;
+    background: transparent;
+    min-width: 0;
+    color: var(--color-text);
+  }
+}
+
+.nb-data-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nb-data-group-files {
+  gap: 8px;
+}
+
+.nb-page .nb-sec {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.nb-tbl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+  text-align: left;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+
+  &:hover {
+    background: @n-200;
+  }
+}
+
+.nb-tbl-name {
+  font-family: @font-mono;
+  font-size: 12.5px;
+  color: var(--color-text);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-tbl-n {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.nb-col {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 8px 3px 30px;
+  font-family: @font-mono;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+
+  span:last-child {
+    color: var(--color-text-muted);
+  }
+}
+
+.nb-data-hint {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  padding: 2px 8px;
+}
+
+.nb-data-note {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  line-height: 18px;
+}
+
+.nb-snip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+
+  &:hover {
+    border-color: var(--color-action);
+  }
+
+  code {
+    font-size: 11.5px;
+    color: var(--color-text-secondary);
+  }
+}
+
+.nb-snip-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.nb-cells {
+  flex: 999 1 560px;
+  min-width: 0;
+  max-width: 1000px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---- A text cell ---- */
+
+.nb-text {
+  padding: 4px 4px 2px;
+  border-radius: 8px;
+
+  &.is-editable {
+    cursor: text;
+
+    &:hover {
+      box-shadow: 0 0 0 1px var(--color-border);
+    }
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 0 0 6px;
+    color: var(--color-text);
+    font-weight: 700;
+  }
+
+  h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  h2 {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  h3 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  h4 {
+    font-size: 14px;
+    line-height: 22px;
+  }
+
+  p,
+  ul,
+  ol {
+    margin: 0;
+    font-size: 14px;
+    line-height: 22px;
+    max-width: 720px;
+  }
+
+  p + p,
+  p + ul,
+  p + ol,
+  ul + p,
+  ol + p {
+    margin-top: 8px;
+  }
+
+  ul,
+  ol {
+    padding-left: 22px;
+  }
+
+  code {
+    font-size: 13px;
+    color: var(--color-text);
+  }
+
+  a {
+    text-decoration: underline;
+  }
+}
+
+.nb-text-empty {
+  font-size: 14px;
+  color: @n-600;
+}
+
+.nb-text-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--color-surface);
+  border: 1px solid @ac-300;
+  border-radius: 10px;
+
+  textarea {
+    font-family: @font-mono;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--color-text-secondary);
+    border: 0;
+    outline: 0;
+    resize: vertical;
+    background: transparent;
+    min-height: 80px;
+    padding: 0 4px;
+  }
+}
+
+.nb-text-editor-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+
+  .nb-btn {
+    margin-left: auto;
+  }
+}
+
+/* ---- A code cell ---- */
+
+.nb-cell {
+  position: relative;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+
+  &.is-failed {
+    border-color: #e7c1b8;
+  }
+}
+
+.nb-cell-progress {
+  height: 2px;
+  background: var(--color-border);
+  overflow: hidden;
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 38%;
+    background: var(--color-action);
+    animation: nb-progress 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes nb-progress {
+  from {
+    left: -38%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+.nb-cell-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid @n-200;
+  flex-wrap: wrap;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+.nb-run {
+  color: var(--color-action);
+
+  &[disabled] {
+    color: @n-500;
+  }
+}
+
+.nb-handle {
+  font-family: @font-mono;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    border-color: @n-400;
+  }
+}
+
+.nb-handle-input {
+  font-family: @font-mono;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid @ac-300;
+  outline: 0;
+  width: 200px;
+}
+
+.nb-page .nb-kind {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+}
+
+.nb-src {
+  height: 28px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-canvas);
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  max-width: 280px;
+
+  &:hover {
+    border-color: @n-400;
+  }
+
+  &[disabled] {
+    cursor: default;
+  }
+}
+
+.nb-src-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-pill {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+.nb-meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+
+  &.is-failed {
+    color: var(--color-critical);
+  }
+}
+
+.nb-code {
+  font-family: @font-mono;
+  font-size: 13px;
+  line-height: 20px;
+  padding: 10px 14px;
+  background: var(--color-canvas);
+  color: var(--color-text-secondary);
+  margin: 0;
+
+  // Ace, made to look like the mock's code block: no gutter, no current-line
+  // band, 20px lines, the page's syntax colours.
+  .query-editor-container {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .query-editor-container .ace_editor {
+    position: relative;
+    width: 100%;
+  }
+
+  .ace_editor {
+    line-height: 20px;
+    background: transparent;
+    color: var(--color-text-secondary);
+  }
+
+  .ace_editor .ace_marker-layer .ace_selection {
+    background: @ac-200;
+  }
+
+  .ace_editor .ace_marker-layer .ace_bracket {
+    border-color: @n-400;
+  }
+
+  .ace_editor .ace_cursor {
+    color: var(--color-text);
+  }
+
+  .ace_keyword,
+  .ace_storage,
+  .ace_constant.ace_language,
+  .ace_support.ace_function {
+    color: @ac-700;
+    font-weight: 600;
+  }
+
+  .ace_string {
+    color: #9a4a12;
+  }
+
+  .ace_comment {
+    color: var(--color-text-muted);
+    font-style: italic;
+  }
+
+  .ace_constant.ace_numeric {
+    color: #6b3f99;
+  }
+
+  .ace_error-line {
+    position: absolute;
+    background: var(--color-critical-wash);
+  }
+}
+
+.nb-printed {
+  padding: 6px 14px;
+  border-top: 1px solid @n-200;
+  font-family: @font-mono;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  &.is-long {
+    align-items: flex-start;
+
+    svg {
+      margin-top: 4px;
+    }
+  }
+}
+
+.nb-printed-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
+  min-width: 0;
+}
+
+.nb-out-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-top: 1px solid @n-200;
+  flex-wrap: wrap;
+}
+
+.nb-out-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.nb-otab {
+  font: inherit;
+  font-size: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: 5px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &[aria-selected="true"] {
+    background: var(--color-accent-wash);
+    color: @ac-800;
+    font-weight: 600;
+  }
+}
+
+.nb-columns {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+button.nb-columns {
+  font: inherit;
+  font-size: 12px;
+  // `.nb-page button` resets margins, and the description sits at the right
+  // like the column list it replaces.
+  margin-left: auto;
+  text-align: start;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-action-text);
+    text-decoration: underline;
+  }
+}
+
+.nb-table {
+  overflow-x: auto;
+
+  &.is-stale {
+    opacity: 0.62;
+  }
+
+  &.is-expanded {
+    overflow-y: auto;
+  }
+
+  &.is-expanded thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+table.nb-res {
+  border-collapse: collapse;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 12.5px;
+  line-height: normal;
+  background: transparent;
+
+  th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-canvas);
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  td {
+    padding: 5px 12px;
+    border-bottom: 1px solid @n-200;
+    white-space: nowrap;
+    color: var(--color-text-secondary);
+    vertical-align: middle;
+  }
+
+  td.num,
+  th.num {
+    text-align: right;
+    font-family: @font-mono;
+    font-size: 12px;
+  }
+}
+
+.nb-null {
+  color: @n-600;
+  font-style: italic;
+}
+
+.nb-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  flex-wrap: wrap;
+
+  code {
+    font-size: 12px;
+    color: var(--color-text);
+  }
+
+  .nb-foot-push {
+    margin-left: auto;
+  }
+
+  a {
+    font-size: 12px;
+    text-decoration: underline;
+  }
+}
+
+.nb-notice {
+  border-top: 1px solid @n-200;
+
+  &.is-stale {
+    background: var(--color-canvas);
+
+    .nb-notice-text {
+      color: var(--color-warning);
+    }
+  }
+
+  &.is-missing .nb-notice-text {
+    color: var(--color-critical);
+  }
+
+  .nb-btn {
+    margin-left: auto;
+  }
+}
+
+.nb-chart {
+  padding: 14px 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.nb-chart-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+
+  .visualization-fills-its-box();
+}
+
+.nb-chart-empty {
+  padding: 18px 14px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid @n-200;
+}
+
+.nb-failed {
+  padding: 10px 14px;
+  background: var(--color-critical-wash);
+  border-top: 1px solid #f3d9d2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nb-failed-head {
+  font-family: @font-mono;
+  font-size: 12.5px;
+  color: var(--color-critical);
+  font-weight: 600;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.nb-failed-trace {
+  font-family: @font-mono;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+}
+
+.nb-failed-actions {
+  display: flex;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+/* ---- Adding cells ---- */
+
+/*
+  Between two cells, drawn over the gap rather than in it. It is there on
+  every gap but shown only under the pointer (or the keyboard), and as an
+  overlay it costs no height: a notebook reads the same with or without it.
+*/
+.nb-insert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -21px 0;
+  position: relative;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.12s;
+
+  &:hover,
+  &:focus-within,
+  &.is-open {
+    opacity: 1;
+  }
+
+  .nb-btn {
+    height: 28px;
+    font-size: 12px;
+    color: @ac-800;
+    border-color: @ac-300;
+    border-radius: 14px;
+  }
+}
+
+.nb-insert-line {
+  flex: 1;
+  height: 1px;
+  background: var(--color-action);
+  opacity: 0.45;
+}
+
+.nb-add-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+
+.nb-add-label {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin-right: 4px;
+}
+
+.nb-adder {
+  font: inherit;
+  font-size: 13px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px dashed @n-400;
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+
+  .nb-kind {
+    color: @ac-700;
+  }
+
+  &:hover {
+    border-style: solid;
+    border-color: var(--color-action);
+    color: @ac-800;
+  }
+
+  &[aria-disabled="true"] {
+    color: @n-600;
+    cursor: not-allowed;
+
+    .nb-kind {
+      color: var(--color-text-muted);
+    }
+
+    &:hover {
+      border-style: dashed;
+      border-color: @n-400;
+    }
+  }
+}
+
+/* The add menu (plan/mocks/notebooks/AddCell.dc.html). */
+.nb-insert.is-open .nb-btn {
+  color: var(--color-action-on);
+  background: var(--color-action);
+  border-color: var(--color-action);
+}
+
+.nb-add-menu {
+  width: 520px;
+  max-width: calc(100vw - 32px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(28, 27, 26, 0.14);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: @font-sans;
+  font-size: 16px;
+  line-height: normal;
+  color: var(--color-text-secondary);
+  outline: 0;
+}
+
+.nb-add-option {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+
+  &:hover,
+  &:focus-visible,
+  &.is-active {
+    background: @n-200;
+    outline: 0;
+  }
+
+  &[aria-disabled="true"] {
+    cursor: default;
+
+    &:hover {
+      background: transparent;
+    }
+
+    .nb-add-badge {
+      background: @n-200;
+      color: @n-600;
+    }
+
+    .nb-add-title {
+      color: var(--color-text-muted);
+    }
+
+    .nb-key {
+      color: @n-600;
+    }
+  }
+}
+
+.nb-add-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--color-accent-wash);
+  color: @ac-800;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: @font-mono;
+}
+
+.nb-add-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nb-add-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.nb-add-desc {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  line-height: 18px;
+
+  .nb-linkish {
+    font-size: 12.5px;
     text-decoration: none;
   }
 }
+
+.nb-key {
+  font-family: @font-mono;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  border: 1px solid @n-400;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 1px 6px;
+  background: var(--color-surface);
+}
+
+.nb-add-hint {
+  border-top: 1px solid @n-200;
+  margin: 6px 4px 0;
+  padding: 8px 8px 4px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+/* Menus the page opens (the cell menu, the source list, More). */
+.nb-menu.ant-dropdown-menu {
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(28, 27, 26, 0.12);
+  font-family: @font-sans;
+  min-width: 220px;
+
+  .ant-dropdown-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: normal;
+    color: var(--color-text-secondary);
+
+    &:hover {
+      background: @n-200;
+    }
+  }
+
+  .ant-dropdown-menu-item-danger {
+    color: var(--color-critical);
+  }
+
+  .ant-dropdown-menu-item-divider {
+    margin: 4px 6px;
+    background: @n-200;
+  }
+
+  .ant-dropdown-menu-item-group-title {
+    padding: 8px 10px 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+}
+
+.nb-check {
+  width: 16px;
+  color: var(--color-action);
+  flex: none;
+}
+
+/* ---- The report (plan/mocks/notebooks/Report.dc.html) ---- */
+
+.nb-report {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 28px 24px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.nb-report-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.nb-report-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 420px;
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+}
+
+.nb-report-crumb,
+.nb-report-sub {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.nb-report-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+// Its headings and paragraphs are items of the report's column, spaced by
+// its gap like everything else in it.
+.nb-report-text {
+  display: contents;
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 6px 0 0;
+    color: var(--color-text);
+    font-weight: 700;
+  }
+
+  h2 {
+    font-size: 19px;
+  }
+
+  h3 {
+    font-size: 16px;
+  }
+
+  p,
+  ul,
+  ol {
+    margin: 0;
+    font-size: 15px;
+    line-height: 24px;
+  }
+
+  a {
+    text-decoration: underline;
+  }
+}
+
+.nb-fig {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+}
+
+.nb-report-chart {
+  position: relative;
+
+  .visualization-fills-its-box();
+}
+
+.nb-fig-table {
+  padding: 8px 0 4px;
+  gap: 0;
+
+  table.nb-res {
+    font-size: 13px;
+
+    th {
+      padding: 8px 12px;
+      background: transparent;
+    }
+
+    td {
+      padding: 7px 12px;
+    }
+
+    td.num,
+    th.num {
+      font-size: 12.5px;
+    }
+  }
+}
+
+.nb-fig-foot {
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px 6px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  flex-wrap: wrap;
+
+  .nb-foot-push {
+    margin-left: auto;
+  }
+}
+
+.nb-report-foot {
+  border-top: 1px solid var(--color-border);
+  padding-top: 14px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+
+  .nb-linkish {
+    font-size: 12.5px;
+    margin-left: auto;
+  }
+}
+
+/* A text cell's menu: there when the pointer is, and costing no room. */
+.nb-text {
+  position: relative;
+}
+
+.nb-text-menu {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+}
+
+.nb-text:hover .nb-text-menu,
+.nb-text-menu:focus-visible,
+.nb-text-menu.ant-dropdown-open {
+  opacity: 1;
+}
+
+/* ---- Empty notebook ---- */
+
+.nb-empty {
+  padding: 18px 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-secondary);
+
+  h2 {
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--color-text);
+    margin-bottom: 4px;
+  }
+
+  p + p {
+    margin-top: 6px;
+  }
+}
+
+.nb-load-error {
+  margin: 24px;
+}
+
+@media (max-width: 767px) {
+  .nb-sidebar {
+    position: static;
+    max-width: none;
+  }
+
+  .nb-bar-inner,
+  .nb-body {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* ---- Drawn to the height somebody dragged it to ---- */
+
+.notebook-cell-pane {
+  width: 100%;
+  position: relative;
+  padding-bottom: 10px;
+}
+
+.notebook-cell-pane-body {
+  height: 100%;
+  position: relative;
+
+  .visualization-fills-its-box();
+}
+
+.notebook-cell-pane-body .notebook-cell-figure {
+  height: 100%;
+  min-height: 0;
+
+  img {
+    max-height: 100%;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+  }
+}
+
+.notebook-cell-pane-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &::after {
+    content: "";
+    width: 36px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--color-border);
+  }
+
+  &:hover::after,
+  &.is-dragging::after {
+    background: var(--color-text-muted);
+  }
+}
+
+.notebook-cell-figure {
+  min-height: 240px;
+  max-width: 100%;
+  overflow-x: auto;
+
+  img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+  }
+}
+
+.notebook-cell-notice {
+  margin: 8px 12px;
+}
+
+/* ---- The list, the schedule dialog, the help ---- */
 
 .notebook-list-size {
   white-space: nowrap;
@@ -533,34 +1872,6 @@
   font-size: 13px;
 }
 
-/*
-  What a cell runs on: one control, and the same thing said in words beside
-  it.
-
-  The words are not decoration. A grouped dropdown is only obvious while it
-  is open, and the thing somebody needs to know at a glance -- that a Python
-  cell wants no data source -- has to be readable when it is shut.
-*/
-.notebook-cell-runs-on {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.notebook-cell-runs-on-select {
-  min-width: 150px;
-}
-
-.notebook-cell-runs-on-static {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The schedule dialog: choices stacked, because they are read down. */
 .notebook-schedule-choices {
   display: flex;
   flex-direction: column;
@@ -583,267 +1894,6 @@
   color: var(--color-text-muted);
 }
 
-/*
-  A picture a Python cell ended on. Given room to be a chart rather than a
-  strip, and held to the column width so a wide figure scrolls rather than
-  pushing the page sideways.
-*/
-.notebook-cell-figure {
-  min-height: 240px;
-  max-width: 100%;
-  overflow-x: auto;
-
-  img {
-    max-width: 100%;
-    height: auto;
-    display: block;
-  }
-}
-
-/*
-  The notebook as a printed document.
-
-  "Export as a PDF" is the browser's own print, and this is what makes that
-  worth having rather than a screenshot of a web page: the chrome goes, the
-  cells stop breaking across pages, and a table that scrolls on screen is
-  shown whole on paper because paper does not scroll.
-
-  What stays folded stays folded. Somebody who tidied a notebook into a
-  readable report has already decided what the report is.
-*/
-@media print {
-  .notebook-header-spacer,
-  .notebook-contents,
-  .notebook-back,
-  .notebook-cell-fold,
-  .notebook-cell-runs-on-select,
-  .notebook-cell-download,
-  .notebook-header .ant-btn,
-  .notebook-cell-header .ant-btn,
-  .notebook-cell-title-input {
-    display: none !important;
-  }
-
-  .notebook-body {
-    display: block;
-  }
-
-  .notebook-page {
-    /* Ink on paper: the sunken greys print as muddy bands. */
-    background: none;
-  }
-
-  .notebook-cell {
-    /* A cell split across a page break is the thing that makes a printed
-       notebook unreadable -- its code on one page and its answer on the
-       next. */
-    break-inside: avoid;
-    page-break-inside: avoid;
-    border: 1px solid #ddd;
-    margin-bottom: 12px;
-  }
-
-  .notebook-cell-header {
-    background: none;
-    border-bottom: 1px solid #ddd;
-  }
-
-  .notebook-cell-output,
-  .notebook-cell-printed {
-    background: none;
-    /* No scrollbars on paper: show it all, or it is simply missing. */
-    max-height: none;
-    overflow: visible;
-  }
-
-  .notebook-cell-output .ant-table-body,
-  .notebook-cell-output .ant-table-content {
-    max-height: none !important;
-    overflow: visible !important;
-  }
-
-  .notebook-cell-editor {
-    /* The editor is a virtualised scroller on screen; on paper it has to be
-       as tall as the code it holds. */
-    height: auto;
-    min-height: 0;
-  }
-
-  .notebook-cell-figure {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    min-height: 0;
-  }
-}
-
-/*
-  The result, as tabs.
-
-  A chart used to replace the table with a link to get back, which made it
-  feel like a mode. One result, looked at two ways.
-*/
-.notebook-cell-tabs {
-  .ant-tabs-nav {
-    margin: 0;
-    padding: 0 8px;
-  }
-
-  .ant-tabs-tab {
-    padding: 6px 14px;
-    font-size: 13px;
-  }
-
-  .ant-tabs-content-holder {
-    padding-top: 8px;
-  }
-}
-
-.notebook-cell-tab-remove {
-  margin-left: 8px;
-  font-size: 11px;
-  color: var(--color-text-muted);
-
-  &:hover {
-    color: var(--color-danger, #c1392b);
-  }
-}
-
-/* The notebook's own name, clicked to change. */
-.notebook-name {
-  cursor: text;
-  padding: 1px 6px;
-  margin: -1px -6px;
-  border-radius: 4px;
-
-  &:hover {
-    background: var(--color-surface-sunken);
-  }
-}
-
-.notebook-name-input {
-  font: inherit;
-  padding: 1px 6px;
-  margin: -1px -6px;
-  border: 1px solid var(--color-primary, #2b7ddb);
-  border-radius: 4px;
-  background: var(--color-surface-raised, #fff);
-  min-width: 320px;
-  max-width: 100%;
-}
-
-.notebook-title-unset {
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-
-/* How much came back, and how long it took. */
-.notebook-cell-output-count {
-  padding: 6px 2px 0;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-/*
-  A chart big enough to read.
-
-  Three sizes rather than a drag handle: a handle is fiddly inside a
-  scrolling page, and what people want is not 14 heights, it is "bigger".
-  Kept on the cell, so sizing a chart sizes it for the next reader too.
-*/
-/*
-  A chart dragged to the height you want, the way a dashboard widget is.
-
-  The handle is a strip across the bottom: grabbing an edge is the gesture
-  people already know here, and it needs somewhere to live that does not
-  overlap the chart's own axis.
-*/
-.notebook-cell-pane {
-  width: 100%;
-  position: relative;
-  padding-bottom: 10px;
-}
-
-/*
-  The body is the box the content is told to fill.
-
-  `position: relative` is load-bearing: `.visualization-fills-its-box()`
-  pins the renderer to all four edges of its nearest positioned ancestor,
-  and without it the chart escapes to the page.
-
-  That mixin is the whole reason dragging a chart does anything. viz-lib
-  ships `.chart-visualization-container { height: 400px }`, so a chart is
-  400px tall wherever it is put -- the pane grew, the chart did not, and the
-  drag looked broken because all it added was blank space. A dashboard
-  widget and the query page already mix this in for exactly the same
-  reason.
-*/
-.notebook-cell-pane-body {
-  height: 100%;
-  position: relative;
-
-  .visualization-fills-its-box();
-}
-
-/*
-  A picture fills the pane the same way, which for a PNG means fitting
-  inside it rather than overflowing: a matplotlib figure is a raster of
-  whatever size it was saved at.
-*/
-.notebook-cell-pane-body .notebook-cell-figure {
-  height: 100%;
-  min-height: 0;
-
-  img {
-    max-height: 100%;
-    width: auto;
-    max-width: 100%;
-    object-fit: contain;
-  }
-}
-
-/*
-  The table's strip sits under the table rather than over it: antd scrolls
-  the body, so there is no edge of its own to grab.
-*/
-.notebook-cell-table-handle {
-  position: relative;
-  height: 10px;
-  margin-top: 2px;
-}
-
-.notebook-cell-pane-handle {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 10px;
-  cursor: ns-resize;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  /* The grip: visible enough to find, quiet enough to ignore. */
-  &::after {
-    content: "";
-    width: 36px;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--color-border);
-  }
-
-  &:hover::after,
-  &.is-dragging::after {
-    background: var(--color-text-muted);
-  }
-}
-
-/*
-  How notebooks work, in the page rather than on the docs site.
-
-  The thing people need is one sentence -- a later cell reads an earlier one
-  by its name -- and sending them to a website to learn it means most never
-  do.
-*/
 .notebook-help {
   max-height: 60vh;
   overflow: auto;
@@ -892,120 +1942,37 @@
 }
 
 /*
-  The two ways out of this page, beside the thing they are about.
-
-  They were at the far end of a row of buttons, which put a link for
-  somebody who is stuck as far as possible from the stuck person's eye.
+  The notebook as a printed document: the browser's own print is "Download
+  as PDF". The chrome goes, cells stop breaking across pages, and a table
+  that scrolls on screen is shown whole because paper does not scroll.
 */
-.notebook-beta {
-  margin-left: 0;
-  margin-right: 2px;
-}
-
-.notebook-subhead {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 3px;
-}
-
-.notebook-link {
-  font-size: 12px;
-  color: var(--color-primary, #2b7ddb);
-  background: none;
-  border: none;
-  padding: 0;
-
-  &:hover {
-    text-decoration: underline;
-  }
-}
-
-/*
-  One baseline across the header.
-
-  Buttons, links and an antd Select have different natural heights, and left
-  alone they sit a pixel or two apart each -- which is what reads as "not
-  aligned" even when nothing is obviously wrong.
-*/
-.notebook-header {
-  .ant-btn,
-  .ant-select,
-  .ant-select-selector {
-    height: 28px;
-    display: inline-flex;
-    align-items: center;
+@media print {
+  .nb-bar .nb-actions,
+  .nb-sidebar,
+  .nb-insert,
+  .nb-add-bar,
+  .nb-run,
+  .nb-cell-menu,
+  .nb-src svg {
+    display: none !important;
   }
 
-  .ant-btn-sm {
-    line-height: 1;
+  .nb-body {
+    display: block;
+    padding: 0;
   }
-}
 
-/*
-  Run, Stop and Run all: square, so the play mark sits in the middle of it.
-
-  An icon-only antd button keeps a text button's side padding, which makes it
-  a wide rectangle with the glyph adrift in it -- and beside three
-  word-labelled buttons that reads as the one thing in the row that is not
-  lined up. Square and the same height as its neighbours instead.
-
-  The caret is nudged a pixel right because a triangle's weight sits to its
-  left: centred by measurement, it looks left of centre.
-*/
-.notebook-cell-run,
-.notebook-header-run {
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  .anticon {
-    margin-left: 1px;
+  .nb-cells {
+    max-width: none;
   }
-}
 
-.notebook-cell-run {
-  width: 30px;
-  min-width: 30px;
-}
-
-/*
-  "Still going", next to the button that stops it.
-
-  The number is tabular so the row does not jiggle as the digits change --
-  proportional figures move the Stop button left and right once a second,
-  which is exactly the kind of movement that pulls the eye to the one place
-  nothing is happening. A min-width holds the space 1m 00s needs, so the
-  button stops shifting when the clock crosses a minute.
-*/
-.notebook-cell-running {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-right: 6px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-
-  .anticon {
-    font-size: 12px;
+  .nb-cell {
+    break-inside: avoid;
+    margin-bottom: 14px;
   }
-}
 
-.notebook-cell-running-for {
-  font-variant-numeric: tabular-nums;
-  min-width: 42px;
-}
-
-.notebook-header-run {
-  width: 28px;
-  min-width: 28px;
-}
-
-.notebook-cell-header {
-  .ant-select-selector {
-    height: 26px !important;
-    display: flex;
-    align-items: center;
+  .nb-table.is-expanded {
+    max-height: none !important;
+    overflow: visible;
   }
 }

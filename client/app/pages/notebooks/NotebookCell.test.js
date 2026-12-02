@@ -1,22 +1,22 @@
 import React from "react";
-import { shallow, mount as mountFully } from "enzyme";
+import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
 import NotebookCell, {
-  AvailableToRead,
   CellHandle,
+  CellMeta,
   CellOutput,
-  ResizablePane,
-  TableResizeHandle,
-  RunningFor,
-  elapsedLabel,
-  RunsOn,
-  describeWhatItRunsOn,
-  summarise,
+  CellSource,
+  Pane,
+  ResultTable,
+  describeChart,
+  kindLabel,
+  queryableSources,
+  splitError,
 } from "./NotebookCell";
-import EditableTitle from "./EditableTitle";
+import { RUNNING } from "./cellStatus";
 
 jest.mock("@/services/notebook", () => ({
-  saveCell: jest.fn(() => Promise.resolve({})),
+  saveCell: jest.fn((notebookId, cellId, changes) => Promise.resolve({ id: cellId, ...changes })),
   runCell: jest.fn(() => Promise.resolve({ job: { id: "j1" } })),
   stop: jest.fn(() => Promise.resolve({ stopped: true })),
   deleteCell: jest.fn(() => Promise.resolve({})),
@@ -25,22 +25,30 @@ jest.mock("@/services/notebook", () => ({
 }));
 jest.mock("@/services/query-result", () => ({ fetchDataFromJob: jest.fn(() => Promise.resolve(1)) }));
 jest.mock("@/services/notification", () => ({ warning: jest.fn(), success: jest.fn(), error: jest.fn() }));
-jest.mock("@/components/queries/editor-components", () => ({
-  getEditorComponents: () => ({ QueryEditor: () => null }),
+// The editor is Ace, which jsdom cannot draw. A stand-in that takes the ref
+// the cell hands it and shows what it was given.
+jest.mock("@/components/queries/editor-components", () => {
+  const MockReact = require("react");
+  const MockEditor = MockReact.forwardRef(function MockEditor() {
+    return null;
+  });
+  return { getEditorComponents: () => ({ QueryEditor: MockEditor }) };
+});
+jest.mock("@/components/visualizations/visualizationComponents", () => ({
+  Renderer: function MockRenderer() {
+    return null;
+  },
 }));
-jest.mock("@/components/visualizations/visualizationComponents", () => ({ Renderer: () => null }));
 jest.mock("./CellVisualizationDialog", () => ({ showModal: jest.fn(() => ({ onClose: () => {} })) }));
 
 const Notebook = require("@/services/notebook");
+const notification = require("@/services/notification");
 
 /*
-  What a cell shows before it is run.
-
-  The sentences here are the product rather than the chrome: Zeppelin's
-  failure mode is discovering the limits by hitting them, so a cell that
-  cannot run says why, a cell whose inputs moved on says that, and a cell whose
-  input was deleted says something different again -- because those three need
-  three different things done about them.
+  The sentences under a cell are the product rather than the chrome: a cell
+  that cannot run says why, a cell whose inputs moved on says that, and a
+  cell whose input was deleted says something different again -- because
+  those need different things done about them.
 */
 function aCell(extras = {}) {
   return {
@@ -53,6 +61,8 @@ function aCell(extras = {}) {
     data_source_id: 3,
     latest_result_id: null,
     last_run_at: null,
+    last_run: null,
+    stale_because_of: [],
     options: {},
     cannot_run: null,
     reads: [],
@@ -60,1002 +70,535 @@ function aCell(extras = {}) {
   };
 }
 
-function mount(cell, props = {}) {
-  return shallow(
-    <NotebookCell
-      cell={cell}
-      notebookId={5}
-      dataSources={[{ id: 3, name: "Warehouse" }]}
-      canEdit
-      onChanged={jest.fn()}
-      onRemoved={jest.fn()}
-      onRunningChanged={jest.fn()}
-      {...props}
-    />
-  );
+const SOURCES = [
+  { id: 3, name: "Warehouse (Trino)", type: "trino" },
+  { id: 9, name: "Spark", type: "spark_connect" },
+];
+
+async function open(cell, props = {}) {
+  let page;
+  await act(async () => {
+    page = mount(
+      <NotebookCell
+        cell={cell}
+        cells={[cell]}
+        notebookId={5}
+        dataSources={SOURCES}
+        canEdit
+        onChanged={jest.fn()}
+        onRemoved={jest.fn()}
+        onRunningChanged={jest.fn()}
+        {...props}
+      />
+    );
+  });
+  page.update();
+  return page;
 }
+
+const { QueryEditor: MockEditor } = require("@/components/queries/editor-components").getEditorComponents();
+const editorOf = (page) => page.find(MockEditor);
+const textOf = (page, test) => page.find(`[data-test="${test}"]`).hostNodes().text();
 
 describe("a cell that cannot run", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("says why, in the server's own words", () => {
-    const page = mount(aCell({ cannot_run: "This cell has no SQL in it yet." }));
+  it("says why, in the server's own words, and has Run disabled", async () => {
+    const page = await open(aCell({ cannot_run: "Pick a data source to query.", cannot_run_code: "no_source" }));
 
-    expect(page.find('[data-test="CannotRun"]').prop("message")).toBe("This cell has no SQL in it yet.");
+    expect(textOf(page, "CannotRun")).toBe("Pick a data source to query.");
+    expect(page.find('button[data-test="RunCell"]').prop("disabled")).toBe(true);
   });
 
-  it("has Run disabled, so the reason is not something you find out by pressing it", () => {
-    const page = mount(aCell({ cannot_run: "orders has not run yet." }));
+  it("stops saying a cell is empty the moment something is typed into it", async () => {
+    const page = await open(aCell({ source: "", cannot_run: "This cell is empty.", cannot_run_code: "empty" }));
+    expect(page.find('[data-test="CannotRun"]').exists()).toBe(true);
 
-    expect(page.find('[data-test="RunCell"]').prop("disabled")).toBe(true);
-  });
+    act(() => editorOf(page).prop("onChange")("SELECT 2"));
+    page.update();
 
-  it("stops saying a cell is empty the moment something is typed into it", () => {
-    // The refusal describes the cell as saved, and a cell saves on blur. Left
-    // alone, this told somebody who had just typed SQL that the cell had none,
-    // with Run disabled, until they clicked somewhere else.
-    const page = mount(aCell({ source: "", cannot_run: "This cell has no SQL in it yet.", cannot_run_code: "empty" }));
-
-    expect(page.find('[data-test="RunCell"]').prop("disabled")).toBe(true);
-    page.find('[className="notebook-cell-editor"]').simulate("change", "SELECT 1");
-
-    expect(page.find('[data-test="RunCell"]').prop("disabled")).toBe(false);
     expect(page.find('[data-test="CannotRun"]').exists()).toBe(false);
+    expect(page.find('button[data-test="RunCell"]').prop("disabled")).toBe(false);
   });
 
-  it("keeps every other refusal while somebody types, because typing does not fix them", () => {
-    const page = mount(aCell({ source: "", cannot_run: "orders has not run yet.", cannot_run_code: "unrun_input" }));
+  it("keeps every other refusal while somebody types, because typing does not fix them", async () => {
+    const page = await open(aCell({ cannot_run: "Pick a data source to query.", cannot_run_code: "no_source" }));
 
-    page.find('[className="notebook-cell-editor"]').simulate("change", "SELECT count(*) FROM orders");
+    act(() => editorOf(page).prop("onChange")("SELECT 2"));
+    page.update();
 
-    expect(page.find('[data-test="RunCell"]').prop("disabled")).toBe(true);
     expect(page.find('[data-test="CannotRun"]').exists()).toBe(true);
   });
 
-  it("and a runnable cell has Run enabled", () => {
-    const page = mount(aCell());
+  it("cannot be run while another cell is running", async () => {
+    const page = await open(aCell(), { running: 2 });
 
-    expect(page.find('[data-test="RunCell"]').prop("disabled")).toBe(false);
+    expect(page.find('button[data-test="RunCell"]').prop("disabled")).toBe(true);
   });
 
-  it("cannot be run while another cell is running", () => {
-    const page = mount(aCell(), { running: 9 });
+  it("says an input that was deleted cannot be brought back, which is not the same as out of date", async () => {
+    const page = await open(aCell({ missing_inputs: ["old_orders"] }));
 
-    expect(page.find('[data-test="RunCell"]').prop("disabled")).toBe(true);
+    expect(textOf(page, "MissingInputs")).toBe("old_orders no longer exists, so this cell cannot be reproduced.");
   });
 });
 
-describe("what a cell says about its own output", () => {
-  it("marks itself stale, and does not pretend the number is current", () => {
-    const page = mount(aCell({ last_run_at: "2026-10-30T09:00:00Z", stale_because_of: ["orders"] }));
+describe("what a cell says about itself", () => {
+  beforeEach(() => jest.clearAllMocks());
 
-    const notice = page.find('[data-test="Stale"]');
-    expect(notice.exists()).toBe(true);
-    expect(notice.prop("message")).toContain("older data");
-    expect(notice.prop("type")).toBe("warning");
+  it("says it is out of date, why, and offers to run it", async () => {
+    const cell = aCell({
+      name: "weekly",
+      data_source_id: null,
+      last_run_at: new Date(2026, 11, 2, 9, 12).toISOString(),
+      last_run: { state: "ok", rows: 12 },
+      stale_because_of: ["by_region"],
+    });
+    const page = await open(cell);
+
+    expect(page.find('[data-test="Cell"]').hostNodes().prop("data-state")).toBe("stale");
+    expect(textOf(page, "CellNoticeText")).toBe("by_region ran after this did, so the 12 rows below are from 09:12.");
+    expect(textOf(page, "CellNoticeAction")).toBe("Run this");
+    expect(textOf(page, "CellMeta")).toBe("12 rows · ran at 09:12");
   });
 
-  it("says a deleted input differently, because it cannot be re-run at all", () => {
-    const page = mount(aCell({ last_run_at: "2026-10-30T09:00:00Z", missing_inputs: ["orders"] }));
+  it("offers to run what a cell that has not run reads, and the cell itself", async () => {
+    const byRegion = aCell({ id: 2, name: "by_region", kind: "python", position: 1, data_source_id: null });
+    const top = aCell({ id: 4, name: "top_regions", kind: "python", position: 3, data_source_id: null });
+    const onRunUpTo = jest.fn();
+    const page = await open({ ...top, reads: ["by_region"] }, { cells: [byRegion, top], onRunUpTo });
 
-    const notice = page.find('[data-test="MissingInputs"]');
-    expect(notice.prop("message")).toContain("no longer exists");
-    expect(notice.prop("type")).toBe("error");
+    expect(textOf(page, "CellNoticeText")).toBe("Reads by_region, which has not run either.");
+    page.find('button[data-test="CellNoticeAction"]').simulate("click");
+    expect(onRunUpTo).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }));
   });
 
-  it("does not say what the cell reads, which is the cell's own business", () => {
-    // The header carried "reads orders, weather" beside the handle. A cell
-    // may read any of the cells above it or none, and listing them described
-    // somebody's code back to them on every row of a long notebook. What is
-    // *available* is still said under the editor, where it is useful.
-    const page = mount(aCell({ reads: ["orders", "weather"] }));
+  it("gives a failed run's last line as the headline, with the line it points at", async () => {
+    const error = [
+      "Traceback (most recent call last):",
+      '  File "<cell>", line 2, in <module>',
+      "KeyError: 'regoin'",
+    ].join("\n");
+    const page = await open(aCell({ kind: "python", last_run: { state: "failed", error, runtime: 0.2 } }));
 
-    expect(page.find('[data-test="CellReads"]').exists()).toBe(false);
+    expect(page.find(".nb-failed-head").text()).toBe("KeyError: 'regoin'  · line 2");
+    expect(page.find(".nb-failed-trace").exists()).toBe(false);
+    page.find(".nb-failed-actions button").simulate("click");
+    expect(page.find(".nb-failed-trace").text()).toContain("Traceback");
+    expect(textOf(page, "CellMeta")).toBe("Failed after 0.2 s");
+  });
+
+  it("says what is hidden, so a folded cell does not look broken", async () => {
+    const page = await open(aCell({ options: { hideCode: true, leaveOutOfReport: true } }));
+
+    expect(page.find('[data-test="CellCode"]').exists()).toBe(false);
+    expect(page.find(".nb-pill").map((pill) => pill.text())).toEqual(["code hidden", "not in the report"]);
+  });
+
+  it("names a Python cell's language and the cluster it runs on", () => {
+    expect(kindLabel(aCell({ kind: "python" }), { kind: "local" })).toBe("Python");
+    expect(kindLabel(aCell({ kind: "python" }), { kind: "spark" })).toBe("Python · Spark");
+    expect(kindLabel(aCell({ kind: "sql" }), { kind: "spark" })).toBe("SQL");
+  });
+
+  it("offers no data source on a Python cell", async () => {
+    const page = await open(aCell({ kind: "python", data_source_id: null }));
+
+    expect(page.find('[data-test="CellSource"]').exists()).toBe(false);
+    expect(editorOf(page).prop("syntax")).toBe("python");
   });
 });
 
 describe("running one", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("saves what is on the screen before running it", () => {
-    const page = mount(aCell());
-    page.find('[className="notebook-cell-editor"]').simulate("change", "SELECT 2");
+  it("saves what is on the screen before running it", async () => {
+    const page = await open(aCell());
+    act(() => editorOf(page).prop("onChange")("SELECT 2"));
+    page.update();
 
-    page.find('[data-test="RunCell"]').simulate("click");
+    await act(async () => {
+      page.find('button[data-test="RunCell"]').simulate("click");
+    });
 
-    // Otherwise the cell runs its previous text, which is the single most
-    // confusing thing a notebook can do.
     expect(Notebook.saveCell).toHaveBeenCalledWith(5, 1, { source: "SELECT 2" });
+    expect(Notebook.runCell).toHaveBeenCalledWith(5, 1);
+    expect(Notebook.saveCell.mock.invocationCallOrder[0]).toBeLessThan(Notebook.runCell.mock.invocationCallOrder[0]);
   });
 
   it("does not save when nothing was typed", async () => {
-    const page = mount(aCell());
+    const page = await open(aCell());
 
-    page.find('[data-test="RunCell"]').simulate("click");
-    // The run is a promise chain, so it reaches `runCell` on the next tick.
-    await Promise.resolve();
+    await act(async () => {
+      page.find('button[data-test="RunCell"]').simulate("click");
+    });
 
     expect(Notebook.saveCell).not.toHaveBeenCalled();
     expect(Notebook.runCell).toHaveBeenCalledWith(5, 1);
   });
 
-  it("offers Stop while it is running, not Run", () => {
-    const page = mount(aCell(), { running: 1 });
+  it("offers Stop while it is running, not Run", async () => {
+    const page = await open(aCell({ last_run: { state: "running" } }));
 
-    expect(page.find('[data-test="StopCell"]').exists()).toBe(true);
     expect(page.find('[data-test="RunCell"]').exists()).toBe(false);
+    page.find('button[data-test="StopCell"]').simulate("click");
+    expect(Notebook.stop).toHaveBeenCalledWith(5);
   });
 });
 
-describe("the chart button", () => {
-  /*
-    Mounted, because the rows arrive in an effect and a shallow render does
-    not run effects -- so every one of these would pass without the button
-    ever being considered.
-  */
-  async function withOutput(cell, rows) {
-    Notebook.cellResult.mockResolvedValueOnce({
-      data: { columns: [{ name: "id" }], rows },
-      handed_on: rows.length,
-    });
-    let page;
-    await act(async () => {
-      page = mountFully(
-        <NotebookCell
-          cell={cell}
-          notebookId={5}
-          dataSources={[]}
-          canEdit
-          onChanged={jest.fn()}
-          onRemoved={jest.fn()}
-          onRunningChanged={jest.fn()}
-        />
-      );
-    });
-    page.update();
-    return page;
-  }
+describe("the line at the right of a running cell", () => {
+  afterEach(() => jest.restoreAllMocks());
 
+  it("says where it runs, since when, and counts", () => {
+    const started = new Date(2026, 11, 2, 9, 12, 0).getTime();
+    jest.spyOn(Date, "now").mockReturnValue(started + 14 * 1000);
+    const meta = mount(
+      <CellMeta cell={aCell()} state={RUNNING} startedAt={started} dataSources={SOURCES} compute={null} />
+    );
+
+    expect(meta.text()).toBe("Running on Warehouse (Trino) since 09:12 · 0:14");
+    meta.unmount();
+  });
+
+  it("names the compute a Python cell runs on", () => {
+    const meta = mount(
+      <CellMeta cell={aCell({ kind: "python" })} state={RUNNING} compute={{ name: "Spark (prod)" }} />
+    );
+
+    expect(meta.text()).toBe("Running on Spark (prod)");
+    meta.unmount();
+  });
+});
+
+describe("what a SQL cell queries", () => {
+  it("names the data source", () => {
+    const source = mount(<CellSource cell={aCell()} dataSources={SOURCES} onChange={jest.fn()} />);
+    expect(source.find('[data-test="CellSourceName"]').text()).toBe("Warehouse (Trino)");
+  });
+
+  it("names the cells above as the control does", () => {
+    const source = mount(
+      <CellSource cell={aCell({ data_source_id: null })} dataSources={SOURCES} onChange={jest.fn()} />
+    );
+    expect(source.find('[data-test="CellSourceName"]').text()).toBe("Earlier cells");
+  });
+
+  it("does not invent a name for a data source the reader cannot see", () => {
+    const source = mount(
+      <CellSource cell={aCell({ data_source_id: 77 })} dataSources={SOURCES} onChange={jest.fn()} />
+    );
+    expect(source.find('[data-test="CellSourceName"]').text()).toBe("A data source you cannot see");
+  });
+
+  it("never offers a Spark cluster, which is compute and not something to query", () => {
+    expect(queryableSources(SOURCES).map((one) => one.name)).toEqual(["Warehouse (Trino)"]);
+  });
+
+  it("is a label, not a control, to a reader", () => {
+    const source = mount(<CellSource cell={aCell()} dataSources={SOURCES} canEdit={false} onChange={jest.fn()} />);
+    expect(source.find("button").prop("disabled")).toBe(true);
+  });
+});
+
+describe("the name later cells read it by", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("is offered once a cell has produced a table and its rows are loaded", async () => {
-    // From the output's own tab bar, where somebody looking at a table is
-    // already looking. The cell menu carries it too, which the menu test
-    // below covers.
-    const page = await withOutput(aCell({ last_run_at: "x", latest_result_id: 7, options: { produced: "table" } }), [
-      { id: 1 },
-    ]);
+  it("renames on a click, saving what was typed, trimmed", () => {
+    const onRename = jest.fn(() => Promise.resolve());
+    const handle = mount(<CellHandle cell={aCell()} canEdit onRename={onRename} />);
 
-    expect(page.find('[data-test="AddVisualization"]').exists()).toBe(true);
-  });
+    handle.find("button").simulate("click");
+    const input = handle.find('input[data-test="CellHandleInput"]');
+    input.simulate("change", { target: { value: "  orders_2026 " } });
+    handle.find("input").simulate("blur");
 
-  it("is not offered for a cell that produced text, which nothing can chart", async () => {
-    const page = await withOutput(aCell({ last_run_at: "x", latest_result_id: 7, options: { produced: "text" } }), [
-      { id: 1 },
-    ]);
-
-    expect(page.find('[data-test="AddVisualization"]').exists()).toBe(false);
-  });
-
-  it("is not offered before the rows have arrived", async () => {
-    Notebook.cellResult.mockResolvedValueOnce(null);
-    let page;
-    await act(async () => {
-      page = mountFully(
-        <NotebookCell
-          cell={aCell({ last_run_at: "x", latest_result_id: 7, options: { produced: "table" } })}
-          notebookId={5}
-          dataSources={[]}
-          canEdit
-          onChanged={jest.fn()}
-          onRemoved={jest.fn()}
-          onRunningChanged={jest.fn()}
-        />
-      );
-    });
-    page.update();
-
-    expect(page.find('[data-test="VisualizeCell"]').exists()).toBe(false);
-  });
-});
-
-describe("a python cell", () => {
-  it("is edited as python and offers no data source", () => {
-    const page = mount(aCell({ kind: "python", source: "orders.head()", data_source_id: null }));
-
-    expect(page.find('[className="notebook-cell-editor"]').prop("syntax")).toBe("python");
-    expect(page.find('[data-test="CellDataSource"]').exists()).toBe(false);
-  });
-});
-
-describe("the output", () => {
-  it("draws a table when the cell produced one", () => {
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x" })}
-        produced="table"
-        result={{ data: { columns: [{ name: "id" }, { name: "city" }], rows: [{ id: 1, city: "Toronto" }] } }}
-      />
-    );
-
-    const table = output.find("Table");
-    // The columns and the row, not merely that a Table exists: an empty table
-    // satisfies that, which is how this test first passed while the component
-    // was reading the wrong level of the response.
-    expect(table.prop("columns").map((column) => column.title)).toEqual(["id", "city"]);
-    expect(table.prop("dataSource")).toEqual([{ id: 1, city: "Toronto", key: 0 }]);
-  });
-
-  it("writes numbers the way a query table does", () => {
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x" })}
-        produced="table"
-        result={{
-          data: {
-            columns: [
-              { name: "region", type: "string" },
-              { name: "revenue", type: "float" },
-              { name: "units", type: "integer" },
-            ],
-            rows: [{ region: "India", revenue: 91965.68000000001, units: 2540 }],
-          },
-        }}
-      />
-    );
-
-    const [region, revenue, units] = output.find("Table").prop("columns");
-    // Found in the notebook picture taken for the website: a sum added up in
-    // floating point printed every digit of its error.
-    expect(revenue.render(91965.68000000001)).toBe("91,965.68");
-    expect(units.render(2540)).toBe("2,540");
-    expect(revenue.align).toBe("right");
-    expect(region.render("India")).toBe("India");
-    expect(region.align).toBeUndefined();
-  });
-
-  it("leaves a value that is not a number alone, whatever the column says", () => {
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x" })}
-        produced="table"
-        result={{ data: { columns: [{ name: "n", type: "float" }], rows: [{ n: "NaN" }] } }}
-      />
-    );
-
-    expect(output.find("Table").prop("columns")[0].render("NaN")).toBe("NaN");
-  });
-
-  it("says what the slice is a slice of, when there is more", () => {
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x" })}
-        produced="table"
-        result={{ data: { columns: [{ name: "id" }], rows: [{ id: 1 }] }, handed_on: 4200000 }}
-      />
-    );
-
-    expect(output.find('[data-test="CellRowCount"]').text()).toContain("4,200,000");
-  });
-
-  it("says how many rows and how long, when the slice is the whole result", () => {
-    // Two questions people ask of a result before reading a row of it.
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x" })}
-        produced="table"
-        result={{ data: { columns: [{ name: "id" }], rows: [{ id: 1 }] }, handed_on: 1, runtime: 0.3 }}
-      />
-    );
-
-    const said = output.find('[data-test="CellRowCount"]').text();
-    expect(said).toContain("1 row");
-    expect(said).toContain("0.30s");
-  });
-
-  it("still says what the slice is a slice of, when there is more", () => {
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x" })}
-        produced="table"
-        result={{ data: { columns: [{ name: "id" }], rows: [{ id: 1 }] }, handed_on: 4200000, runtime: 2.5 }}
-      />
-    );
-
-    expect(output.find('[data-test="CellRowCount"]').text()).toContain("4,200,000");
-  });
-
-  it("draws the printout when it produced text, since nothing can read it", () => {
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x" })}
-        produced="text"
-        result={{ data: { columns: [{ name: "output" }], rows: [{ output: "looked at it" }] } }}
-      />
-    );
-
-    expect(output.find("Table").exists()).toBe(false);
-    expect(output.text()).toContain("looked at it");
-  });
-
-  it("offers the chart beside the table rather than instead of it", () => {
-    // It used to replace the table, with a link to get back, which made a
-    // chart feel like a mode. One result, two tabs, and switching costs
-    // nothing because both draw the rows already on the page.
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x", options: { visualization: { type: "CHART", name: "By city", options: {} } } })}
-        produced="table"
-        result={{ data: { columns: [{ name: "id" }], rows: [{ id: 1 }] } }}
-        onRemoveChart={jest.fn()}
-      />
-    );
-
-    const tabs = output.find("Tabs");
-    expect(tabs.exists()).toBe(true);
-    // The chart is what opens, because a cell that has one was given one on
-    // purpose.
-    expect(tabs.prop("defaultActiveKey")).toBe("chart");
-    expect(output.find("Table").exists()).toBe(true);
-    expect(output.find("Renderer").exists()).toBe(true);
-    // And a way back, because a chart of the wrong column is the usual
-    // outcome of the first attempt. Mounted from the TabPane's `tab` prop:
-    // that is a prop holding an element, and shallow does not render into
-    // props -- the same trap as an antd Dropdown's overlay.
-    const chartTab = output.find("TabPane").filterWhere((one) => one.key() === "chart");
-    expect(
-      mountFully(<div>{chartTab.prop("tab")}</div>)
-        .find('[data-test="RemoveChart"]')
-        .exists()
-    ).toBe(true);
-  });
-
-  it("offers no way back when nothing can take one", () => {
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x", options: { visualization: { type: "CHART", name: "By city", options: {} } } })}
-        produced="table"
-        result={{ data: { columns: [{ name: "id" }], rows: [{ id: 1 }] } }}
-        onRemoveChart={null}
-      />
-    );
-
-    expect(output.find('[data-test="RemoveChart"]').exists()).toBe(false);
-    expect(output.find("Renderer").exists()).toBe(true, "the chart went with the button");
-  });
-
-  it("says a cell produced text even before its output has loaded", () => {
-    const output = shallow(<CellOutput cell={aCell({ last_run_at: "x" })} produced="text" result={null} />);
-
-    expect(output.text()).toContain("produced text");
-  });
-});
-
-/*
-  What the cell printed, shown with whatever it produced.
-
-  A cell that prints its diagnostics and then shows a dataframe lost the
-  printing entirely -- the server only carried it when it arrived *instead of*
-  a table. These assert the page shows both, and does not show the same lines
-  twice when the printing is the output.
-*/
-describe("what the cell printed", () => {
-  const table = { columns: [{ name: "id" }], rows: [{ id: 1 }] };
-
-  it("shows it above the table", () => {
-    const output = shallow(
-      <CellOutput cell={aCell({ last_run_at: "x" })} produced="table" result={{ data: table, printed: "rows: 42" }} />
-    );
-
-    expect(output.find('[data-test="CellPrinted"]').text()).toBe("rows: 42");
-    expect(output.find("Table").exists()).toBe(true);
-  });
-
-  it("shows nothing at all when the cell printed nothing", () => {
-    const output = shallow(
-      <CellOutput cell={aCell({ last_run_at: "x" })} produced="table" result={{ data: table, printed: null }} />
-    );
-
-    expect(output.find('[data-test="CellPrinted"]').exists()).toBe(false);
-  });
-
-  it("does not repeat it when the printing is itself the output", () => {
-    // `produced === "text"` puts the printing in the single `output` column,
-    // so showing `printed` too would draw the same lines twice.
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x" })}
-        produced="text"
-        result={{
-          data: { columns: [{ name: "output" }], rows: [{ output: "looked at it" }] },
-          printed: "looked at it",
-        }}
-      />
-    );
-
-    expect(output.find('[data-test="CellPrinted"]').exists()).toBe(false);
-    expect(output.find('[data-test="CellOutput"]').text()).toContain("looked at it");
-  });
-
-  it("shows it above a chart too, where the table is replaced", () => {
-    const output = shallow(
-      <CellOutput
-        cell={aCell({ last_run_at: "x", options: { visualization: { name: "Chart", type: "CHART", options: {} } } })}
-        produced="table"
-        result={{ data: table, printed: "fitted in 0.4s" }}
-      />
-    );
-
-    expect(output.find('[data-test="CellPrinted"]').text()).toBe("fitted in 0.4s");
-    expect(output.find("Renderer").exists()).toBe(true);
-  });
-});
-
-/*
-  The document layer: a title, folding, and the two visibility toggles.
-
-  All three persist on the cell rather than in the browser, which Zeppelin
-  also does and for the same reason: somebody who folds a notebook into a
-  readable report has done work, and that work is for whoever opens it next.
-*/
-describe("a name you change by clicking it", () => {
-  function title(props = {}) {
-    return mountFully(<EditableTitle canEdit onChange={jest.fn()} placeholder="Name this step" {...props} />);
-  }
-
-  it("shows the placeholder when there is no name", () => {
-    expect(title({ value: "" }).find('[data-test="EditableTitleInput"]').exists()).toBe(false);
-    expect(title({ value: "" }).text()).toBe("Name this step");
-  });
-
-  it("shows the name once there is one", () => {
-    expect(title({ value: "Orders, cleaned" }).text()).toBe("Orders, cleaned");
-  });
-
-  it("saves what was typed, trimmed", () => {
-    const onChange = jest.fn();
-    const made = title({ value: "", onChange });
-    made.find('[data-test="EditableTitle"]').first().simulate("click");
-    made.find("input").simulate("change", { target: { value: "  Orders  " } });
-    made.find("input").simulate("blur");
-
-    expect(onChange).toHaveBeenCalledWith("Orders");
+    expect(onRename).toHaveBeenCalledWith("orders_2026");
   });
 
   it("abandons the edit on Escape, keeping what was there", () => {
-    const onChange = jest.fn();
-    const made = title({ value: "Orders", onChange });
-    made.find('[data-test="EditableTitle"]').first().simulate("click");
-    made.find("input").simulate("change", { target: { value: "Something else" } });
-    made.find("input").simulate("keydown", { key: "Escape" });
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(made.text()).toBe("Orders");
-  });
-
-  it("saves nothing when the name did not actually change", () => {
-    const onChange = jest.fn();
-    const made = title({ value: "Orders", onChange });
-    made.find('[data-test="EditableTitle"]').first().simulate("click");
-    made.find("input").simulate("blur");
-
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("offers no editing at all to somebody who may not edit", () => {
-    const made = title({ value: "Orders", canEdit: false });
-    made.find('[data-test="EditableTitle"]').first().simulate("click");
-
-    expect(made.find("input").exists()).toBe(false);
-  });
-
-  it("shows nothing rather than a prompt to a reader who cannot set one", () => {
-    expect(title({ value: "", canEdit: false }).isEmptyRender()).toBe(true);
-  });
-});
-
-describe("what a folded cell says for itself", () => {
-  it("admits it has not run", () => {
-    expect(summarise(aCell({ last_run_at: null }), undefined)).toBe("Not run yet.");
-  });
-
-  it("says a table, so folding hides the work and not the fact of it", () => {
-    expect(summarise(aCell({ last_run_at: "x" }), "table")).toBe("Produced a table.");
-  });
-
-  it("says text", () => {
-    expect(summarise(aCell({ last_run_at: "x" }), "text")).toBe("Produced text.");
-  });
-});
-
-/*
-  Taking a result out of here.
-
-  The link points at the endpoint that reads the notebook's own store, which
-  holds the whole handoff -- not at the truncated slice `query_results` keeps
-  for the page. An anchor rather than a click handler, so the browser's own
-  download handles Content-Disposition.
-*/
-describe("downloading a cell's output", () => {
-  function cellWith(extras) {
-    return mountFully(
-      <NotebookCell
-        cell={aCell(extras)}
-        notebookId={7}
-        canEdit
-        onChanged={jest.fn()}
-        onRemoved={jest.fn()}
-        onRunningChanged={jest.fn()}
-      />
-    );
-  }
-
-  it("is offered on a cell that produced a table", () => {
-    const cell = cellWith({ last_run_at: "x", options: { produced: "table" } });
-
-    const link = cell.find('[data-test="DownloadCell"]').first();
-    expect(link.exists()).toBe(true);
-    expect(link.prop("href")).toBe("api/notebooks/7/cells/1/download");
-  });
-
-  it("is not offered on a cell that printed, which has no relation to take", () => {
-    const cell = cellWith({ last_run_at: "x", options: { produced: "text" } });
-
-    expect(cell.find('[data-test="DownloadCell"]').exists()).toBe(false);
-  });
-
-  it("is not offered before the cell has run", () => {
-    const cell = cellWith({ last_run_at: null, options: { produced: "table" } });
-
-    expect(cell.find('[data-test="DownloadCell"]').exists()).toBe(false);
-  });
-
-  it("is hidden with the rest of a folded cell", () => {
-    const cell = cellWith({ last_run_at: "x", options: { produced: "table", collapsed: true } });
-
-    expect(cell.find('[data-test="DownloadCell"]').exists()).toBe(false);
-  });
-});
-
-/*
-  What a cell runs on.
-
-  One control rather than two. The page used to fix the kind at Add-cell time
-  and put a data source dropdown beside it, which left somebody looking at a
-  Python cell wondering what the empty dropdown meant -- the answer being
-  that it did not apply to them. The groups are the separation; the sentence
-  beside the control is that separation readable while the dropdown is shut.
-*/
-describe("what a cell runs on", () => {
-  const sources = [
-    { id: 4, name: "Warehouse" },
-    { id: 9, name: "Replica" },
-  ];
-
-  it("shows the warehouse a SQL cell queries", () => {
-    const said = describeWhatItRunsOn({ kind: "sql", data_source_id: 4 }, sources, false);
-
-    expect(said).toBe("SQL against Warehouse");
-  });
-
-  /*
-    These words are a reader's only account of what a cell runs on, and they
-    are worded as the control's own options are -- so an editor and a reader
-    cannot end up describing the same cell differently.
-  */
-  it("names a SQL cell over earlier cells as the control does", () => {
-    const said = describeWhatItRunsOn({ kind: "sql", data_source_id: null }, sources, false);
-
-    expect(said).toBe("SQL over earlier cells");
-  });
-
-  it("names a Python cell as the control does", () => {
-    const said = describeWhatItRunsOn({ kind: "python", data_source_id: null }, sources, false);
-
-    expect(said).toBe("Python");
-  });
-
-  it("mentions the cluster when there is one to reach", () => {
-    const said = describeWhatItRunsOn({ kind: "python" }, sources, true);
-
-    expect(said).toContain("Spark");
-  });
-
-  it("does not invent a warehouse name the reader cannot see", () => {
-    // A cell pointed at a data source this person has no access to: saying
-    // nothing would read as "earlier cells", which is a different thing.
-    const said = describeWhatItRunsOn({ kind: "sql", data_source_id: 77 }, sources, false);
-
-    expect(said).toContain("cannot see");
-  });
-
-  it("selects the warehouse the cell is pointed at", () => {
-    const control = shallow(
-      <RunsOn cell={aCell({ kind: "sql", data_source_id: 9 })} dataSources={sources} canEdit onChange={jest.fn()} />
-    );
-
-    expect(control.find("Select").prop("value")).toBe("source:9");
-  });
-
-  it("switches a cell to Python and drops its data source in one change", () => {
-    const onChange = jest.fn();
-    const control = shallow(
-      <RunsOn cell={aCell({ kind: "sql", data_source_id: 4 })} dataSources={sources} canEdit onChange={onChange} />
-    );
-    control.find("Select").simulate("change", "python");
-
-    expect(onChange).toHaveBeenCalledWith({ kind: "python", data_source_id: null });
-  });
-
-  it("switches a Python cell back to a warehouse", () => {
-    const onChange = jest.fn();
-    const control = shallow(
-      <RunsOn cell={aCell({ kind: "python" })} dataSources={sources} canEdit onChange={onChange} />
-    );
-    control.find("Select").simulate("change", "source:4");
-
-    expect(onChange).toHaveBeenCalledWith({ kind: "sql", data_source_id: 4 });
-  });
-
-  it("names a Scala cell as the control does", () => {
-    expect(describeWhatItRunsOn({ kind: "scala" }, sources, false)).toBe("Scala, on the Spark cluster");
-  });
-
-  it("switches a cell to Scala and drops its data source in one change", () => {
-    const onChange = jest.fn();
-    const control = shallow(
-      <RunsOn
-        cell={aCell({ kind: "sql", data_source_id: 4 })}
-        dataSources={sources}
-        canEdit
-        scala
-        onChange={onChange}
-      />
-    );
-    control.find("Select").simulate("change", "scala");
-
-    expect(onChange).toHaveBeenCalledWith({ kind: "scala", data_source_id: null });
-  });
-
-  it("offers Scala without a cluster only as what it would need", () => {
-    // Not hidden: a choice that is silently missing leaves somebody wondering
-    // whether Scala exists at all.
-    const control = shallow(
-      <RunsOn cell={aCell({ kind: "sql", data_source_id: 4 })} dataSources={sources} canEdit onChange={jest.fn()} />
-    );
-    const option = control.findWhere((one) => one.prop("value") === "scala" && one.prop("disabled") !== undefined);
-
-    expect(option.prop("disabled")).toBe(true);
-    expect(option.prop("children")).toContain("needs a Spark cluster");
-  });
-
-  it("offers a reader the words without the control", () => {
-    const control = shallow(
-      <RunsOn cell={aCell({ kind: "python" })} dataSources={sources} canEdit={false} onChange={jest.fn()} />
-    );
-
-    expect(control.find("Select").exists()).toBe(false);
-    expect(control.text()).toContain("Python");
-  });
-
-  it("says nothing beside the control, which already says it", () => {
-    // A sentence repeating the chosen value in longer words, on every cell of
-    // every notebook: helpful once, noise thereafter.
-    const control = shallow(
-      <RunsOn cell={aCell({ kind: "python" })} dataSources={sources} canEdit onChange={jest.fn()} />
-    );
-
-    expect(control.find('[data-test="RunsOnSaid"]').exists()).toBe(false);
-  });
-
-  it("carries an option for a data source the reader cannot see", () => {
-    // Without one the control falls back to showing the raw value, and the
-    // header reads `source:9`.
-    const control = shallow(
-      <RunsOn cell={aCell({ data_source_id: 99 })} dataSources={sources} canEdit onChange={jest.fn()} />
-    );
-
-    // The Select carries the same value, so match on the option's own text.
-    const unseen = control.findWhere((node) => node.name() === "Option" && node.prop("value") === "source:99");
-    expect(unseen.exists()).toBe(true);
-    expect(unseen.prop("disabled")).toBe(true);
-  });
-
-  it("hangs its menu on the page, so it travels with the cell", () => {
-    // The window is not this app's scroller, so an overlay anchored to the
-    // body stays where it opened while the page moves under it.
-    const control = shallow(<RunsOn cell={aCell()} dataSources={sources} canEdit onChange={jest.fn()} />);
-
-    const page = document.createElement("div");
-    page.className = "notebook-page";
-    const inside = document.createElement("span");
-    page.appendChild(inside);
-
-    expect(control.find("Select").prop("getPopupContainer")(inside)).toBe(page);
-  });
-});
-
-/*
-  How big a chart is drawn.
-
-  Kept on the cell like the other view settings, so the person who sized a
-  chart to be readable sized it for whoever opens the notebook next.
-*/
-describe("sizing a chart", () => {
-  const withChart = (extras = {}) =>
-    shallow(
-      <CellOutput
-        cell={aCell({
-          last_run_at: "x",
-          options: { visualization: { type: "CHART", name: "By city", options: {} }, ...extras },
-        })}
-        produced="table"
-        result={{ data: { columns: [{ name: "id" }], rows: [{ id: 1 }] } }}
-        onResizeChart={jest.fn()}
-        onAddVisualization={jest.fn()}
-      />
-    );
-
-  it("draws it at a readable height by default", () => {
-    expect(withChart().find("ResizablePane").prop("height")).toBe(420);
-  });
-
-  it("uses the height the cell was dragged to", () => {
-    expect(withChart({ chartHeight: 680 }).find("ResizablePane").prop("height")).toBe(680);
-  });
-
-  it("offers a handle to drag", () => {
-    const chart = mountFully(
-      <ResizablePane height={400} onResize={jest.fn()}>
-        <div />
-      </ResizablePane>
-    );
-
-    expect(chart.find('[data-test="CellPaneHandle"]').exists()).toBe(true);
-  });
-
-  it("saves the height once, on release, not on every pixel", () => {
-    // A save per mouse move would be a hundred requests for one drag.
-    const onResize = jest.fn();
-    const chart = mountFully(
-      <ResizablePane height={400} onResize={onResize}>
-        <div />
-      </ResizablePane>
-    );
-    chart.find('[data-test="CellPaneHandle"]').first().simulate("mousedown", { clientY: 100 });
-    window.dispatchEvent(new MouseEvent("mousemove", { clientY: 150 }));
-    window.dispatchEvent(new MouseEvent("mousemove", { clientY: 220 }));
-    expect(onResize).not.toHaveBeenCalled();
-
-    window.dispatchEvent(new MouseEvent("mouseup"));
-
-    expect(onResize).toHaveBeenCalledTimes(1);
-    expect(onResize).toHaveBeenCalledWith(520);
-  });
-
-  it("will not let a chart be dragged smaller than its own handle", () => {
-    const onResize = jest.fn();
-    const chart = mountFully(
-      <ResizablePane height={200} onResize={onResize}>
-        <div />
-      </ResizablePane>
-    );
-    chart.find('[data-test="CellPaneHandle"]').first().simulate("mousedown", { clientY: 500 });
-    window.dispatchEvent(new MouseEvent("mousemove", { clientY: 0 }));
-    window.dispatchEvent(new MouseEvent("mouseup"));
-
-    expect(onResize).toHaveBeenCalledWith(160);
-  });
-
-  it("offers no handle to a reader who cannot change the notebook", () => {
-    const chart = mountFully(
-      <ResizablePane height={400}>
-        <div />
-      </ResizablePane>
-    );
-
-    expect(chart.find('[data-test="CellPaneHandle"]').exists()).toBe(false);
-  });
-});
-
-/*
-  The other two things a cell can output, which had no say in their height.
-
-  A chart could be dragged; a table was pinned at 320px of scrolling body and
-  a picture at whatever size it was drawn, so "resize the output" worked on
-  one of the three things a cell can produce. The Plotly figure a Python cell
-  ends on was the one people hit, because that is what the demo notebook
-  finishes with.
-*/
-describe("sizing the table", () => {
-  const rows = { columns: [{ name: "id" }], rows: [{ id: 1 }] };
-  const withTable = (options = {}, extras = {}) =>
-    shallow(
-      <CellOutput cell={aCell({ last_run_at: "x", options })} produced="table" result={{ data: rows }} {...extras} />
-    );
-
-  it("scrolls at a readable height by default", () => {
-    expect(withTable().find("Table").prop("scroll")).toEqual({ x: true, y: 320 });
-  });
-
-  it("scrolls at the height the cell was dragged to", () => {
-    expect(withTable({ tableHeight: 540 }).find("Table").prop("scroll")).toEqual({ x: true, y: 540 });
-  });
-
-  it("offers a handle to whoever can change the notebook", () => {
-    const onResizeTable = jest.fn();
-    expect(withTable({}, { onResizeTable }).find("TableResizeHandle").prop("onResize")).toBe(onResizeTable);
-  });
-
-  it("offers a reader none", () => {
-    const handle = mountFully(<TableResizeHandle height={320} />);
-
-    expect(handle.find('[data-test="TableResizeHandle"]').exists()).toBe(false);
-  });
-
-  it("drags the scrolling body, and saves once on release", () => {
-    const onResize = jest.fn();
-    const handle = mountFully(<TableResizeHandle height={320} onResize={onResize} />);
-
-    handle.find('[data-test="TableResizeHandle"]').first().simulate("mousedown", { clientY: 100 });
-    window.dispatchEvent(new MouseEvent("mousemove", { clientY: 260 }));
-    expect(onResize).not.toHaveBeenCalled();
-
-    window.dispatchEvent(new MouseEvent("mouseup"));
-
-    expect(onResize).toHaveBeenCalledTimes(1);
-    expect(onResize).toHaveBeenCalledWith(480);
-  });
-});
-
-describe("sizing a picture", () => {
-  const figure = { columns: [{ name: "figure" }], rows: [{ figure: { kind: "png", data: "abc" } }] };
-  const withFigure = (options = {}, extras = {}) =>
-    shallow(
-      <CellOutput cell={aCell({ last_run_at: "x", options })} produced="figure" result={{ data: figure }} {...extras} />
-    );
-
-  it("draws it at a readable height by default", () => {
-    expect(withFigure().find("ResizablePane").prop("height")).toBe(420);
-  });
-
-  it("uses the height the cell was dragged to", () => {
-    expect(withFigure({ figureHeight: 700 }).find("ResizablePane").prop("height")).toBe(700);
-  });
-
-  it("hands the pane the cell's own saver, so a Plotly figure can be dragged", () => {
-    const onResizeFigure = jest.fn();
-
-    expect(withFigure({}, { onResizeFigure }).find("ResizablePane").prop("onResize")).toBe(onResizeFigure);
-  });
-});
-
-/*
-  What a cell says while it is running.
-
-  A slow cell looked exactly like a finished one -- the Run button became a
-  Stop button and nothing else moved -- so the only way to tell was to notice
-  which icon was showing.
-*/
-describe("how long a cell has been running", () => {
-  it("counts in tenths while somebody is deciding whether to wait", () => {
-    expect(elapsedLabel(0)).toBe("0.0s");
-    expect(elapsedLabel(4200)).toBe("4.2s");
-    expect(elapsedLabel(9900)).toBe("9.9s");
-  });
-
-  it("drops the tenths once they are only noise", () => {
-    expect(elapsedLabel(10000)).toBe("10s");
-    expect(elapsedLabel(42700)).toBe("42s");
-  });
-
-  it("counts minutes past a minute, zero padded so it does not jump", () => {
-    expect(elapsedLabel(60000)).toBe("1m 00s");
-    expect(elapsedLabel(72000)).toBe("1m 12s");
-    expect(elapsedLabel(605000)).toBe("10m 05s");
-  });
-
-  // A clock that counts backwards is worse than no clock.
-  it("never counts below zero when the clocks disagree", () => {
-    expect(elapsedLabel(-500)).toBe("0.0s");
-  });
-
-  it("still says it is going when there is no start time to count from", () => {
-    const running = mountFully(<RunningFor since={null} />);
-
-    expect(running.find('[data-test="CellRunning"]').exists()).toBe(true);
-    expect(running.find(".notebook-cell-running-for").exists()).toBe(false);
-  });
-});
-
-/*
-  How somebody finds out how to read a particular cell.
-
-  This is the one thing a notebook has that a query does not, and for a while
-  the page had no visible handle for it at all: only the title was drawn, so
-  the name a later cell has to type was nowhere a person was. These are the
-  three places it is now -- on the cell, under the editor, and in what the
-  editor completes against.
-*/
-describe("how to get at a cell's data", () => {
-  beforeEach(() => jest.clearAllMocks());
-
-  it("shows the name the cells below have to type", () => {
-    const page = mount(aCell({ name: "orders", title: "Orders, cleaned" }));
-
-    // Shallow, so the chip itself is one level down -- what matters here is
-    // that the handle is drawn beside the title and carries the name.
-    expect(page.find(CellHandle).prop("cell").name).toBe("orders");
-  });
-
-  it("shows it to a reader too, who is often about to write a cell", () => {
-    const page = mount(aCell({ name: "orders" }), { canEdit: false });
-
-    expect(page.find(CellHandle).exists()).toBe(true);
-  });
-
-  it("copies it, because the next thing anybody does is paste it below", async () => {
-    const writeText = jest.fn(() => Promise.resolve());
-    Object.defineProperty(window.navigator, "clipboard", { value: { writeText }, configurable: true });
-    const handle = mountFully(<CellHandle cell={aCell({ name: "orders" })} canEdit />);
-
-    handle.find('[data-test="CellHandle"]').first().simulate("click");
-
-    expect(writeText).toHaveBeenCalledWith("orders");
-  });
-
-  it("renames it from the menu, where the server owns the rules", () => {
-    const onRename = jest.fn(() => Promise.resolve({}));
-    const handle = mountFully(
-      <CellHandle cell={aCell({ name: "cell_1" })} canEdit editing onEditing={jest.fn()} onRename={onRename} />
-    );
-
-    const box = handle.find('[data-test="CellHandleInput"]');
-    box.simulate("change", { target: { value: "orders" } });
-    handle.find('[data-test="CellHandleInput"]').simulate("blur");
-
-    expect(onRename).toHaveBeenCalledWith("orders");
-  });
-
-  it("abandons a rename on Escape rather than saving what was typed", () => {
-    const onRename = jest.fn(() => Promise.resolve({}));
-    const handle = mountFully(
-      <CellHandle cell={aCell({ name: "cell_1" })} canEdit editing onEditing={jest.fn()} onRename={onRename} />
-    );
-
-    handle.find('[data-test="CellHandleInput"]').simulate("change", { target: { value: "orders" } });
-    // Escape blurs, and blur is what saves -- so this is the ordering the
-    // abandon flag exists for.
-    handle.find('[data-test="CellHandleInput"]').simulate("keydown", { key: "Escape", target: { blur: () => {} } });
-    handle.find('[data-test="CellHandleInput"]').simulate("blur");
+    const onRename = jest.fn(() => Promise.resolve());
+    const handle = mount(<CellHandle cell={aCell()} canEdit onRename={onRename} />);
+
+    handle.find("button").simulate("click");
+    handle.find("input").simulate("change", { target: { value: "nope" } });
+    handle.find("input").simulate("keydown", { key: "Escape" });
+    handle.find("input").simulate("blur");
 
     expect(onRename).not.toHaveBeenCalled();
   });
 
-  it("names what this cell can read, under the box it would be typed in", () => {
-    const line = shallow(
-      <AvailableToRead
-        canEdit
-        available={[
-          { name: "orders", columns: [{ name: "city" }] },
-          { name: "by_city", columns: [] },
-        ]}
+  it("saves nothing when the name did not change", () => {
+    const onRename = jest.fn(() => Promise.resolve());
+    const handle = mount(<CellHandle cell={aCell()} canEdit onRename={onRename} />);
+
+    handle.find("button").simulate("click");
+    handle.find("input").simulate("blur");
+
+    expect(onRename).not.toHaveBeenCalled();
+  });
+
+  it("copies it for a reader, who is often about to write a cell of their own", async () => {
+    const writeText = jest.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const handle = mount(<CellHandle cell={aCell()} canEdit={false} />);
+
+    await act(async () => {
+      handle.find("button").simulate("click");
+    });
+
+    expect(handle.find("input").exists()).toBe(false);
+    expect(writeText).toHaveBeenCalledWith("orders");
+    expect(notification.success).toHaveBeenCalledWith("Copied. Cells below this one read it as orders.");
+    // eslint-disable-next-line compat/compat
+    delete navigator.clipboard;
+  });
+});
+
+function rowsOf(n) {
+  return Array.from({ length: n }, (unused, i) => ({ id: i + 1, city: `City ${i + 1}` }));
+}
+
+const COLUMNS = [
+  { name: "id", type: "integer" },
+  { name: "city", type: "string" },
+];
+
+describe("the output", () => {
+  it("shows five rows and says what they are a slice of", () => {
+    const output = mount(
+      <CellOutput
+        cell={aCell({ last_run_at: "x" })}
+        notebookId={5}
+        produced="table"
+        result={{ data: { columns: COLUMNS, rows: rowsOf(7) }, handed_on: 1204 }}
       />
     );
 
-    expect(line.find("code").map((one) => one.prop("children"))).toEqual(["orders", "by_city"]);
+    expect(output.find("tbody tr")).toHaveLength(5);
+    expect(output.find('[data-test="CellRows"]').text()).toBe(
+      "Showing 5 of 1,204 rows. Later cells read all 1,204 as orders."
+    );
+    expect(output.find('[data-test="CellColumns"]').text()).toBe("id · city");
+    expect(output.find('a[data-test="DownloadCell"]').prop("href")).toBe("api/notebooks/5/cells/1/download");
   });
 
-  it("says nothing where there is nothing above to read", () => {
-    expect(shallow(<AvailableToRead canEdit available={[]} />).isEmptyRender()).toBe(true);
+  it("shows more on request, and says so", () => {
+    const output = mount(
+      <CellOutput
+        cell={aCell({ last_run_at: "x" })}
+        notebookId={5}
+        produced="table"
+        result={{ data: { columns: COLUMNS, rows: rowsOf(7) }, handed_on: 1204 }}
+      />
+    );
+
+    output.find('button[data-test="ShowMoreRows"]').simulate("click");
+
+    expect(output.find("tbody tr")).toHaveLength(7);
+    expect(output.find('[data-test="CellRows"]').text()).toBe(
+      "Showing the first 7 of 1,204 rows. Later cells read all 1,204 as orders."
+    );
+    expect(output.find('button[data-test="ShowMoreRows"]').text()).toBe("Show fewer");
   });
 
-  it("completes against the cells above, not against a data source", () => {
-    const available = [{ name: "orders", columns: [{ name: "city", type: "string" }] }];
-    const page = mount(aCell({ source: "SELECT 1" }), { available });
+  it("says the whole result is shown when it is", () => {
+    const output = mount(
+      <CellOutput
+        cell={aCell({ last_run_at: "x" })}
+        notebookId={5}
+        produced="table"
+        result={{ data: { columns: COLUMNS, rows: rowsOf(3) } }}
+      />
+    );
 
-    const editor = page.find("QueryEditor");
-    expect(editor.prop("schema")).toEqual(available);
-    expect(editor.prop("autocompleteEnabled")).toBe(true);
+    expect(output.find('[data-test="CellRows"]').text()).toBe("3 rows. Later cells read them as orders.");
+    expect(output.find('[data-test="ShowMoreRows"]').exists()).toBe(false);
+  });
+
+  it("shows what the cell printed above its table", () => {
+    const output = mount(
+      <CellOutput
+        cell={aCell({ kind: "python", last_run_at: "x" })}
+        notebookId={5}
+        produced="table"
+        result={{ data: { columns: COLUMNS, rows: rowsOf(2) }, printed: "48 week-region rows" }}
+      />
+    );
+
+    expect(output.find('[data-test="CellPrintedText"]').text()).toBe("48 week-region rows");
+    expect(output.find('[data-test="CellTable"]').exists()).toBe(true);
+  });
+
+  it("shows only the printing when that is all the cell produced, once", () => {
+    const output = mount(
+      <CellOutput
+        cell={aCell({ kind: "python", last_run_at: "x" })}
+        notebookId={5}
+        produced="text"
+        result={{ data: { columns: [{ name: "output" }], rows: [{ output: "hello" }] }, printed: null }}
+      />
+    );
+
+    expect(output.find('[data-test="CellPrinted"]').hostNodes()).toHaveLength(1);
+    expect(output.find('[data-test="CellPrintedText"]').text()).toBe("hello");
+    expect(output.find('[data-test="CellTable"]').exists()).toBe(false);
+    expect(output.find('[data-test="DownloadCell"]').exists()).toBe(false);
+  });
+
+  it("dims an out of date table and offers no views of numbers about to change", () => {
+    const output = mount(
+      <CellOutput
+        cell={aCell({ last_run_at: "x" })}
+        notebookId={5}
+        produced="table"
+        stale
+        result={{ data: { columns: COLUMNS, rows: rowsOf(2) } }}
+      />
+    );
+
+    expect(output.find('[data-test="CellOutputBar"]').exists()).toBe(false);
+    expect(output.find('[data-test="CellTable"]').hostNodes().hasClass("is-stale")).toBe(true);
+  });
+
+  it("draws the chart the cell has, at its height, and says what it draws", () => {
+    const visualization = {
+      type: "CHART",
+      name: "Revenue",
+      options: { globalSeriesType: "column", columnMapping: { week: "x", amount: "y", region: "series" } },
+    };
+    const output = mount(
+      <CellOutput
+        cell={aCell({ last_run_at: "x", options: { visualization, view: "chart", chartHeight: 236 } })}
+        notebookId={5}
+        produced="table"
+        result={{ data: { columns: COLUMNS, rows: rowsOf(2) } }}
+      />
+    );
+
+    expect(output.find("MockRenderer").prop("type")).toBe("CHART");
+    expect(output.find('[data-test="CellChart"]').hostNodes().prop("style")).toEqual({ height: 236 });
+    expect(output.find('[data-test="CellColumns"]').text()).toBe("Bars · amount by week, split by region");
+    expect(output.find('[data-test="CellTable"]').exists()).toBe(false);
+  });
+
+  it("offers to set up a chart on the Chart tab when there is none, and remembers the tab", () => {
+    const onView = jest.fn();
+    const onVisualize = jest.fn();
+    const output = mount(
+      <CellOutput
+        cell={aCell({ last_run_at: "x" })}
+        notebookId={5}
+        produced="table"
+        canEdit
+        onView={onView}
+        onVisualize={onVisualize}
+        result={{ data: { columns: COLUMNS, rows: rowsOf(2) } }}
+      />
+    );
+
+    output.find('button[data-test="OutputTab"]').at(1).simulate("click");
+
+    expect(onView).toHaveBeenCalledWith("chart");
+    output.find('button[data-test="AddVisualization"]').simulate("click");
+    expect(onVisualize).toHaveBeenCalled();
+  });
+
+  it("draws nothing before the rows arrive", () => {
+    const output = mount(<CellOutput cell={aCell({ last_run_at: "x" })} notebookId={5} produced="table" />);
+
+    expect(output.html()).toBe(null);
+  });
+});
+
+describe("the table", () => {
+  it("writes numbers the way a query table does, aligned as numbers", () => {
+    const table = mount(
+      <ResultTable
+        columns={[
+          { name: "region", type: "string" },
+          { name: "revenue", type: "float" },
+          { name: "units", type: "integer" },
+        ]}
+        rows={[{ region: "Ontario", revenue: 91965.68000000001, units: 2540 }]}
+      />
+    );
+
+    expect(table.find("td").map((td) => td.text())).toEqual(["Ontario", "91,965.68", "2,540"]);
+    expect(table.find("td").map((td) => td.hasClass("num"))).toEqual([false, true, true]);
+  });
+
+  it("leaves a value that is not a number alone, whatever the column says, and says null", () => {
+    const table = mount(<ResultTable columns={[{ name: "n", type: "float" }]} rows={[{ n: "NaN" }, { n: null }]} />);
+
+    expect(table.find("td").map((td) => td.text())).toEqual(["NaN", "null"]);
+  });
+});
+
+describe("describing a chart", () => {
+  it("says the shape, what is measured, by what and split by what", () => {
+    expect(
+      describeChart({
+        type: "CHART",
+        options: { globalSeriesType: "line", columnMapping: { day: "x", a: "y", b: "y" } },
+      })
+    ).toBe("Lines · a, b by day");
+  });
+
+  it("falls back to the chart's name for something that is not a chart of series", () => {
+    expect(describeChart({ type: "COUNTER", name: "Total" })).toBe("Total");
+    expect(describeChart(null)).toBe("");
+  });
+});
+
+describe("an error, headline first", () => {
+  it("keeps a one-line error as it is", () => {
+    expect(splitError("Table not found: orderz")).toEqual({ headline: "Table not found: orderz", trace: null });
+  });
+
+  it("leads with the first line of a longer error that is not a traceback", () => {
+    expect(splitError("Query failed\ndetail one\ndetail two").headline).toBe("Query failed");
+  });
+
+  it("says something even when the error is empty", () => {
+    expect(splitError("").headline).toBe("This cell failed.");
+  });
+});
+
+describe("sizing a chart", () => {
+  it("offers a handle to whoever can change the notebook, and saves once on release", () => {
+    const onResize = jest.fn();
+    const pane = mount(
+      <Pane height={300} onResize={onResize} test="CellChart">
+        <span />
+      </Pane>
+    );
+
+    pane.find('[data-test="CellChartHandle"]').simulate("mousedown", { clientY: 100 });
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mousemove", { clientY: 120 }));
+      window.dispatchEvent(new MouseEvent("mousemove", { clientY: 150 }));
+      window.dispatchEvent(new MouseEvent("mouseup"));
+    });
+
+    expect(onResize).toHaveBeenCalledTimes(1);
+    expect(onResize).toHaveBeenCalledWith(350);
+  });
+
+  it("will not be dragged smaller than it can be read", () => {
+    const onResize = jest.fn();
+    const pane = mount(<Pane height={300} onResize={onResize} min={160} test="CellChart" />);
+
+    pane.find('[data-test="CellChartHandle"]').simulate("mousedown", { clientY: 400 });
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mousemove", { clientY: 0 }));
+      window.dispatchEvent(new MouseEvent("mouseup"));
+    });
+
+    expect(onResize).toHaveBeenCalledWith(160);
+  });
+
+  it("offers a reader no handle", () => {
+    const pane = mount(<Pane height={300} test="CellChart" />);
+    expect(pane.find('[data-test="CellChartHandle"]').exists()).toBe(false);
   });
 });
