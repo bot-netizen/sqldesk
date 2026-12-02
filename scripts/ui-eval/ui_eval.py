@@ -13,7 +13,12 @@ compares them three ways:
    marked ancestor, the same text (leaves only) and the same computed type,
    colour, border, radius, padding and gap.
 3. The two screenshots, with masked regions blanked, must not differ by more
-   than a sliver of pixels.
+   than a sliver of pixels. A root marked `absolute` is a whole page and is
+   compared as the whole screen; any other root is a fragment (one cell of a
+   mock's artboards) and is compared as a screenshot of that element alone.
+
+A spec's `actions` put the app in the state the mock draws before anything
+is measured: click, hover, press, scroll, or wait_for a selector to appear.
 
 The mock can soften a check where the content is data, not design. Tokens
 combine ("data mask"):
@@ -376,6 +381,9 @@ def act(app, steps):
             app.locator(step["hover"]).nth(step.get("nth", 0)).hover()
         elif "press" in step:
             app.keyboard.press(step["press"])
+        elif "wait_for" in step:
+            # Something the page does on its own time, like Run all ending.
+            app.wait_for_selector(step["wait_for"], timeout=step.get("timeout", 60000))
         elif "scroll" in step:
             app.evaluate(
                 "([s, y]) => { const el = document.querySelector(s); if (el) el.scrollTop = y; }",
@@ -479,33 +487,15 @@ def run(args):
                 sync.setdefault(str(item["root"]), {})[item["key"]] = item["texts"]
         app_items = app.evaluate(COLLECT, {"roots": app_roots, "props": STYLE_PROPS, "sync": sync})
         app.wait_for_timeout(100)
-        mock_png = mock.screenshot(path=str(out / "mock.png"))
-        app_png = app.screenshot(path=str(out / "app.png"))
-
-        # The mock alone says what is masked: its element's rect, and the rect
-        # of the app element paired with it.
-        masked = {(i["root"], i["key"]) for i in mock_items if i.get("maskSelf")}
-        masks = [i["rect"] for i in mock_items + app_items if (i["root"], i.get("key")) in masked]
-        for region in spec.get("masks", []):
-            masks.append(region)
-        differ = browser.new_page()
-        diff = differ.evaluate(
-            PIXEL_DIFF,
-            {
-                "a": "data:image/png;base64," + base64.b64encode(mock_png).decode(),
-                "b": "data:image/png;base64," + base64.b64encode(app_png).decode(),
-                "masks": masks,
-                "threshold": spec.get("pixel_channel_threshold", 24),
-            },
-        )
-        (out / "diff.png").write_bytes(base64.b64decode(diff["png"].split(",", 1)[1]))
+        shares = pixel_checks(browser, mock, app, spec, mock_items, app_items, out)
         browser.close()
 
     failures, notes = compare(spec, mock_items, app_items, spec.get("tolerance", 1))
-    share = diff["differing"] / float(diff["total"] or 1)
     allowed = spec.get("pixel_threshold", 0.002)
-    if share > allowed:
-        failures.append(("@page", "pixels", "≤ {:.2%}".format(allowed), "{:.2%} differ".format(share)))
+    for label, share in shares:
+        if share > allowed:
+            failures.append((label, "pixels", "≤ {:.2%}".format(allowed), "{:.2%} differ".format(share)))
+    share = max([one for _, one in shares] or [0.0])
     if errors:
         failures.append(("@page", "script errors", "none", "; ".join(errors)[:300]))
 
@@ -513,6 +503,67 @@ def run(args):
     line = "Mock `{}` against `{}` at {}×{}.".format(spec["mock"], path, width, height)
     report(out, title, line, failures, notes, share)
     return 0 if not failures else 1
+
+
+def pixel_checks(browser, mock, app, spec, mock_items, app_items, out):
+    """
+    The pixels, compared where the spec's roots say.
+
+    A root marked `absolute` is a whole page, and the two pages are compared
+    whole (once, however many such roots there are). Any other root is a
+    fragment -- one cell among a mock's artboards -- and is compared as an
+    element screenshot of each side, with its masks moved into the element's
+    own coordinates. Returns (label, share of pixels that differ) per check.
+    """
+    masked = {(i["root"], i["key"]) for i in mock_items if i.get("maskSelf")}
+    threshold = spec.get("pixel_channel_threshold", 24)
+    differ = browser.new_page()
+    shares = []
+
+    def diff(a_png, b_png, masks, name):
+        found = differ.evaluate(
+            PIXEL_DIFF,
+            {
+                "a": "data:image/png;base64," + base64.b64encode(a_png).decode(),
+                "b": "data:image/png;base64," + base64.b64encode(b_png).decode(),
+                "masks": masks,
+                "threshold": threshold,
+            },
+        )
+        (out / name).write_bytes(base64.b64decode(found["png"].split(",", 1)[1]))
+        return found["differing"] / float(found["total"] or 1)
+
+    roots = spec["roots"]
+    if any(root.get("absolute") for root in roots):
+        whole = {ri for ri, root in enumerate(roots) if root.get("absolute")}
+        masks = [
+            i["rect"] for i in mock_items + app_items if i["root"] in whole and (i["root"], i.get("key")) in masked
+        ]
+        masks += spec.get("masks", [])
+        mock_png = mock.screenshot(path=str(out / "mock.png"))
+        app_png = app.screenshot(path=str(out / "app.png"))
+        shares.append(("@page", diff(mock_png, app_png, masks, "diff.png")))
+
+    for ri, root in enumerate(roots):
+        if root.get("absolute"):
+            continue
+        origin = {}
+        for side, items in (("mock", mock_items), ("app", app_items)):
+            found = [i for i in items if i["root"] == ri and i.get("key") == "@root#0"]
+            origin[side] = found[0]["rect"] if found else None
+        if not origin["mock"] or not origin["app"]:
+            continue
+        masks = []
+        for side, items in (("mock", mock_items), ("app", app_items)):
+            at = origin[side]
+            for i in items:
+                if i["root"] == ri and (ri, i.get("key")) in masked:
+                    r = i["rect"]
+                    masks.append({"x": r["x"] - at["x"], "y": r["y"] - at["y"], "w": r["w"], "h": r["h"]})
+        mock_png = mock.locator(root["mock"]).first.screenshot(path=str(out / "mock-{}.png".format(ri)))
+        app_png = app.locator(root["app"]).first.screenshot(path=str(out / "app-{}.png".format(ri)))
+        shares.append(("@root{}".format(ri), diff(mock_png, app_png, masks, "diff-{}.png".format(ri))))
+    return shares
 
 
 def main():
