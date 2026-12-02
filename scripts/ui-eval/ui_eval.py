@@ -47,6 +47,18 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+TEXT_PROPS = (
+    "fontFamily",
+    "fontSize",
+    "fontWeight",
+    "fontStyle",
+    "lineHeight",
+    "letterSpacing",
+    "textTransform",
+    "textAlign",
+    "color",
+)
+
 STYLE_PROPS = [
     "fontFamily",
     "fontSize",
@@ -150,8 +162,9 @@ COLLECT = """
       const styles = {};
       for (const p of props) styles[p] = s[p];
       const leaf = !el.querySelector('[data-test]');
+      const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
       out.push({
-        root: ri, key, parent, leaf,
+        root: ri, key, parent, leaf, ownText,
         rect: {x: r.x, y: r.y, w: r.width, h: r.height},
         styles,
         text: leaf ? (el.innerText || '').replace(/\\s+/g, ' ').trim() : null,
@@ -289,7 +302,9 @@ def style_diffs(mock, app):
         if prop.startswith("border") and any(prop.startswith("border" + side) for side in hidden_sides):
             if not prop.endswith("Radius"):
                 continue
-        if prop in ("textAlign", "letterSpacing", "textTransform", "lineHeight", "fontStyle") and not mock["leaf"]:
+        # A container's type only shows through text it holds itself; what
+        # its marked children show is checked on them.
+        if prop in TEXT_PROPS and not (mock["leaf"] or mock["ownText"]):
             continue
         if not same_style(prop, ms[prop], aps[prop]):
             found.append((prop, ms[prop], aps[prop]))
@@ -459,13 +474,18 @@ def run(args):
         sync = {}
         for item in mock_items:
             if item.get("texts"):
-                sync.setdefault(item["root"], {})[item["key"]] = item["texts"]
+                # Keyed by the root's index as a string: Playwright passes
+                # only string keys into the page.
+                sync.setdefault(str(item["root"]), {})[item["key"]] = item["texts"]
         app_items = app.evaluate(COLLECT, {"roots": app_roots, "props": STYLE_PROPS, "sync": sync})
         app.wait_for_timeout(100)
         mock_png = mock.screenshot(path=str(out / "mock.png"))
         app_png = app.screenshot(path=str(out / "app.png"))
 
-        masks = [i["rect"] for i in mock_items + app_items if i.get("maskSelf")]
+        # The mock alone says what is masked: its element's rect, and the rect
+        # of the app element paired with it.
+        masked = {(i["root"], i["key"]) for i in mock_items if i.get("maskSelf")}
+        masks = [i["rect"] for i in mock_items + app_items if (i["root"], i.get("key")) in masked]
         for region in spec.get("masks", []):
             masks.append(region)
         differ = browser.new_page()
