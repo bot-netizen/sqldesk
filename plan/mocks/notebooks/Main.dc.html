@@ -52,7 +52,7 @@ table.res td.num,table.res th.num{text-align:right;font-family:'JetBrains Mono',
 </helmet>
 <div style="min-height: 1800px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
 
-  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap; box-sizing: border-box">
     <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
       SQLDesk
@@ -68,122 +68,123 @@ table.res td.num,table.res th.num{text-align:right;font-family:'JetBrains Mono',
     <div style="margin-left: auto; width: 32px; height: 32px; border-radius: 16px; background: #9b3a55; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-label="Signed in as Dev">DE</div>
   </header>
 
-  <div style="background: #fff; border-bottom: 1px solid #e8e5e1">
+  <div data-test="NotebookPage">
+  <div data-test="NotebookBar" style="background: #fff; border-bottom: 1px solid #e8e5e1">
     <div style="max-width: 1400px; margin: 0 auto; box-sizing: border-box; padding: 14px 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
       <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 360px">
         <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6f6b66">
-          <a href="#" style="text-decoration: none">Notebooks</a>
+          <a data-test="AllNotebooks" href="#" style="text-decoration: none">Notebooks</a>
         </div>
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
-          <h1 style="margin: 0; font-size: 22px; font-weight: 700; color: #1c1b1a">Weekly revenue by region</h1>
-          <span style="font-size: 12px; font-weight: 600; color: #6f6b66; background: #f1efec; border-radius: 10px; padding: 2px 9px">Draft</span>
+          <h1 data-test="NotebookName" style="margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; color: #1c1b1a">Weekly revenue by region</h1>
+          <span data-test="NotebookDraft" style="font-size: 12px; line-height: 18px; font-weight: 600; color: #6f6b66; background: #f1efec; border-radius: 10px; padding: 2px 9px">Draft</span>
         </div>
-        <div style="font-size: 12.5px; color: #6f6b66">5 cells · last run 3 min ago by you · nobody else can see a draft</div>
+        <div data-test="NotebookSummary" data-eval="data" style="font-size: 12.5px; line-height: 18px; color: #6f6b66">5 cells · last run 3 min ago by you · nobody else can see a draft</div>
       </div>
 
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
-        <button class="btn" type="button" aria-haspopup="menu" aria-label="Compute: Local Python, ready. Change or stop">
+        <button data-test="ComputeChip" class="btn" type="button" aria-haspopup="dialog" aria-label="Compute: Local Python, ready. Change or stop">
           <span class="ok" aria-hidden="true"></span>
-          <span style="font-weight: 600">Local Python</span>
-          <span style="color: #6f6b66">Ready · 410 MB</span>
+          <span data-test="ComputeName" style="font-weight: 600">Local Python</span>
+          <span data-test="ComputeState" data-eval="data" style="color: #6f6b66">Ready · 410 MB</span>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="#6f6b66" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
         </button>
-        <div role="tablist" aria-label="View" style="display: inline-flex; border: 1px solid #d8d3cb; border-radius: 7px; padding: 2px; background: #fbfaf9">
-          <button role="tab" aria-selected="true" type="button" style="font: inherit; font-size: 13px; height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08); color: #1c1b1a; font-weight: 600">Edit</button>
-          <button role="tab" aria-selected="false" type="button" style="font: inherit; font-size: 13px; height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #6f6b66">Report</button>
+        <div data-test="ViewToggle" role="tablist" aria-label="View" style="display: inline-flex; border: 1px solid #d8d3cb; border-radius: 7px; padding: 2px; background: #fbfaf9">
+          <button data-test="ViewEdit" role="tab" aria-selected="true" type="button" style="font: inherit; font-size: 13px; height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08); color: #1c1b1a; font-weight: 600">Edit</button>
+          <button data-test="ViewReport" role="tab" aria-selected="false" type="button" style="font: inherit; font-size: 13px; height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #6f6b66">Report</button>
         </div>
-        <button class="btn" type="button">
+        <button data-test="ScheduleNotebook" class="btn" type="button">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.2" stroke="currentColor" stroke-width="1.4"></circle><path d="M8 4.8V8L10.2 9.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path></svg>
           Schedule
         </button>
-        <button class="btn" type="button">Share</button>
-        <button class="btn" type="button">Publish</button>
-        <button class="btn btn-primary" type="button">
+        <button data-test="ShareNotebook" class="btn" type="button">Share</button>
+        <button data-test="PublishNotebook" class="btn" type="button">Publish</button>
+        <button data-test="RunAll" class="btn btn-primary" type="button">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 2L10 6L3 10V2Z" fill="currentColor"></path></svg>
           Run all
         </button>
-        <button class="btn btn-quiet icon-btn" type="button" aria-label="More: help, download, delete">
+        <button data-test="NotebookMore" class="btn btn-quiet icon-btn" type="button" aria-label="More: help, download, delete">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"></circle><circle cx="8" cy="8" r="1.3" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1.3" fill="currentColor"></circle></svg>
         </button>
       </div>
     </div>
   </div>
 
-  <div style="width: 100%; max-width: 1400px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 48px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+  <div data-test="NotebookBody" style="width: 100%; max-width: 1400px; margin: 0 auto; box-sizing: border-box; padding: 20px 24px 48px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
 
-    <aside aria-label="Notebook sidebar" style="flex: 1 1 240px; max-width: 260px; display: flex; flex-direction: column; gap: 10px">
-      <div role="tablist" aria-label="Sidebar" style="display: flex; gap: 18px; border-bottom: 1px solid #e8e5e1">
-        <button class="stab" role="tab" aria-selected="true" type="button">Outline</button>
-        <button class="stab" role="tab" aria-selected="false" type="button">Data</button>
+    <aside data-test="NotebookSidebar" aria-label="Notebook sidebar" style="flex: 1 1 240px; max-width: 260px; display: flex; flex-direction: column; gap: 10px">
+      <div data-test="SidebarTabs" role="tablist" aria-label="Sidebar" style="display: flex; gap: 18px; border-bottom: 1px solid #e8e5e1">
+        <button data-test="SidebarOutlineTab" class="stab" role="tab" aria-selected="true" type="button">Outline</button>
+        <button data-test="SidebarDataTab" class="stab" role="tab" aria-selected="false" type="button">Data</button>
       </div>
-      <nav class="outline" aria-label="Cells" style="display: flex; flex-direction: column; gap: 1px">
-        <a href="#">
+      <nav data-test="Outline" class="outline" aria-label="Cells" style="display: flex; flex-direction: column; gap: 1px">
+        <a data-test="OutlineItem" href="#">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4H13M3 8H13M3 12H9" stroke="#6f6b66" stroke-width="1.4" stroke-linecap="round"></path></svg>
-          <span style="flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Weekly revenue by region</span>
+          <span data-test="OutlineHeading" style="flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Weekly revenue by region</span>
         </a>
-        <a href="#" style="background: #e4f4f7">
-          <span class="dot" style="background: #1e7a4c" aria-label="Ran"></span>
-          <span class="ol-name">orders</span>
-          <span class="ol-when">3 min</span>
+        <a data-test="OutlineItem" href="#" style="background: #e4f4f7">
+          <span data-test="OutlineDot" class="dot" style="background: #1e7a4c" aria-label="Ran"></span>
+          <span data-test="OutlineName" class="ol-name">orders</span>
+          <span data-test="OutlineWhen" data-eval="data" class="ol-when">3 min</span>
         </a>
-        <a href="#">
-          <span class="dot" style="background: #1e7a4c" aria-label="Ran"></span>
-          <span class="ol-name">by_region</span>
-          <span class="ol-when">3 min</span>
+        <a data-test="OutlineItem" href="#">
+          <span data-test="OutlineDot" class="dot" style="background: #1e7a4c" aria-label="Ran"></span>
+          <span data-test="OutlineName" class="ol-name">by_region</span>
+          <span data-test="OutlineWhen" data-eval="data" class="ol-when">3 min</span>
         </a>
-        <a href="#">
-          <span class="dot" style="background: #9a6510" aria-label="Out of date"></span>
-          <span class="ol-name">weekly</span>
-          <span class="ol-when">out of date</span>
+        <a data-test="OutlineItem" href="#">
+          <span data-test="OutlineDot" class="dot" style="background: #9a6510" aria-label="Out of date"></span>
+          <span data-test="OutlineName" class="ol-name">weekly</span>
+          <span data-test="OutlineWhen" class="ol-when">out of date</span>
         </a>
-        <a href="#">
-          <span class="dot" style="background: #fff; border: 1.5px solid #8a857e; box-sizing: border-box" aria-label="Not run"></span>
-          <span class="ol-name">top_regions</span>
-          <span class="ol-when">not run</span>
+        <a data-test="OutlineItem" href="#">
+          <span data-test="OutlineDot" class="dot" style="background: #fff; border: 1.5px solid #8a857e; box-sizing: border-box" aria-label="Not run"></span>
+          <span data-test="OutlineName" class="ol-name">top_regions</span>
+          <span data-test="OutlineWhen" class="ol-when">not run</span>
         </a>
       </nav>
-      <div style="border-top: 1px solid #e8e5e1; padding-top: 10px; font-size: 12px; color: #6f6b66; line-height: 18px">
+      <div data-test="OutlineLegend" style="border-top: 1px solid #e8e5e1; padding-top: 10px; font-size: 12px; color: #6f6b66; line-height: 18px">
         Green ran, amber is out of date, hollow has not run. Click a name to jump to it.
       </div>
     </aside>
 
-    <main style="flex: 999 1 560px; min-width: 0; max-width: 1000px; display: flex; flex-direction: column; gap: 14px">
+    <main data-test="NotebookCells" style="flex: 999 1 560px; min-width: 0; max-width: 1000px; display: flex; flex-direction: column; gap: 14px">
 
-      <section aria-label="Text cell" style="padding: 4px 4px 2px">
-        <h2 style="margin: 0 0 6px; font-size: 20px; color: #1c1b1a">Weekly revenue by region</h2>
+      <section data-test="TextCell" aria-label="Text cell" style="padding: 4px 4px 2px">
+        <h2 style="margin: 0 0 6px; font-size: 20px; line-height: 28px; color: #1c1b1a">Weekly revenue by region</h2>
         <p style="margin: 0; font-size: 14px; line-height: 22px; max-width: 720px">Orders from the warehouse, reshaped in Python, then summed by week for the Monday review. Figures are in CAD and exclude refunds.</p>
       </section>
 
-      <section class="cell" aria-label="SQL cell orders">
-        <div class="cell-head">
-          <button class="btn btn-quiet icon-btn" type="button" aria-label="Run orders" style="color: #0a7c93">
+      <section data-test="Cell" class="cell" aria-label="SQL cell orders">
+        <div data-test="CellHead" class="cell-head">
+          <button data-test="RunCell" class="btn btn-quiet icon-btn" type="button" aria-label="Run orders" style="color: #0a7c93">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 2L10 6L3 10V2Z" fill="currentColor"></path></svg>
           </button>
-          <button class="handle" type="button" aria-label="Rename orders">orders</button>
-          <span class="kind">SQL</span>
-          <button class="src" type="button" aria-haspopup="listbox" aria-label="Source: Warehouse (Trino)">
+          <button data-test="CellHandle" class="handle" type="button" aria-label="Rename orders">orders</button>
+          <span data-test="CellKind" class="kind">SQL</span>
+          <button data-test="CellSource" class="src" type="button" aria-haspopup="listbox" aria-label="Source: Warehouse (Trino)">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><ellipse cx="8" cy="4" rx="5.5" ry="2" stroke="currentColor" stroke-width="1.3"></ellipse><path d="M2.5 4V12C2.5 13.1 5 14 8 14C11 14 13.5 13.1 13.5 12V4" stroke="currentColor" stroke-width="1.3"></path></svg>
-            Warehouse (Trino)
+            <span data-test="CellSourceName" data-eval="data">Warehouse (Trino)</span>
             <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
           </button>
-          <span class="meta"><span class="ok" aria-hidden="true"></span>1,204 rows · 1.8 s · 3 min ago</span>
-          <button class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu: hide code, hide output, hide in report, chart, download, delete">
+          <span data-test="CellMeta" data-eval="data" class="meta"><span class="ok" aria-hidden="true"></span>1,204 rows · 1.8 s · 3 min ago</span>
+          <button data-test="CellMenu" class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu: hide code, hide output, hide in report, chart, download, delete">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"></circle><circle cx="8" cy="8" r="1.3" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1.3" fill="currentColor"></circle></svg>
           </button>
         </div>
-        <pre class="code"><span class="k">SELECT</span> o.order_id, c.region, o.placed_at, o.amount
+        <pre data-test="CellCode" data-eval="data mask" class="code"><span class="k">SELECT</span> o.order_id, c.region, o.placed_at, o.amount
 <span class="k">FROM</span> sales.orders o
 <span class="k">JOIN</span> sales.customers c <span class="k">ON</span> c.id = o.customer_id
 <span class="k">WHERE</span> o.placed_at &gt;= <span class="k">current_date</span> - <span class="k">INTERVAL</span> <span class="s">'8'</span> <span class="k">WEEK</span>
   <span class="k">AND</span> o.status &lt;&gt; <span class="s">'refunded'</span></pre>
-        <div class="out-bar">
+        <div data-test="CellOutputBar" class="out-bar">
           <div role="tablist" aria-label="Output of orders" style="display: flex; gap: 2px">
-            <button class="otab" role="tab" aria-selected="true" type="button">Table</button>
-            <button class="otab" role="tab" aria-selected="false" type="button">Chart</button>
+            <button data-test="OutputTab" class="otab" role="tab" aria-selected="true" type="button">Table</button>
+            <button data-test="OutputTab" class="otab" role="tab" aria-selected="false" type="button">Chart</button>
           </div>
-          <span style="margin-left: auto; font-size: 12px; color: #6f6b66">order_id · region · placed_at · amount</span>
+          <span data-test="CellColumns" data-eval="data" style="margin-left: auto; font-size: 12px; color: #6f6b66">order_id · region · placed_at · amount</span>
         </div>
-        <div style="overflow-x: auto">
+        <div data-test="CellTable" data-eval="data" style="overflow-x: auto">
           <table class="res">
             <thead><tr><th class="num">order_id</th><th>region</th><th>placed_at</th><th class="num">amount</th></tr></thead>
             <tbody>
@@ -195,58 +196,58 @@ table.res td.num,table.res th.num{text-align:right;font-family:'JetBrains Mono',
             </tbody>
           </table>
         </div>
-        <div class="foot">
-          <span>Showing 5 of 1,204 rows. Later cells read all 1,204 as <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #1c1b1a">orders</code>.</span>
-          <a href="#" style="margin-left: auto; font-size: 12px">Show more</a>
-          <a href="#" style="font-size: 12px">Download CSV</a>
+        <div data-test="CellFoot" class="foot">
+          <span data-test="CellRows" data-eval="data">Showing 5 of 1,204 rows. Later cells read all 1,204 as <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #1c1b1a">orders</code>.</span>
+          <a data-test="ShowMoreRows" href="#" style="margin-left: auto; font-size: 12px">Show more</a>
+          <a data-test="DownloadCell" href="#" style="font-size: 12px">Download CSV</a>
         </div>
       </section>
 
-      <div style="display: flex; align-items: center; gap: 10px; margin: -6px 0" aria-label="Add a cell here">
+      <div data-test="InsertCell" style="display: flex; align-items: center; gap: 10px; margin: -21px 0; position: relative; z-index: 1" aria-label="Add a cell here">
         <span style="flex: 1; height: 1px; background: #0a7c93; opacity: .45"></span>
-        <button class="btn" type="button" style="height: 28px; font-size: 12px; color: #064c59; border-color: #a8d5df; border-radius: 14px">
+        <button data-test="InsertCellButton" class="btn" type="button" style="height: 28px; font-size: 12px; color: #064c59; border-color: #a8d5df; border-radius: 14px">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2V10M2 6H10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
           Add cell
         </button>
         <span style="flex: 1; height: 1px; background: #0a7c93; opacity: .45"></span>
       </div>
 
-      <section class="cell" aria-label="Python cell by_region">
-        <div class="cell-head">
-          <button class="btn btn-quiet icon-btn" type="button" aria-label="Run by_region" style="color: #0a7c93">
+      <section data-test="Cell" class="cell" aria-label="Python cell by_region">
+        <div data-test="CellHead" class="cell-head">
+          <button data-test="RunCell" class="btn btn-quiet icon-btn" type="button" aria-label="Run by_region" style="color: #0a7c93">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 2L10 6L3 10V2Z" fill="currentColor"></path></svg>
           </button>
-          <button class="handle" type="button" aria-label="Rename by_region">by_region</button>
-          <span class="kind">Python</span>
-          <span class="meta"><span class="ok" aria-hidden="true"></span>Succeeded in 0.4 s · 3 min ago</span>
-          <button class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
+          <button data-test="CellHandle" class="handle" type="button" aria-label="Rename by_region">by_region</button>
+          <span data-test="CellKind" class="kind">Python</span>
+          <span data-test="CellMeta" data-eval="data" class="meta"><span class="ok" aria-hidden="true"></span>Succeeded in 0.4 s · 3 min ago</span>
+          <button data-test="CellMenu" class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"></circle><circle cx="8" cy="8" r="1.3" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1.3" fill="currentColor"></circle></svg>
           </button>
         </div>
-        <pre class="code"><span class="c"># orders is the table above, as a pandas DataFrame</span>
+        <pre data-test="CellCode" data-eval="data mask" class="code"><span class="c"># orders is the table above, as a pandas DataFrame</span>
 week = orders.placed_at.dt.to_period(<span class="s">"W"</span>).dt.start_time
 by_region = (orders.assign(week=week)
              .groupby([<span class="s">"week"</span>, <span class="s">"region"</span>], as_index=<span class="k">False</span>).amount.sum())
 print(<span class="s">f"</span>{len(by_region)}<span class="s"> week-region rows"</span>)</pre>
-        <div style="padding: 6px 14px; border-top: 1px solid #f1efec; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #34302b; display: flex; align-items: center; gap: 8px">
+        <div data-test="CellPrinted" style="padding: 6px 14px; border-top: 1px solid #f1efec; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px; color: #34302b; display: flex; align-items: center; gap: 8px">
           <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 3L7.5 6L4.5 9" stroke="#6f6b66" stroke-width="1.5" stroke-linecap="round"></path></svg>
-          <span>32 week-region rows</span>
+          <span data-test="CellPrintedText" data-eval="data">32 week-region rows</span>
         </div>
-        <div class="out-bar">
+        <div data-test="CellOutputBar" class="out-bar">
           <div role="tablist" aria-label="Output of by_region" style="display: flex; gap: 2px">
-            <button class="otab" role="tab" aria-selected="false" type="button">Table</button>
-            <button class="otab" role="tab" aria-selected="true" type="button">Chart</button>
+            <button data-test="OutputTab" class="otab" role="tab" aria-selected="false" type="button">Table</button>
+            <button data-test="OutputTab" class="otab" role="tab" aria-selected="true" type="button">Chart</button>
           </div>
-          <span style="margin-left: auto; font-size: 12px; color: #6f6b66">Bars · amount by week, split by region</span>
+          <span data-test="CellColumns" data-eval="data" style="margin-left: auto; font-size: 12px; color: #6f6b66">Bars · amount by week, split by region</span>
         </div>
-        <div style="padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px">
+        <div data-test="CellChart" data-eval="mask" style="padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px; height: 236px; box-sizing: border-box">
           <div style="display: flex; gap: 16px; font-size: 12px; color: #34302b; flex-wrap: wrap">
             <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #4a45b8"></span>Ontario</span>
             <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #12a07a"></span>Quebec</span>
             <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #d45d00"></span>British Columbia</span>
             <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #2e86c8"></span>Alberta</span>
           </div>
-          <div role="img" aria-label="Stacked bars, eight weeks, Ontario largest every week" style="height: 170px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px; align-items: end; border-bottom: 1px solid #d8d3cb; padding: 0 4px">
+          <div role="img" aria-label="Stacked bars, eight weeks, Ontario largest every week" style="height: 150px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px; align-items: end; border-bottom: 1px solid #d8d3cb; padding: 0 4px">
             <div style="display: flex; flex-direction: column-reverse; height: 62%"><span style="flex: 4; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
             <div style="display: flex; flex-direction: column-reverse; height: 70%"><span style="flex: 4; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 3; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
             <div style="display: flex; flex-direction: column-reverse; height: 66%"><span style="flex: 5; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
@@ -262,70 +263,78 @@ print(<span class="s">f"</span>{len(by_region)}<span class="s"> week-region rows
         </div>
       </section>
 
-      <section class="cell" aria-label="SQL cell weekly">
-        <div class="cell-head">
-          <button class="btn btn-quiet icon-btn" type="button" aria-label="Run weekly" style="color: #0a7c93">
+      <section data-test="Cell" class="cell" aria-label="SQL cell weekly">
+        <div data-test="CellHead" class="cell-head">
+          <button data-test="RunCell" class="btn btn-quiet icon-btn" type="button" aria-label="Run weekly" style="color: #0a7c93">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 2L10 6L3 10V2Z" fill="currentColor"></path></svg>
           </button>
-          <button class="handle" type="button" aria-label="Rename weekly">weekly</button>
-          <span class="kind">SQL</span>
-          <button class="src" type="button" aria-haspopup="listbox" aria-label="Source: earlier cells">
+          <button data-test="CellHandle" class="handle" type="button" aria-label="Rename weekly">weekly</button>
+          <span data-test="CellKind" class="kind">SQL</span>
+          <button data-test="CellSource" class="src" type="button" aria-haspopup="listbox" aria-label="Source: earlier cells">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="4" rx="1" stroke="currentColor" stroke-width="1.3"></rect><rect x="2.5" y="9.5" width="11" height="4" rx="1" stroke="currentColor" stroke-width="1.3"></rect></svg>
-            Earlier cells
+            <span data-test="CellSourceName">Earlier cells</span>
             <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
           </button>
-          <span class="meta"><span class="dot" style="background: #9a6510" aria-hidden="true"></span>12 rows · ran at 09:12</span>
-          <button class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
+          <span data-test="CellMeta" data-eval="data" class="meta"><span class="dot" style="background: #9a6510" aria-hidden="true"></span>12 rows · ran at 09:12</span>
+          <button data-test="CellMenu" class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"></circle><circle cx="8" cy="8" r="1.3" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1.3" fill="currentColor"></circle></svg>
           </button>
         </div>
-        <pre class="code"><span class="k">SELECT</span> week, <span class="k">sum</span>(amount) <span class="k">AS</span> revenue
+        <pre data-test="CellCode" data-eval="data mask" class="code"><span class="k">SELECT</span> week, <span class="k">sum</span>(amount) <span class="k">AS</span> revenue
 <span class="k">FROM</span> by_region
 <span class="k">GROUP BY</span> week <span class="k">ORDER BY</span> week</pre>
-        <div class="foot" style="border-top: 1px solid #f1efec; background: #fbfaf9">
-          <span style="color: #9a6510">by_region ran after this did, so the 12 rows below are from 09:12.</span>
-          <button class="btn" type="button" style="height: 28px; margin-left: auto; font-size: 12px">Run this</button>
+        <div data-test="CellNotice" class="foot" style="border-top: 1px solid #f1efec; background: #fbfaf9">
+          <span data-test="CellNoticeText" data-eval="data" style="color: #9a6510">by_region ran after this did, so the 12 rows below are from 09:12.</span>
+          <button data-test="CellNoticeAction" class="btn" type="button" style="height: 28px; margin-left: auto; font-size: 12px">Run this</button>
         </div>
-        <div style="overflow-x: auto; opacity: .62">
+        <div data-test="CellTable" data-eval="data" style="overflow-x: auto; opacity: .62">
           <table class="res">
             <thead><tr><th>week</th><th class="num">revenue</th></tr></thead>
             <tbody>
               <tr><td>2026-11-24</td><td class="num">184,220.40</td></tr>
               <tr><td>2026-11-17</td><td class="num">201,903.15</td></tr>
               <tr><td>2026-11-10</td><td class="num">176,340.80</td></tr>
+              <tr><td>2026-11-03</td><td class="num">168,912.05</td></tr>
+              <tr><td>2026-10-27</td><td class="num">190,455.70</td></tr>
             </tbody>
           </table>
         </div>
+        <div data-test="CellFoot" class="foot">
+          <span data-test="CellRows" data-eval="data">Showing 5 of 12 rows. Later cells read all 12 as <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #1c1b1a">weekly</code>.</span>
+          <a data-test="ShowMoreRows" href="#" style="margin-left: auto; font-size: 12px">Show more</a>
+          <a data-test="DownloadCell" href="#" style="font-size: 12px">Download CSV</a>
+        </div>
       </section>
 
-      <section class="cell" aria-label="Python cell top_regions">
-        <div class="cell-head">
-          <button class="btn btn-quiet icon-btn" type="button" aria-label="Run top_regions" style="color: #0a7c93">
+      <section data-test="Cell" class="cell" aria-label="Python cell top_regions">
+        <div data-test="CellHead" class="cell-head">
+          <button data-test="RunCell" class="btn btn-quiet icon-btn" type="button" aria-label="Run top_regions" style="color: #0a7c93">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 2L10 6L3 10V2Z" fill="currentColor"></path></svg>
           </button>
-          <button class="handle" type="button" aria-label="Rename top_regions">top_regions</button>
-          <span class="kind">Python</span>
-          <span class="meta">Not run yet</span>
-          <button class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
+          <button data-test="CellHandle" class="handle" type="button" aria-label="Rename top_regions">top_regions</button>
+          <span data-test="CellKind" class="kind">Python</span>
+          <span data-test="CellMeta" class="meta">Not run yet</span>
+          <button data-test="CellMenu" class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"></circle><circle cx="8" cy="8" r="1.3" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1.3" fill="currentColor"></circle></svg>
           </button>
         </div>
-        <pre class="code">top_regions = by_region.groupby(<span class="s">"region"</span>).amount.sum().nlargest(<span class="n">3</span>)</pre>
-        <div class="foot" style="border-top: 1px solid #f1efec">
-          <span>Reads by_region. Nothing to show until it runs.</span>
-          <button class="btn" type="button" style="height: 28px; margin-left: auto; font-size: 12px">Run up to here</button>
+        <pre data-test="CellCode" data-eval="data mask" class="code">top_regions = by_region.groupby(<span class="s">"region"</span>).amount.sum().nlargest(<span class="n">3</span>)</pre>
+        <div data-test="CellNotice" class="foot" style="border-top: 1px solid #f1efec">
+          <span data-test="CellNoticeText">Reads by_region. Nothing to show until it runs.</span>
+          <button data-test="CellNoticeAction" class="btn" type="button" style="height: 28px; margin-left: auto; font-size: 12px">Run up to here</button>
         </div>
       </section>
 
-      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 6px">
+      <div data-test="AddBar" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 6px">
         <span style="font-size: 13px; color: #6f6b66; margin-right: 4px">Add a cell</span>
-        <button class="adder" type="button"><span class="kind" style="color: #086476">SQL</span>Query</button>
-        <button class="adder" type="button"><span class="kind" style="color: #086476">PY</span>Python</button>
-        <button class="adder" type="button" aria-disabled="true" title="Scala needs a Spark cluster. Change compute first." style="color: #8a857e"><span class="kind">SC</span>Scala</button>
-        <button class="adder" type="button"><span class="kind" style="color: #086476">T</span>Text</button>
+        <button data-test="AddCellKind" class="adder" type="button"><span class="kind" style="color: #086476">SQL</span>Query</button>
+        <button data-test="AddCellKind" class="adder" type="button"><span class="kind" style="color: #086476">PY</span>Python</button>
+        <button data-test="AddCellKind" class="adder" type="button" aria-disabled="true" title="Scala needs a Spark cluster. Change compute first." style="color: #8a857e"><span class="kind">SC</span>Scala</button>
+        <button data-test="AddCellKind" class="adder" type="button"><span class="kind" style="color: #086476">T</span>Text</button>
       </div>
 
     </main>
+  </div>
   </div>
 </div>
 </x-dc>
