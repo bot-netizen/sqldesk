@@ -25,10 +25,8 @@ export default function ReadOnlyUserProfile({ user }) {
         <div className="user-profile__column">
           <Card title="Profile">
             <KeyValues
-              items={[
-                { k: "Name", v: user.name },
-                { k: "Email", v: user.email },
-              ]}
+              // The email only when the server sent it: to an admin, or to the person themselves.
+              items={[{ k: "Name", v: user.name }].concat(user.email ? [{ k: "Email", v: user.email }] : [])}
             />
           </Card>
           <UserGroupsCard user={user} groups={groups} isLoading={isLoadingGroups} />

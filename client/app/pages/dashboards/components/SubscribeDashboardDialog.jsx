@@ -215,7 +215,10 @@ function SubscribeDashboardDialog({ dialog, dashboard }) {
             onChange={setRecipients}
             optionFilterProp="label"
             data-test="SubscribeRecipients"
-            options={people.map((user) => ({ value: user.id, label: `${user.name} (${user.email})` }))}
+            options={people.map((user) => ({
+              value: user.id,
+              label: user.email ? `${user.name} (${user.email})` : user.name,
+            }))}
           />
         )}
       </div>

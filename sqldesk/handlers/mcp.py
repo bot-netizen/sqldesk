@@ -20,7 +20,7 @@ import re
 import time
 import uuid
 
-from flask import jsonify, request
+from flask import g, jsonify, request
 from flask_restful import abort
 from sqlalchemy.orm.exc import NoResultFound
 
@@ -227,6 +227,11 @@ def mcp_endpoint():
         )
         response.status_code = 403
         return response
+
+    # Who is asking, for what the models decide per viewer (whose email may be
+    # shown). /mcp authenticates its own Bearer credential, so Flask-Login's
+    # current_user is anonymous here and would hide even the caller's own.
+    g.viewer = user
 
     payload = request.get_json(force=True, silent=True)
     if payload is None:

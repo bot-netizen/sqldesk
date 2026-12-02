@@ -5,7 +5,7 @@ import time
 from functools import reduce
 from operator import or_
 
-from flask import current_app, request_started, url_for
+from flask import current_app, g, has_request_context, request_started, url_for
 from flask_login import AnonymousUserMixin, UserMixin, current_user
 from passlib.apps import custom_app_context as pwd_context
 from redis.exceptions import RedisError
@@ -135,6 +135,29 @@ class User(TimestampMixin, db.Model, BelongsToOrgMixin, UserMixin, PermissionsCh
     def regenerate_api_key(self):
         self.api_key = generate_token(40)
 
+    @property
+    def visible_email(self):
+        """
+        This person's email if whoever is asking may see it, otherwise None.
+
+        An admin sees everyone's, a person sees their own, and nobody else
+        sees anybody's -- not on a profile, an owner line, a subscriber list
+        or a group's members. Outside a request it is the app itself asking
+        (mail, workers, the CLI), which needs the address to send anything.
+        """
+        if not has_request_context():
+            return self.email
+        # An endpoint that authenticates its own caller (/mcp) names them in
+        # g.viewer; everywhere else it is whoever Flask-Login loaded.
+        viewer = g.get("viewer") or current_user
+        if viewer is None or not getattr(viewer, "is_authenticated", False):
+            return None
+        if viewer.is_api_user():
+            return None
+        if viewer.id == self.id or viewer.has_permission("admin"):
+            return self.email
+        return None
+
     def to_dict(self, with_api_key=False):
         profile_image_url = self.profile_image_url
         if self.is_disabled:
@@ -145,7 +168,7 @@ class User(TimestampMixin, db.Model, BelongsToOrgMixin, UserMixin, PermissionsCh
         d = {
             "id": self.id,
             "name": self.name,
-            "email": self.email,
+            "email": self.visible_email,
             "profile_image_url": profile_image_url,
             "groups": self.group_ids,
             "updated_at": self.updated_at,

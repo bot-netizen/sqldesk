@@ -21,7 +21,6 @@ import Tooltip from "@/components/Tooltip";
 
 import CloseOutlinedIcon from "@ant-design/icons/CloseOutlined";
 import SlackOutlinedIcon from "@ant-design/icons/SlackOutlined";
-import Switch from "antd/lib/switch";
 
 import "./AlertDestinations.less";
 
@@ -31,7 +30,8 @@ function normalizeSub(sub) {
   if (!sub.destination) {
     sub.destination = {
       id: USER_EMAIL_DEST_ID,
-      name: sub.user.email,
+      // Somebody else's address is shown only to an admin; to anyone else it is their name.
+      name: sub.user.email || `${sub.user.name}’s email`,
       icon: "DEPRECATED",
       type: "email",
     };
@@ -173,14 +173,6 @@ export default class AlertDestinations extends React.Component {
       });
   };
 
-  onUserEmailToggle = (sub) => {
-    if (sub) {
-      this.unsubscribe(sub);
-    } else {
-      this.subscribe();
-    }
-  };
-
   subscribe = (dest) => {
     const { alertId } = this.props;
 
@@ -216,13 +208,15 @@ export default class AlertDestinations extends React.Component {
       return null;
     }
 
+    /*
+      Nobody is told until somebody says so. No address is filled in or
+      shown for anyone: email is a destination like the rest, added with
+      Add. (A subscription with no destination has sent nothing since
+      0.8 -- see AlertSubscription.notify -- so there is no "email me"
+      switch: it would subscribe somebody to silence.)
+    */
     const { subs } = this.state;
-    const currentUserEmailSub = find(subs, {
-      destination: { id: USER_EMAIL_DEST_ID },
-      user: { id: currentUser.id },
-    });
-    const filteredSubs = without(subs, currentUserEmailSub);
-    const { mailSettingsMissing } = clientConfig;
+    const { slackConfigured } = clientConfig;
 
     return (
       <div className="alert-destinations" data-test="AlertDestinations">
@@ -237,27 +231,20 @@ export default class AlertDestinations extends React.Component {
             <i className="fa fa-plus f-12 m-r-5" aria-hidden="true" /> Add
           </Button>
         </Tooltip>
-        <ul>
-          <li className="destination-wrapper">
-            <i className="destination-icon fa fa-envelope" aria-hidden="true" />
-            <span className="flex-fill">{currentUser.email}</span>
-            <EmailSettingsWarning className="destination-warning" featureName="alert emails" mode="icon" />
-            {!mailSettingsMissing && (
-              <Switch
-                size="small"
-                className="toggle-button"
-                checked={!!currentUserEmailSub}
-                loading={!subs}
-                onChange={() => this.onUserEmailToggle(currentUserEmailSub)}
-                data-test="UserEmailToggle"
-              />
-            )}
-          </li>
-          {filteredSubs.map((s) => (
-            <ListItem key={s.id} unsubscribe={() => this.unsubscribe(s)} {...s} />
-          ))}
-        </ul>
-        {clientConfig.slackConfigured && (
+        {subs && subs.length === 0 && (
+          <p className="alert-destinations__empty" data-test="NoDestinations">
+            Nobody is told when this alert changes state. Add a destination
+            {slackConfigured ? " or pick a Slack channel" : ""}.
+          </p>
+        )}
+        {subs && subs.length > 0 && (
+          <ul>
+            {subs.map((s) => (
+              <ListItem key={s.id} unsubscribe={() => this.unsubscribe(s)} {...s} />
+            ))}
+          </ul>
+        )}
+        {slackConfigured && (
           <div className="slack-channel-picker" data-test="AlertSlackChannel">
             <label htmlFor="alert-slack-channel" className="m-b-5 d-block">
               <SlackOutlinedIcon className="m-r-5" aria-hidden="true" />

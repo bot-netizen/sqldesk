@@ -1,3 +1,5 @@
+import logging
+
 from disposable_email_domains import blacklist
 from flask import request
 from flask_login import current_user, login_user
@@ -6,7 +8,15 @@ from funcy import flatten, partial, project
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import NoResultFound
 
-from sqldesk import features, limiter, models, oauth, screenshots, settings
+from sqldesk import (
+    features,
+    limiter,
+    models,
+    oauth,
+    rq_redis_connection,
+    screenshots,
+    settings,
+)
 from sqldesk.authentication.account import (
     invite_link_for_user,
     send_invite_email,
@@ -20,6 +30,7 @@ from sqldesk.handlers.base import (
     require_fields,
 )
 from sqldesk.handlers.base import order_results as _order_results
+from sqldesk.monitor import job_ids_for_user
 from sqldesk.permissions import (
     is_admin_or_owner,
     require_admin,
@@ -28,6 +39,9 @@ from sqldesk.permissions import (
     require_permission_or_owner,
 )
 from sqldesk.settings import parse_boolean
+from sqldesk.tasks import Job
+
+logger = logging.getLogger(__name__)
 
 # Ordering map for relationships
 order_map = {
@@ -404,6 +418,32 @@ class UserScreenResource(BaseResource):
         return result
 
 
+def stop_jobs_of(user):
+    """
+    Stop what a person has running or waiting, and say how many.
+
+    Part of disabling them, so it never stands in its way: the account is
+    already disabled when this runs, and if Redis cannot be read the jobs
+    finish on their own -- the person still cannot start anything new.
+    """
+    try:
+        ids = job_ids_for_user(user.id)
+        jobs = Job.fetch_many(ids, connection=rq_redis_connection) if ids else []
+    except Exception:  # see above: disabling has already happened
+        logger.exception("Could not read the jobs of user %s while disabling them", user.id)
+        return None
+    stopped = 0
+    for job in jobs:
+        if job is None:
+            continue
+        try:
+            job.cancel()
+            stopped += 1
+        except Exception:  # it finished between the read and now
+            logger.info("Job %s of user %s ended before it could be stopped", job.id, user.id)
+    return stopped
+
+
 class UserDisableResource(BaseResource):
     @require_admin
     def post(self, user_id):
@@ -425,13 +465,20 @@ class UserDisableResource(BaseResource):
         # removes the refresh token so a client cannot sit holding a grant
         # against the account being enabled again.
         oauth.revoke_for_user(user, "account disabled")
+        # A kill switch: what they already set going stops too, not only what
+        # they might start next.
+        stopped = stop_jobs_of(user)
+        self.record_event({"action": "disable", "object_type": "user", "object_id": user.id, "stopped_jobs": stopped})
 
-        return user.to_dict(with_api_key=is_admin_or_owner(user_id))
+        answer = user.to_dict(with_api_key=is_admin_or_owner(user_id))
+        answer["stopped_jobs"] = stopped
+        return answer
 
     @require_admin
     def delete(self, user_id):
         user = models.User.get_by_id_and_org(user_id, self.current_org)
         user.enable()
         models.db.session.commit()
+        self.record_event({"action": "enable", "object_type": "user", "object_id": user.id})
 
         return user.to_dict(with_api_key=is_admin_or_owner(user_id))

@@ -519,6 +519,55 @@ class TestUserDisable(BaseTestCase):
         admin_user = models.User.query.get(admin_user.id)
         self.assertFalse(admin_user.is_disabled)
 
+    def test_disabling_stops_what_they_have_running_or_waiting_and_nothing_else(self):
+        from rq import Queue
+        from rq.job import Job
+
+        from sqldesk import rq_redis_connection
+
+        admin_user = self.factory.create_admin()
+        other_user = self.factory.create_user()
+        someone_else = self.factory.create_user()
+        queue = Queue("disable_test", connection=rq_redis_connection)
+        theirs = queue.enqueue("sqldesk.tasks.general.record_event", {}, meta={"user_id": other_user.id})
+        not_theirs = queue.enqueue("sqldesk.tasks.general.record_event", {}, meta={"user_id": someone_else.id})
+        scheduled = queue.enqueue("sqldesk.tasks.general.record_event", {}, meta={"user_id": None, "scheduled": True})
+        try:
+            rv = self.make_request("post", "/api/users/{}/disable".format(other_user.id), user=admin_user)
+            statuses = {
+                name: Job.fetch(job.id, connection=rq_redis_connection).get_status()
+                for name, job in (("theirs", theirs), ("not_theirs", not_theirs), ("scheduled", scheduled))
+            }
+        finally:
+            queue.delete(delete_jobs=True)
+
+        self.assertEqual(rv.status_code, 200)
+        self.assertEqual(rv.json["stopped_jobs"], 1)
+        self.assertEqual(statuses, {"theirs": "canceled", "not_theirs": "queued", "scheduled": "queued"})
+
+    def test_disabling_happens_even_when_their_jobs_cannot_be_read(self):
+        admin_user = self.factory.create_admin()
+        other_user = self.factory.create_user()
+
+        with patch("sqldesk.handlers.users.job_ids_for_user", side_effect=ConnectionError("redis is down")):
+            rv = self.make_request("post", "/api/users/{}/disable".format(other_user.id), user=admin_user)
+
+        self.assertEqual(rv.status_code, 200)
+        self.assertIsNone(rv.json["stopped_jobs"])
+        self.assertTrue(models.User.query.get(other_user.id).is_disabled)
+
+    def test_disabling_and_enabling_are_recorded(self):
+        admin_user = self.factory.create_admin()
+        other_user = self.factory.create_user()
+
+        with patch("sqldesk.handlers.base.record_event_task") as record:
+            self.make_request("post", "/api/users/{}/disable".format(other_user.id), user=admin_user)
+            self.make_request("delete", "/api/users/{}/disable".format(other_user.id), user=admin_user)
+
+        actions = [call.args[0]["action"] for call in record.delay.call_args_list]
+        self.assertIn("disable", actions)
+        self.assertIn("enable", actions)
+
     def test_admin_can_enable_user(self):
         admin_user = self.factory.create_admin()
         other_user = self.factory.create_user(disabled_at="2018-03-08 00:00")
@@ -717,3 +766,67 @@ class TestUserScreen(BaseTestCase):
     def test_needs_something_to_remember(self):
         self.assertEqual(400, self._post(self.factory.user, {}).status_code)
         self.assertEqual(400, self._post(self.factory.user, {"dashboard_id": "x", "table_orders": {}}).status_code)
+
+
+class TestEmailsAreForAdminsAndTheirOwner(BaseTestCase):
+    """
+    Somebody's email is shown to an admin and to themselves, and to nobody
+    else: not on their profile, not on the users list, not as the owner of
+    a dashboard or the subscriber to an alert.
+    """
+
+    def test_a_member_does_not_see_anybody_elses_email(self):
+        other = self.factory.create_user(email="ana@example.com")
+
+        rv = self.make_request("get", "/api/users/{}".format(other.id))
+
+        self.assertEqual(rv.status_code, 200)
+        self.assertIsNone(rv.json["email"])
+        self.assertEqual(rv.json["name"], other.name)
+
+    def test_a_member_sees_their_own(self):
+        rv = self.make_request("get", "/api/users/{}".format(self.factory.user.id))
+
+        self.assertEqual(rv.json["email"], self.factory.user.email)
+
+    def test_an_admin_sees_everybodys(self):
+        other = self.factory.create_user(email="ana@example.com")
+
+        rv = self.make_request("get", "/api/users/{}".format(other.id), user=self.factory.create_admin())
+
+        self.assertEqual(rv.json["email"], "ana@example.com")
+
+    def test_the_users_list_shows_a_member_only_their_own(self):
+        self.factory.create_user(email="ana@example.com")
+
+        rv = self.make_request("get", "/api/users")
+
+        emails = {row["id"]: row["email"] for row in rv.json["results"]}
+        self.assertEqual(emails.pop(self.factory.user.id), self.factory.user.email)
+        self.assertTrue(emails)
+        self.assertEqual(set(emails.values()), {None})
+
+    def test_a_dashboards_owner_is_named_without_their_email(self):
+        owner = self.factory.create_user(email="owner@example.com")
+        dashboard = self.factory.create_dashboard(user=owner)
+
+        rv = self.make_request("get", "/api/dashboards/{}".format(dashboard.id))
+
+        self.assertEqual(rv.json["user"]["name"], owner.name)
+        self.assertIsNone(rv.json["user"]["email"])
+
+    def test_an_alerts_other_subscribers_are_named_without_their_email(self):
+        other = self.factory.create_user(email="ana@example.com")
+        alert = self.factory.create_alert()
+        self.factory.create_alert_subscription(alert=alert, user=other)
+
+        rv = self.make_request("get", "/api/alerts/{}/subscriptions".format(alert.id))
+
+        self.assertEqual(rv.status_code, 200)
+        self.assertEqual([row["user"]["email"] for row in rv.json], [None])
+
+    def test_the_app_itself_still_has_the_address_to_send_to(self):
+        other = self.factory.create_user(email="ana@example.com")
+
+        # No request: a worker sending mail, the CLI.
+        self.assertEqual(other.to_dict()["email"], "ana@example.com")

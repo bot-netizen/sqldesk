@@ -140,6 +140,28 @@ Connect. Query pools set up in the app and shown live. No migrations.
 - Only figures SQLDesk records are shown. Nothing new is counted on each
   page view.
 
+### People
+
+- **Disable user is a kill switch, and says so first.** The confirmation
+  lists what it ends: they are signed out everywhere at once, cannot sign
+  in by password or single sign-on, their API key stops working, the AI
+  apps they connected are disconnected, dashboard emails they set up stop,
+  and **queries and notebook cells they have running or waiting are
+  stopped** (new: before, those ran to the end). What they made stays, and
+  scheduled refreshes go on. The same confirmation is on the users list.
+  Disabling and enabling are recorded in the audit log, with how many jobs
+  were stopped.
+- **An admin sees the switch on their own page too**, greyed out, with the
+  reason: nobody can disable themselves; another admin can.
+- **Emails are for admins.** Somebody's address is shown to an admin and to
+  themselves, and to nobody else: not on their profile, the users list, a
+  group's members, a dashboard's owner, a subscription's recipients or an
+  alert's subscribers. Others see the name.
+- **An alert shows no email by default.** Its destinations start empty and
+  say nobody is told; the row showing your own address with a switch is
+  gone. That switch made a subscription with no destination, which has sent
+  nothing since email became a destination like any other.
+
 ### Notebooks: Scala cells
 
 - **Scala on Spark Connect, through the executor.** Build the executor from

@@ -104,7 +104,7 @@ def serialize_dashboard_subscription(subscription):
         "user": subscription.user.to_dict() if subscription.user else None,
         "schedule": subscription.schedule,
         "format": subscription.format,
-        "recipients": [{"id": u.id, "name": u.name, "email": u.email} for u in subscription.recipients()],
+        "recipients": [{"id": u.id, "name": u.name, "email": u.visible_email} for u in subscription.recipients()],
         "slack_channel": subscription.slack_channel,
         "slack_channel_name": subscription.slack_channel_name,
         "active": subscription.active,
@@ -405,7 +405,7 @@ def serialize_dashboard(obj, with_widgets=False, user=None, with_favorite_state=
         "user": {
             "id": obj.user.id,
             "name": obj.user.name,
-            "email": obj.user.email,
+            "email": obj.user.visible_email,
             "profile_image_url": obj.user.profile_image_url,
         },
         "layout": layout,

@@ -80,7 +80,11 @@ export default function UserHeader({ user, isAdmin, actions }) {
         </div>
         <div className="user-profile__sub">
           {user.email}
-          {user.createdAt && <span> · joined {formatDate(user.createdAt)}</span>}
+          {user.createdAt && (
+            <span>
+              {user.email ? " · " : ""}joined {formatDate(user.createdAt)}
+            </span>
+          )}
         </div>
       </div>
       {actions && <div className="user-profile__actions">{actions}</div>}

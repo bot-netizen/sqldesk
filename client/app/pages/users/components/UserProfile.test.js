@@ -188,6 +188,19 @@ describe("the editable profile", () => {
 
     expect(page.find('[data-test="Groups"]').hostNodes().text()).toContain("analysts");
     expect(page.find('button[data-test="RemoveFromGroup"]').exists()).toBe(false);
+  });
+
+  it("shows an admin the switch on their own page too, but off: nobody locks themselves out", async () => {
+    const page = await render(aUser(), { viewerId: 7, admin: true });
+    const button = page.find('button[data-test="ToggleUser"]');
+
+    expect(button.text()).toBe("Disable user");
+    expect(button.prop("disabled")).toBe(true);
+  });
+
+  it("shows no switch to somebody who is not an admin", async () => {
+    const page = await render(aUser(), { viewerId: 7, admin: false });
+
     expect(page.find('button[data-test="ToggleUser"]').exists()).toBe(false);
   });
 

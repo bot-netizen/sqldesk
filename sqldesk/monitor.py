@@ -207,6 +207,20 @@ def _names(model, ids):
     return dict(db.session.query(model.id, model.name).filter(model.id.in_(wanted)).all())
 
 
+def job_ids_for_user(user_id):
+    """
+    Every job a person started that is running or waiting: what disabling them stops.
+
+    Queries and notebook cells both stamp the person in their meta. Scheduled
+    refreshes carry no person and are left alone: they keep the dashboards
+    other people read up to date, whoever wrote the query.
+    """
+    wanted = _as_id(user_id)
+    if wanted is None:
+        return []
+    return [job["id"] for job in fetch_jobs(rq_job_ids()) if _as_id((job.get("meta") or {}).get("user_id")) == wanted]
+
+
 def get_running_queries():
     """
     The queries executing right now, oldest first.

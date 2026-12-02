@@ -28,12 +28,25 @@ function enableUser(user) {
     });
 }
 
+/** What disabling stopped. `null` when the server could not read their jobs: the account is disabled all the same. */
+export function stoppedLine(stopped) {
+  if (stopped === null || stopped === undefined) {
+    return "Signed out everywhere. Anything they had running finishes, and they cannot start more.";
+  }
+  if (!stopped) {
+    return "Signed out everywhere. Nothing of theirs was running.";
+  }
+  return `Signed out everywhere, and ${stopped} ${stopped === 1 ? "query" : "queries"} they had running or waiting ${
+    stopped === 1 ? "was" : "were"
+  } stopped.`;
+}
+
 function disableUser(user) {
   const userName = sanitize(user.name);
   return axios
     .post(disableResource(user))
     .then((data) => {
-      notification.warning(`User ${userName} is now disabled.`);
+      notification.warning(`${userName} is disabled.`, stoppedLine(data.stopped_jobs));
       user.is_disabled = true;
       user.profile_image_url = data.profile_image_url;
       return data;

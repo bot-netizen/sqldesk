@@ -3279,6 +3279,18 @@ class TestAlertsOverMcp(McpTestCase):
 
         self.assertIn("email to {}".format(self.factory.user.email), said)
 
+    def test_somebody_elses_subscription_is_named_not_addressed(self):
+        # Their address is for an admin; the caller asking over MCP is not one.
+        alert = self.an_alert(name="Orders low")
+        other = self.factory.create_user(name="Ana", email="ana@example.com")
+        self.factory.create_alert_subscription(alert=alert, user=other, destination=None)
+        models.db.session.commit()
+
+        said = self.text("explain_alert", {"id": alert.id})
+
+        self.assertIn("email to Ana", said)
+        self.assertNotIn("ana@example.com", said)
+
     def test_rearm_is_explained_because_it_looks_like_the_condition_clearing(self):
         alert = self.an_alert(name="Throttled")
         alert.rearm = 3600

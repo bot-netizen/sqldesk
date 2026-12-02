@@ -2843,7 +2843,7 @@ def _alert_destination_lines(alert):
         if subscription.destination:
             where.append("{} ({})".format(subscription.destination.name, subscription.destination.type))
         else:
-            where.append("email to {}".format(subscription.user.email))
+            where.append("email to {}".format(subscription.user.visible_email or subscription.user.name))
     return ["Notifies: {}".format(", ".join(where))]
 
 

@@ -97,7 +97,15 @@
 <strong>default</strong> group is what everyone else starts in. Data sources are attached to groups, so
 adding somebody to a group is how they get access to data.</p>
 <p>Users can be disabled rather than deleted, which keeps their queries and dashboards intact and
-attributed.</p>
+attributed. <strong>Disable user</strong>, at the top of their page or on the users list, is the kill switch
+for an account, and asks first. At once: they are signed out everywhere and cannot sign in, by password or
+single sign-on; their API key stops working; the AI apps they connected are disconnected; dashboard emails
+they set up stop; and queries and notebook cells they have running or waiting are stopped. Scheduled
+refreshes go on, since they keep other people&rsquo;s dashboards current. Disabling and enabling are in the
+audit log. Nobody can disable themselves: the button is greyed out on your own page, and another admin can.</p>
+<p><strong>Email addresses are for admins.</strong> An admin sees everyone&rsquo;s; everybody else sees only
+their own. Anywhere another person appears &mdash; their profile, the users list, a group&rsquo;s members, a
+dashboard&rsquo;s owner, an alert&rsquo;s subscribers &mdash; a member sees their name.</p>
 
 <h2 id="admin-pages">The Admin pages</h2>
 <p><strong>Admin</strong> in the top row, for anyone with <code>super_admin</code>. Each page says what it is

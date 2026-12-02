@@ -30,6 +30,7 @@ import notification from "@/services/notification";
 import { absoluteUrl } from "@/services/utils";
 
 import CreateUserDialog from "./components/CreateUserDialog";
+import { confirmDisable } from "./disableUser";
 
 function UsersListActions({ user, enableUser, disableUser, deleteUser }) {
   if (user.id === currentUser.id) {
@@ -183,7 +184,12 @@ class UsersList extends React.Component {
 
   enableUser = (event, user) => User.enableUser(user).then(() => this.props.controller.update());
 
-  disableUser = (event, user) => User.disableUser(user).then(() => this.props.controller.update());
+  disableUser = (event, user) =>
+    confirmDisable(user).then((data) => {
+      if (data) {
+        this.props.controller.update();
+      }
+    });
 
   deleteUser = (event, user) => User.deleteUser(user).then(() => this.props.controller.update());
 
