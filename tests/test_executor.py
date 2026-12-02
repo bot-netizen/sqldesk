@@ -513,6 +513,7 @@ FAKE_SCALA = r"""
 import base64, os, signal, sys, time
 
 state = {"busy": None}
+history = []
 
 def done(status, text):
     sys.stdout.write("<<SQLDESK-DONE>> {} {}\n".format(status, base64.b64encode(text.encode()).decode()))
@@ -527,7 +528,16 @@ sys.stdout.write("<<SQLDESK-READY>>\n")
 sys.stdout.flush()
 for line in sys.stdin:
     code = base64.b64decode(line.strip()).decode()
-    if code.startswith("sleep"):
+    history.append(code)
+    if code == "history":
+        done("ok", "\n".join(history))
+    elif code == "remote":
+        done("ok", "val r: String = " + os.environ.get("SPARK_REMOTE", ""))
+    elif code == "spark.version" and os.environ.get("SPARK_REMOTE"):
+        done("ok", "val res0: String = 4.0.1")
+    elif "spark.static" in code:
+        done("error", "org.apache.spark.sql.AnalysisException: [CANNOT_MODIFY_CONFIG] spark.static")
+    elif code.startswith("sleep"):
         state["busy"] = "sleep"
         try:
             time.sleep(float(code.split()[1]))
@@ -709,7 +719,9 @@ class TestScalaEndpoints(ExecutorTestCase):
         with mock.patch.object(scala_session, "configured", return_value=True), mock.patch.object(
             scala_session, "command", return_value=[sys.executable, fake.name]
         ):
-            made = self.client.post("/scala/sessions", headers=self.headers)
+            made = self.client.post(
+                "/scala/sessions", json={"spark": {"remote": "sc://cluster:15002"}}, headers=self.headers
+            )
         self.assertEqual(201, made.status_code, made.get_data(as_text=True))
         session_id = made.get_json()["id"]
 
