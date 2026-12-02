@@ -114,57 +114,61 @@ class TestTheList(NotebookApiTestCase):
 
 
 class TestOpeningOne(NotebookApiTestCase):
-    def test_opening_it_attaches_no_interpreter(self):
+    def test_opening_it_attaches_nothing_and_asks_the_executor_nothing(self):
         """
         Design §4.4. A Spark session takes 30-60 seconds to come up; if opening
-        a notebook paid that, none of this would feel like a BI tool.
+        a notebook paid that, none of this would feel like a BI tool. And
+        bug-119: the session is read from Redis, the executor's abilities from
+        its remembered ping.
         """
+        from sqldesk.notebooks import interpreter
+
         notebook = self.a_notebook()
         self.a_cell(notebook, kind=models.NotebookCell.PYTHON, source="1 + 1")
 
         with mock.patch("sqldesk.settings.NOTEBOOK_EXECUTOR_URL", "http://executor:5000"):
-            with mock.patch("sqldesk.notebooks.interpreter.Interpreter.session_for") as session_for:
-                # `reaches_a_cluster` is the executor's ping; stubbed so this
-                # test is about attaching nothing and not about the network.
-                with mock.patch("sqldesk.notebooks.interpreter.Interpreter.reaches_a_cluster", return_value=False):
-                    session_for.return_value = None
-                    answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
+            interpreter._remember_cluster({"spark": False, "scala": False, "idle_seconds": 900})
+            with mock.patch.object(interpreter.Interpreter, "_call", side_effect=AssertionError("asked")):
+                answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
 
         self.assertEqual(200, answer.status_code)
+        self.assertNotIn("interpreter", answer.json, "replaced by session")
         self.assertEqual(
-            {"configured": True, "attached": False, "cluster": False, "scala": False}, answer.json["interpreter"]
+            {"data_source_id": None, "kind": "local", "name": "Local Python", "spark_version": None},
+            answer.json["compute"],
         )
-        session_for.assert_called_once()
-        self.assertEqual(False, session_for.call_args.kwargs.get("create"), "opening it created a session")
+        session = answer.json["session"]
+        self.assertEqual("none", session["state"])
+        self.assertEqual(15, session["idle_stop_minutes"])
+        self.assertFalse(session["scala"])
 
-    def test_without_an_executor_the_page_is_told_there_is_none(self):
+    def test_without_an_executor_local_python_is_offered_but_not_usable(self):
         notebook = self.a_notebook()
 
         with mock.patch("sqldesk.settings.NOTEBOOK_EXECUTOR_URL", ""):
             answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
 
         self.assertEqual(
-            {"configured": False, "attached": False, "cluster": False, "scala": False}, answer.json["interpreter"]
+            [
+                {
+                    "data_source_id": None,
+                    "kind": "local",
+                    "name": "Local Python",
+                    "usable": False,
+                    "usual_start_seconds": None,
+                }
+            ],
+            answer.json["compute_choices"],
         )
+        self.assertEqual("none", answer.json["session"]["state"])
 
-    def test_the_page_is_told_whether_scala_cells_can_run(self):
-        # Configured apart from the Python interpreter: Scala runs on the
-        # cluster through Livy, with no executor involved.
+    def test_a_scala_cell_needs_the_executors_scala_image(self):
         notebook = self.a_notebook()
-
-        with mock.patch("sqldesk.settings.NOTEBOOK_EXECUTOR_URL", ""):
-            with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", "http://livy:8998"):
-                answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
-
-        self.assertTrue(answer.json["interpreter"]["scala"])
-
-    def test_a_scala_cell_needs_the_cluster_configured(self):
-        notebook = self.a_notebook()
-        with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", ""):
+        with mock.patch("sqldesk.notebooks.scala.available", return_value=False):
             refused = self.make_request(
                 "post", "/api/notebooks/{}/cells".format(notebook.id), data={"kind": "scala"}, user=self.factory.user
             )
-        with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", "http://livy:8998"):
+        with mock.patch("sqldesk.notebooks.scala.available", return_value=True):
             made = self.make_request(
                 "post", "/api/notebooks/{}/cells".format(notebook.id), data={"kind": "scala"}, user=self.factory.user
             )
@@ -1262,8 +1266,8 @@ class TestSharingANotebook(NotebookApiTestCase):
 
     def test_a_reader_is_told_nothing_about_the_interpreter(self):
         """
-        There is no Run here, so the refusal sentences and the interpreter
-        state are noise at best and a hint about the install at worst.
+        There is no Run here, so the refusal sentences, the compute and the
+        session are noise at best and a hint about the install at worst.
         """
         notebook = self.published()
         self.a_cell(notebook, name="orders", ran=True)
@@ -1271,7 +1275,8 @@ class TestSharingANotebook(NotebookApiTestCase):
 
         answer = self.make_request("get", "/api/notebooks/public/{}".format(token), user=False)
 
-        self.assertNotIn("interpreter", answer.json)
+        for private in ("interpreter", "compute", "compute_choices", "session"):
+            self.assertNotIn(private, answer.json)
         self.assertNotIn("cannot_run", answer.json["cells"][0])
 
     def test_revoking_it_stops_the_link_working(self):

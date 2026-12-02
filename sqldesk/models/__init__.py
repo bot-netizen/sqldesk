@@ -2322,10 +2322,12 @@ class NotebookCell(TimestampMixin, db.Model):
 
     SQL = "sql"
     PYTHON = "python"
-    #: On a Spark cluster -- through the executor's Scala interpreter on Spark
-    #: Connect, or Livy -- never in SQLDesk's own image.
+    #: On the notebook's Spark cluster, through the executor's Scala
+    #: interpreter on Spark Connect -- never in SQLDesk's own image.
     SCALA = "scala"
     KINDS = (SQL, PYTHON, SCALA)
+    #: The kinds that run on the notebook's compute and its session.
+    CODE_KINDS = (PYTHON, SCALA)
 
     id = primary_key("NotebookCell")
     notebook_id = Column(key_type("Notebook"), db.ForeignKey("notebooks.id"), index=True)

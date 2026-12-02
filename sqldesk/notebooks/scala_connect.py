@@ -7,16 +7,22 @@ The Scala is compiled there; what reaches the cluster is the plans its
 DataFrames make, and the classes of any lambda or UDF they carry -- so the
 cluster runs a Connect server and nothing else of ours.
 
-The same talker shape as `livy.Livy` -- `session_for`, `run`, `stop`,
-`detach` -- so a Scala cell runs the same way through either, and
-`run_scala_cell` does not need to know which.
+Which cluster is the notebook's compute: its address, token and settings go
+with the request that starts the session. A notebook on Local Python has no
+cluster, so no Scala.
 """
 
 import logging
 
 from sqldesk import redis_connection
-from sqldesk.notebooks import interpreter
+from sqldesk.notebooks import compute, interpreter, sessions
 from sqldesk.notebooks.scala_code import Gone, NoCluster
+
+#: Said to a Scala cell in a notebook whose compute is Local Python.
+NEEDS_A_CLUSTER = (
+    "Scala cells run on a Spark cluster, and this notebook's compute is Local Python. "
+    "Choose a Spark cluster as its compute, at the top of the page."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -67,30 +73,46 @@ class Connect:
         return bool(redis_connection.get(SESSION_KEY.format(notebook.id)))
 
     def session_for(self, notebook):
-        """This notebook's Scala session, started if there is none."""
+        """This notebook's Scala session on its cluster, started if there is none."""
         key = SESSION_KEY.format(notebook.id)
         known = redis_connection.get(key)
         if known:
-            redis_connection.expire(key, SESSION_TTL)
+            redis_connection.expire(key, sessions.key_ttl(sessions.idle_seconds(notebook)))
             return known.decode() if isinstance(known, bytes) else known
-        answer = self._call("POST", "/scala/sessions", START_TIMEOUT)
+        try:
+            spec = compute.session_spec(notebook)
+        except compute.Unusable as e:
+            raise NoCluster(str(e))
+        if not spec.get("spark"):
+            raise NoCluster(NEEDS_A_CLUSTER)
+        return sessions.start(notebook, lambda: self._start(spec), key)
+
+    def _start(self, spec):
+        answer = self._call("POST", "/scala/sessions", START_TIMEOUT, json=spec)
         if answer.status_code != 201:
             raise NoCluster(interpreter._said(answer, "The executor could not start a Scala session."))
-        session_id = answer.json()["id"]
-        redis_connection.setex(key, SESSION_TTL, session_id)
-        return session_id
+        return answer.json()
 
-    def detach(self, notebook):
-        """Forget this notebook's session and end its JVM. Its values go with it."""
+    def detach(self, notebook, reason=None):
+        """
+        Forget this notebook's session and end its JVM. Its values go with it.
+        True if there was one. `reason` as for `Interpreter.detach`.
+        """
         key = SESSION_KEY.format(notebook.id)
         known = redis_connection.get(key)
         redis_connection.delete(key)
         if known:
             session_id = known.decode() if isinstance(known, bytes) else known
             try:
-                self._call("DELETE", "/scala/sessions/{}".format(session_id), interpreter.CONNECT_TIMEOUT)
+                self._call(
+                    "DELETE",
+                    "/scala/sessions/{}".format(session_id),
+                    interpreter.CONNECT_TIMEOUT,
+                    params={"reason": reason} if reason else None,
+                )
             except (Gone, NoCluster):
                 pass
+        return bool(known)
 
     # -- statements ----------------------------------------------------------
 

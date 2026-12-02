@@ -1,12 +1,13 @@
 """
-A Scala cell: run on a Spark cluster -- through the executor's Scala
-interpreter on Spark Connect, or Livy -- never in SQLDesk's image.
+A Scala cell: run on the notebook's Spark cluster, through the executor's
+Scala interpreter on Spark Connect -- never in SQLDesk's image.
 
 Driven against a stand-in, because what is checked is SQLDesk's side:
 which earlier cells are sent and how, that a DataFrame becomes this cell's
 result and anything else is text, that a lost session is started again, and
-that a cell says in advance when it cannot run. The Scala itself is checked by
-shape here and by a real Spark on minikube.
+that a cell says in advance when it cannot run -- including on a notebook
+whose compute is Local Python. The Scala itself is checked by shape here and
+by a real Spark on minikube.
 """
 import json
 import shutil
@@ -15,10 +16,11 @@ from unittest import mock
 
 from sqldesk import models
 from sqldesk.models import db
-from sqldesk.notebooks import livy, scala_code
+from sqldesk.notebooks import compute, scala_code
 from sqldesk.notebooks import run as runner
 from sqldesk.notebooks.store import Store
-from sqldesk.query_runner import TYPE_INTEGER, TYPE_STRING
+from sqldesk.query_runner import TYPE_INTEGER, TYPE_STRING, spark_connect
+from sqldesk.utils.configuration import ConfigurationContainer
 from tests import BaseTestCase
 
 
@@ -27,7 +29,7 @@ def columns(*pairs):
 
 
 class StandIn:
-    """A Livy that records the code it is given and answers in order."""
+    """A Scala session that records the code it is given and answers in order."""
 
     def __init__(self, answers=None, gone_first=False):
         self.code = []
@@ -46,7 +48,7 @@ class StandIn:
     def run(self, session_id, code):
         if self.gone_first:
             self.gone_first = False
-            raise livy.Gone("/sessions/1")
+            raise scala_code.Gone("/sessions/1")
         self.code.append(code)
         if code.startswith("val ") and "spark.read.json" in code:
             return {"ok": True, "printed": "", "error": None}
@@ -66,8 +68,8 @@ def sent_back(code):
 
 
 def printed_result(schema_fields, rows):
-    lines = [livy.SCHEMA_MARK + json.dumps({"type": "struct", "fields": schema_fields})]
-    lines += [livy.ROW_MARK + json.dumps(row) for row in rows]
+    lines = [scala_code.SCHEMA_MARK + json.dumps({"type": "struct", "fields": schema_fields})]
+    lines += [scala_code.ROW_MARK + json.dumps(row) for row in rows]
     return "\n".join(lines)
 
 
@@ -75,16 +77,30 @@ class ScalaCellTestCase(BaseTestCase):
     def setUp(self):
         super().setUp()
         self.root = tempfile.mkdtemp()
-        for target, value in (("UPLOAD_ROOT", self.root), ("NOTEBOOK_LIVY_URL", "http://livy:8998")):
-            patch = mock.patch("sqldesk.settings.{}".format(target), value)
+        for patch in (
+            mock.patch("sqldesk.settings.UPLOAD_ROOT", self.root),
+            # The executor runs the Scala image: a remembered ping, here.
+            mock.patch("sqldesk.notebooks.scala.available", return_value=True),
+        ):
             patch.start()
             self.addCleanup(patch.stop)
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
-        self.notebook = models.Notebook(org=self.factory.org, user=self.factory.user, name="Quarter")
+        # The notebook's compute: a Spark Connect data source its owner's
+        # groups may use.
+        self.cluster = self.factory.create_data_source(
+            name="Analytics cluster",
+            type="spark_connect",
+            options=ConfigurationContainer(
+                {"url": "sc://spark-connect:15002", "use_tls": False},
+                spark_connect.SparkConnect.configuration_schema(),
+            ),
+            group=self.factory.default_group,
+        )
+        self.notebook = models.Notebook(
+            org=self.factory.org, user=self.factory.user, name="Quarter", options={"compute": self.cluster.id}
+        )
         db.session.add(self.notebook)
         db.session.flush()
-        # Somewhere a result can be kept, for a notebook of Scala alone.
-        self.usable = self.factory.create_data_source(name="Lake", group=self.factory.default_group)
 
     def cell(self, name, source, position=0, kind=models.NotebookCell.SCALA, data_source=None):
         cell = models.NotebookCell(
@@ -129,7 +145,7 @@ class TestWhatIsSent(ScalaCellTestCase):
         self.assertEqual('orders.groupBy("city").count()', stand_in.code[-1])
 
     def test_a_value_with_quotes_and_backslashes_is_just_data(self):
-        code = livy.frame_code("t", columns(("note", TYPE_STRING)), [{"note": 'say "hi" \\ bye'}])
+        code = scala_code.frame_code("t", columns(("note", TYPE_STRING)), [{"note": 'say "hi" \\ bye'}])
         # A Scala string literal is JSON's: reading it back gives the JSON line.
         self.assertEqual([{"note": 'say "hi" \\ bye'}], sent_back(code))
 
@@ -140,7 +156,7 @@ class TestWhatIsSent(ScalaCellTestCase):
         bytes. Neither happens, and the rows come back whole and in order.
         """
         rows = [{"id": i, "note": "ünïcode {} \n line".format(i)} for i in range(10000)]
-        code = livy.frame_code("t", columns(("id", TYPE_INTEGER), ("note", TYPE_STRING)), rows)
+        code = scala_code.frame_code("t", columns(("id", TYPE_INTEGER), ("note", TYPE_STRING)), rows)
 
         pieces = literals(code)
         self.assertGreater(len(pieces), 1)
@@ -150,7 +166,7 @@ class TestWhatIsSent(ScalaCellTestCase):
 
     def test_an_empty_frame_needs_no_spark_context(self):
         # Spark Connect has none; the empty list works on both kinds of session.
-        code = livy.frame_code("t", columns(("id", TYPE_INTEGER)), [])
+        code = scala_code.frame_code("t", columns(("id", TYPE_INTEGER)), [])
         self.assertNotIn("sparkContext", code)
         self.assertIn("java.util.Collections.emptyList[org.apache.spark.sql.Row]()", code)
 
@@ -158,7 +174,7 @@ class TestWhatIsSent(ScalaCellTestCase):
         self.a_sql_cell_that_ran("orders", [{"id": i, "city": "x"} for i in range(5)], position=0)
         cell = self.cell("top", "orders.count()", position=1)
 
-        with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_ROWS", 3):
+        with mock.patch("sqldesk.settings.NOTEBOOK_SCALA_ROWS", 3):
             record = self.run_cell(cell, StandIn())
 
         self.assertEqual(models.NotebookRun.FAILED, record.state)
@@ -223,26 +239,64 @@ class TestWhatComesBack(ScalaCellTestCase):
 
 
 class TestWhereTheResultIsKept(ScalaCellTestCase):
-    def test_a_notebook_of_scala_alone_files_it_under_a_source_this_person_may_use(self):
-        cell = self.cell("n", "1 + 41")
+    def test_a_notebook_of_scala_alone_files_it_under_its_cluster(self):
+        """The cluster's tables are what it read, so the cluster's groups decide who sees it."""
+        cell = self.cell("n", 'spark.table("sales").count()')
         self.run_cell(cell, StandIn())
 
-        self.assertEqual(self.usable.id, cell.latest_result.data_source_id)
+        self.assertEqual(self.cluster.id, cell.latest_result.data_source_id)
 
-    def test_with_none_to_use_it_says_so_before_the_cluster_does_any_work(self):
-        cell = self.cell("n", "1 + 41")
-        stand_in = StandIn()
-        with mock.patch.object(models.DataSource, "all", return_value=mock.Mock(first=lambda: None)):
-            with self.assertRaises(runner.CannotRun):
-                self.run_cell(cell, stand_in)
-        self.assertEqual([], stand_in.code)
+    def test_one_that_read_an_earlier_cell_follows_that_cells_lineage(self):
+        self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}])
+        cell = self.cell("n", "orders.count()", position=1)
+        self.run_cell(cell, StandIn())
+
+        self.assertEqual(self.factory.data_source.id, cell.latest_result.data_source_id)
 
 
 class TestWhenItCannotRun(ScalaCellTestCase):
-    def test_without_a_cluster_it_says_so_before_running(self):
+    def test_without_the_scala_image_it_says_so_before_running(self):
         cell = self.cell("n", "1 + 1")
-        with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", ""):
-            self.assertEqual(runner.NO_CLUSTER, runner.what_stops_it(cell)[0])
+        with mock.patch("sqldesk.notebooks.scala.available", return_value=False):
+            stopped = runner.what_stops_it(cell)
+
+        self.assertEqual(runner.NO_CLUSTER, stopped[0])
+        self.assertIn("Dockerfile.executor-scala", stopped[1])
+
+    def test_on_local_python_it_says_to_choose_a_cluster(self):
+        self.notebook.options = {}
+        cell = self.cell("n", "1 + 1")
+
+        stopped = runner.what_stops_it(cell)
+
+        self.assertEqual(runner.NO_CLUSTER, stopped[0])
+        self.assertIn("Choose a Spark cluster as its compute", stopped[1])
+
+    def test_on_a_cluster_older_than_spark_4_it_says_so(self):
+        compute.remember_spark_version(self.cluster.id, "3.5.3")
+        cell = self.cell("n", "1 + 1")
+
+        stopped = runner.what_stops_it(cell)
+
+        self.assertEqual(runner.NO_CLUSTER, stopped[0])
+        self.assertIn("Spark 3.5.3", stopped[1])
+
+    def test_on_a_cluster_since_deleted_it_says_so(self):
+        self.notebook.options = {"compute": self.cluster.id + 1000}
+        cell = self.cell("n", "1 + 1")
+
+        self.assertEqual(runner.NO_COMPUTE, runner.what_stops_it(cell)[0])
+
+    def test_somebody_whose_groups_cannot_use_the_cluster_is_refused_before_it_starts(self):
+        cell = self.cell("n", "1 + 1")
+        outsider = self.factory.create_user(group_ids=[])
+        stand_in = StandIn()
+
+        with self.assertRaises(runner.CannotRun) as raised:
+            runner.run_scala_cell(cell, outsider, talker_for=lambda: stand_in)
+
+        self.assertEqual(compute.NOT_YOURS, str(raised.exception))
+        self.assertEqual(0, stand_in.sessions)
 
     def test_an_empty_cell(self):
         self.assertEqual(runner.EMPTY, runner.what_stops_it(self.cell("n", "  "))[0])
@@ -257,15 +311,15 @@ class TestWhenItCannotRun(ScalaCellTestCase):
         self.assertEqual(runner.UNRUN_INPUT, runner.what_stops_it(cell)[0])
 
 
-class TestReadingWhatLivyPrints(BaseTestCase):
+class TestReadingWhatTheInterpreterPrints(BaseTestCase):
     def test_the_last_dataframe_bound_is_the_result(self):
         printed = (
             "orders: org.apache.spark.sql.DataFrame = [id: bigint]\n"
             "n: Long = 4\n"
             "top: org.apache.spark.sql.Dataset[org.apache.spark.sql.Row] = [city: string]"
         )
-        self.assertEqual("top", livy.last_frame(printed))
-        self.assertIsNone(livy.last_frame("res0: Int = 42"))
+        self.assertEqual("top", scala_code.last_frame(printed))
+        self.assertIsNone(scala_code.last_frame("res0: Int = 42"))
 
     def test_scala_2_13_says_val_and_that_is_the_same_frame(self):
         """How the Spark Connect interpreter echoes -- copied from a real run against Spark 4.0.1."""
@@ -275,11 +329,11 @@ class TestReadingWhatLivyPrints(BaseTestCase):
             "val ds: org.apache.spark.sql.Dataset[P] = [a: bigint]\n"
             "val res2: String = 0,2,4,6,8"
         )
-        self.assertEqual("ds", livy.last_frame(printed))
-        self.assertIsNone(livy.last_frame("val n: Int = 42\nval res1: Long = 3"))
+        self.assertEqual("ds", scala_code.last_frame(printed))
+        self.assertIsNone(scala_code.last_frame("val n: Int = 42\nval res1: Long = 3"))
 
     def test_spark_types_are_named_as_sqldesk_names_them(self):
-        found = livy.read_result(
+        found = scala_code.read_result(
             printed_result(
                 [
                     {"name": "n", "type": "long"},
@@ -294,96 +348,4 @@ class TestReadingWhatLivyPrints(BaseTestCase):
         self.assertEqual(["integer", "float", "float", "datetime", "string"], [c["type"] for c in found[0]])
 
     def test_printing_with_no_schema_is_no_result(self):
-        self.assertIsNone(livy.read_result("hello"))
-
-
-class TestTheLivyClient(BaseTestCase):
-    """The REST conversation, against a stand-in server."""
-
-    def setUp(self):
-        super().setUp()
-        patch = mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", "http://livy:8998")
-        patch.start()
-        self.addCleanup(patch.stop)
-        self.notebook = models.Notebook(org=self.factory.org, user=self.factory.user, name="Quarter")
-        db.session.add(self.notebook)
-        db.session.flush()
-        from sqldesk import redis_connection
-
-        redis_connection.delete(livy.SESSION_KEY.format(self.notebook.id))
-
-    def answering(self, replies):
-        calls = []
-
-        def request(method, url, data=None, timeout=None):
-            calls.append((method, url.replace("http://livy:8998", ""), json.loads(data) if data else None))
-            status, body = replies.pop(0)
-            response = mock.Mock(status_code=status, text=json.dumps(body))
-            response.json.return_value = body
-            return response
-
-        return mock.patch("requests.Session.request", side_effect=request), calls
-
-    def test_a_session_is_made_waited_for_and_kept(self):
-        patch, calls = self.answering(
-            [(201, {"id": 7, "state": "starting"}), (200, {"state": "starting"}), (200, {"state": "idle"})]
-        )
-        with patch, mock.patch("time.sleep"):
-            self.assertEqual(7, livy.Livy().session_for(self.notebook))
-
-        self.assertEqual(("POST", "/sessions"), calls[0][:2])
-        self.assertEqual("spark", calls[0][2]["kind"])
-        self.assertTrue(livy.Livy().attached(self.notebook))
-
-    def test_a_statement_is_run_and_its_output_read(self):
-        patch, calls = self.answering(
-            [
-                (201, {"id": 0, "state": "running"}),
-                (
-                    200,
-                    {
-                        "id": 0,
-                        "state": "available",
-                        "output": {"status": "ok", "data": {"text/plain": "res0: Int = 2"}},
-                    },
-                ),
-            ]
-        )
-        with patch, mock.patch("time.sleep"):
-            answer = livy.Livy().run(7, "1 + 1")
-
-        self.assertEqual({"ok": True, "printed": "res0: Int = 2", "error": None}, answer)
-        self.assertEqual({"code": "1 + 1", "kind": "spark"}, calls[0][2])
-
-    def test_an_error_carries_its_name_and_value(self):
-        patch, _ = self.answering(
-            [
-                (201, {"id": 0, "state": "running"}),
-                (
-                    200,
-                    {
-                        "id": 0,
-                        "state": "available",
-                        "output": {"status": "error", "ename": "Error", "evalue": "boom", "traceback": []},
-                    },
-                ),
-            ]
-        )
-        with patch, mock.patch("time.sleep"):
-            answer = livy.Livy().run(7, "boom")
-
-        self.assertFalse(answer["ok"])
-        self.assertEqual("Error: boom", answer["error"])
-
-    def test_a_session_livy_no_longer_has_is_gone(self):
-        patch, _ = self.answering([(404, {"msg": "Session '7' not found."})])
-        with patch, self.assertRaises(livy.Gone):
-            livy.Livy().run(7, "1")
-
-    def test_livy_unreachable_is_said_plainly(self):
-        import requests
-
-        with mock.patch("requests.Session.request", side_effect=requests.ConnectionError("refused")):
-            with self.assertRaises(livy.NoCluster) as raised:
-                livy.Livy().run(7, "1")
-        self.assertIn("did not answer", str(raised.exception))
+        self.assertIsNone(scala_code.read_result("hello"))

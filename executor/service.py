@@ -389,6 +389,8 @@ def ping():
             "spark": spark.has_client(),
             "spark_client": spark.client_version(),
             "scala": scala_session.configured(),
+            # Local Python's idle time; a session on a cluster is given its own.
+            "idle_seconds": IDLE_SECONDS,
         }
     )
 

@@ -18,6 +18,11 @@ end, so neither side keeps a session the other has given up on.
 the first run, and the page says the interpreter is not attached until then.
 A Spark session takes 30-60 seconds to come up; if opening a notebook paid
 that, nothing about the product would feel like a BI tool.
+
+**The session runs on the notebook's compute.** Local Python, or the Spark
+Connect data source the notebook chose -- whose address, token and settings
+are sent when the session starts (`compute.session_spec`), so the executor
+holds no cluster of its own. What the page shows about it is `sessions`.
 """
 
 import json
@@ -29,6 +34,7 @@ import tempfile
 import requests
 
 from sqldesk import redis_connection, settings
+from sqldesk.notebooks import compute, sessions
 
 logger = logging.getLogger(__name__)
 
@@ -40,11 +46,12 @@ logger = logging.getLogger(__name__)
 WORD = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\b")
 
 #: Where a notebook's session id is kept, and for how long. A little longer
-#: than the interpreter's own idle timeout, so the interpreter is always the
-#: one that decides a session is finished -- if this expired first, SQLDesk
-#: would open a second session while the first was still holding memory.
+#: than the session's own idle timeout (`sessions.key_ttl`), so the
+#: interpreter is always the one that decides a session is finished -- if this
+#: expired first, SQLDesk would open a second session while the first was
+#: still holding memory.
 SESSION_KEY = "notebook:{}:session"
-SESSION_TTL = 1200
+SESSION_TTL = sessions.key_ttl(None)
 
 #: Whether the executor has a Spark cluster, remembered so that opening a
 #: notebook does not pay a round trip to find out.
@@ -62,6 +69,9 @@ CLUSTER_TTL = 300
 #: that, so this one only has to be longer than it.
 CONNECT_TIMEOUT = 5
 START_TIMEOUT = 60
+#: A session on a cluster connects before the executor answers, and the
+#: executor gives that EXECUTOR_SPARK_START_SECONDS (120) -- so this is longer.
+SPARK_START_TIMEOUT = 150
 RUN_TIMEOUT = 600
 
 
@@ -70,7 +80,16 @@ class NoInterpreter(Exception):
 
 
 class Gone(Exception):
-    """The session we had is not there any more. Recoverable: open another."""
+    """
+    The session we had is not there any more. Recoverable: open another.
+
+    `ended` is the executor's tombstone where it kept one -- `{"reason", "at",
+    "error"}`, why it ended -- and None where it did not.
+    """
+
+    def __init__(self, message, ended=None):
+        super().__init__(message)
+        self.ended = ended
 
 
 def configured():
@@ -125,7 +144,7 @@ class Interpreter:
             logger.warning("the interpreter at %s did not answer: %s", self.url, e)
             raise NoInterpreter("The interpreter did not answer. An administrator can check that it is running.")
         if answer.status_code == 404:
-            raise Gone("that session is finished")
+            raise Gone("that session is finished", ended=_tombstone(answer))
         if answer.status_code == 401:
             raise NoInterpreter(
                 "The interpreter refused this SQLDesk. Its token and " "SQLDESK_NOTEBOOK_EXECUTOR_TOKEN have to match."
@@ -136,7 +155,7 @@ class Interpreter:
 
     def session_for(self, notebook, create=True):
         """
-        This notebook's session, opening one if it has none.
+        This notebook's session, opening one on its compute if it has none.
 
         `create=False` is how the page asks whether an interpreter is attached
         without attaching one.
@@ -147,19 +166,26 @@ class Interpreter:
             session_id = existing.decode() if isinstance(existing, bytes) else existing
             # Touched on every use, at both ends: the TTL here and the idle
             # timer there both start again.
-            redis_connection.expire(key, SESSION_TTL)
+            redis_connection.expire(key, sessions.key_ttl(sessions.idle_seconds(notebook)))
             return session_id
         if not create:
             return None
 
-        answer = self._call("POST", "/sessions", START_TIMEOUT)
+        try:
+            spec = compute.session_spec(notebook)
+        except compute.Unusable as e:
+            raise NoInterpreter(str(e))
+        return sessions.start(notebook, lambda: self._start(spec), key)
+
+    def _start(self, spec):
+        """Ask for a session: the executor's answer, or NoInterpreter with its sentence."""
+        timeout = SPARK_START_TIMEOUT if spec.get("spark") else START_TIMEOUT
+        answer = self._call("POST", "/sessions", timeout, json=spec)
         if answer.status_code == 503:
             raise NoInterpreter(_said(answer, "The interpreter is busy. Try again shortly."))
         if answer.status_code != 201:
             raise NoInterpreter(_said(answer, "The interpreter could not start a session."))
-        session_id = answer.json()["id"]
-        redis_connection.setex(key, SESSION_TTL, session_id)
-        return session_id
+        return answer.json()
 
     def attached(self, notebook):
         """Whether a session exists, without making one."""
@@ -167,12 +193,12 @@ class Interpreter:
 
     def reaches_a_cluster(self):
         """
-        Whether a Python cell here can reach Spark.
+        Whether a Python cell here can reach Spark: the executor has a Spark
+        Connect client. Which cluster is the notebook's compute.
 
-        Asked of the executor rather than of settings: the cluster is the
-        executor's to have, and an install can point at one that is
-        configured there and nowhere else. Attaches nothing -- this is the
-        ping endpoint, which exists to be cheap.
+        Asked of the executor rather than of settings: the client is in its
+        image, not ours. Attaches nothing -- this is the ping endpoint, which
+        exists to be cheap.
 
         Answers False rather than raising when the executor cannot be
         reached: the page uses this to decide what to offer, and a dropdown
@@ -187,8 +213,9 @@ class Interpreter:
 
     def runs_scala(self):
         """
-        Whether Scala cells can run on this executor: the Scala image, with a
-        Spark Connect server to drive. From the same ping, cached the same way.
+        Whether Scala cells can run on this executor: the Scala image. Which
+        cluster they drive is the notebook's compute. From the same ping,
+        cached the same way.
         """
         return self.capabilities()["scala"]
 
@@ -196,25 +223,42 @@ class Interpreter:
         remembered = _remembered_cluster()
         if remembered is not None:
             return remembered
-        found = {"spark": False, "scala": False}
+        found = {"spark": False, "scala": False, "idle_seconds": None}
         try:
             answer = self._call("GET", "/ping", CONNECT_TIMEOUT)
             if answer.status_code == 200:
                 said = answer.json() or {}
-                found = {"spark": bool(said.get("spark")), "scala": bool(said.get("scala"))}
+                found = {
+                    "spark": bool(said.get("spark")),
+                    "scala": bool(said.get("scala")),
+                    # Local Python's idle time, for the session chip before a
+                    # session has started and said its own.
+                    "idle_seconds": said.get("idle_seconds"),
+                }
         except Exception:
             pass
         _remember_cluster(found)
         return found
 
-    def detach(self, notebook):
-        """End the session and forget it. Its variables go with it."""
+    def detach(self, notebook, reason=None):
+        """
+        End the session and forget it. Its variables go with it.
+
+        `reason` is kept with the executor's tombstone: `stopped` or
+        `switched`. Recording it for the page is `sessions.stop`'s; a lost
+        session being replaced passes none and records nothing.
+        """
         key = SESSION_KEY.format(notebook.id)
         session_id = self.session_for(notebook, create=False)
         redis_connection.delete(key)
         if session_id:
             try:
-                self._call("DELETE", "/sessions/{}".format(session_id), CONNECT_TIMEOUT)
+                self._call(
+                    "DELETE",
+                    "/sessions/{}".format(session_id),
+                    CONNECT_TIMEOUT,
+                    params={"reason": reason} if reason else None,
+                )
             except (NoInterpreter, Gone):
                 # Already gone, or unreachable. Either way this notebook has no
                 # session now, which is what was asked for.
@@ -299,7 +343,11 @@ def _remembered_cluster():
         return None
     if not isinstance(said, dict):
         return None
-    return {"spark": bool(said.get("spark")), "scala": bool(said.get("scala"))}
+    return {
+        "spark": bool(said.get("spark")),
+        "scala": bool(said.get("scala")),
+        "idle_seconds": said.get("idle_seconds"),
+    }
 
 
 def _remember_cluster(found):
@@ -307,6 +355,26 @@ def _remember_cluster(found):
         redis_connection.setex(CLUSTER_KEY, CLUSTER_TTL, json.dumps(found))
     except Exception:
         pass
+
+
+def executor_idle_seconds():
+    """Local Python's idle time, as the executor last said; None if unknown."""
+    if not configured():
+        return None
+    try:
+        return Interpreter().capabilities().get("idle_seconds")
+    except NoInterpreter:
+        return None
+
+
+def _tombstone(answer):
+    """Why a session ended, from the executor's 404, or None."""
+    try:
+        said = answer.json() or {}
+    except Exception:
+        return None
+    ended = said.get("ended") if isinstance(said, dict) else None
+    return ended if isinstance(ended, dict) else None
 
 
 def _said(answer, otherwise):

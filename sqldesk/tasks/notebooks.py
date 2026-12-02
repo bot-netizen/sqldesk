@@ -80,6 +80,7 @@ def _guarded(cell, user, user_id):
     running itself.
     """
     pool = slot = renewing = None
+    began = utcnow()
     try:
         if cell.reaches_a_data_source and cell.data_source:
             pool = pools.pool_for(cell.data_source)
@@ -104,12 +105,34 @@ def _guarded(cell, user, user_id):
     except Exception as e:
         logger.exception("notebook cell %s could not be run", cell.id)
         models.db.session.rollback()
+        _abandon(cell.id, began, str(e))
         return None, str(e)
     finally:
         if renewing is not None:
             renewing.set()
         if slot:
             pools.release(pool, slot)
+
+
+def _abandon(cell_id, since, error):
+    """
+    A run is committed as running when it starts (`run._begun`), so the page
+    can say so. One this attempt started and then lost to something
+    unexpected is failed here, rather than left running for ever.
+    """
+    try:
+        models.NotebookRun.query.filter(
+            models.NotebookRun.cell_id == cell_id,
+            models.NotebookRun.state == models.NotebookRun.RUNNING,
+            models.NotebookRun.started_at >= since,
+        ).update(
+            {"state": models.NotebookRun.FAILED, "error": error, "finished_at": utcnow()},
+            synchronize_session=False,
+        )
+        models.db.session.commit()
+    except Exception:
+        logger.warning("could not close the run of notebook cell %s", cell_id, exc_info=True)
+        models.db.session.rollback()
 
 
 @job("queries", timeout=WHOLE_NOTEBOOK_TIMEOUT, ttl=WHOLE_NOTEBOOK_TIMEOUT)

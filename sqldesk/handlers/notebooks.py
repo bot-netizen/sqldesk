@@ -32,7 +32,7 @@ from flask_restful import abort
 
 from sqldesk import features, models, notebooks
 from sqldesk.handlers.base import BaseResource, get_object_or_404, paginate
-from sqldesk.notebooks import interpreter, scala
+from sqldesk.notebooks import compute, interpreter, scala, sessions
 from sqldesk.notebooks import run as cell_runner
 from sqldesk.notebooks.store import Store
 from sqldesk.permissions import (
@@ -110,7 +110,11 @@ def serialize_notebook(notebook, with_cells=False, user=None, sizes=None):
         stale = notebooks.staleness(cells, runs)
         missing = notebooks.missing_inputs(cells, runs)
         one["cells"] = [serialize_cell(cell, cells, stale, missing) for cell in cells]
-        one["interpreter"] = _interpreter_state(notebook)
+        # Where the code runs, what else it could run on, and the session --
+        # all from Postgres and Redis, never the executor (bug-119).
+        one["compute"] = compute.describe(notebook)
+        one["compute_choices"] = compute.choices(notebook.org, user, local_usable=interpreter.configured())
+        one["session"] = sessions.describe(notebook)
     return one
 
 
@@ -167,29 +171,48 @@ def _inputs_by_cell(notebook):
     return latest
 
 
-def _interpreter_state(notebook):
+def _may_run_code_here(notebook, user):
     """
-    Whether Python cells can run here, and whether one is attached.
-
-    Asked without attaching anything, which is the whole point of §4.4.
+    A 403 with the sentence when this notebook's cluster is one this person's
+    groups cannot use -- somebody else chose it, or the groups changed since.
+    The cluster's own permission, as a SQL cell's warehouse is checked by its.
     """
-    if not interpreter.configured():
-        return {"configured": False, "attached": False, "cluster": False, "scala": scala.available()}
     try:
-        talker = interpreter.Interpreter()
-        # Whether a cell here can reach Spark, so the page can say what a
-        # Python cell runs on rather than leaving somebody to type `spark`
-        # and find out.
-        return {
-            "configured": True,
-            "attached": talker.attached(notebook),
-            "cluster": talker.reaches_a_cluster(),
-            # Scala cells run on the executor's Scala interpreter or on a
-            # cluster's Livy -- from the same remembered ping, so no cost.
-            "scala": scala.available(),
-        }
-    except interpreter.NoInterpreter:
-        return {"configured": True, "attached": False, "cluster": False, "scala": scala.available()}
+        compute.require_usable(notebook, user)
+    except compute.Unusable as e:
+        abort(400 if str(e) == compute.GONE else 403, message=str(e))
+
+
+def _change_compute(notebook, wanted, user):
+    """
+    Move this notebook to another compute: a Spark Connect data source's id,
+    or None for Local Python. The session it had is on the old one, so it is
+    stopped -- `switched`, so the page can say why it went.
+    """
+    if wanted in ("", compute.LOCAL):
+        wanted = None
+    if wanted is not None:
+        try:
+            wanted = int(wanted)
+        except (TypeError, ValueError):
+            abort(400, message="Compute is a Spark Connect data source's id, or null for Local Python.")
+        source = models.DataSource.query.filter(
+            models.DataSource.id == wanted, models.DataSource.org_id == notebook.org_id
+        ).first()
+        if source is None or not source.compute_only:
+            abort(400, message="Compute is a Spark Connect data source's id, or null for Local Python.")
+        if not compute.usable(source, user):
+            abort(403, message=compute.NOT_YOURS)
+    if wanted == compute.chosen_id(notebook):
+        return False
+    options = dict(notebook.options or {})
+    if wanted is None:
+        options.pop("compute", None)
+    else:
+        options["compute"] = wanted
+    notebook.options = options
+    sessions.stop(notebook, sessions.SWITCHED)
+    return True
 
 
 def _notebook(notebook_id, org, user, modifying=False):
@@ -304,9 +327,22 @@ class NotebookResource(BaseResource):
             # about the old timing.
             notebook.schedule_failures = 0
 
+        chosen = compute.chosen_id(notebook)
         for field in ("name", "description", "is_draft", "options"):
             if field in body:
                 setattr(notebook, field, body[field])
+        if "options" in body:
+            # The compute is kept in options but is changed only through
+            # `compute`: options sent whole by a page that did not know about
+            # it would otherwise move the notebook back to Local Python, and
+            # its session with it.
+            options = dict(notebook.options or {})
+            options.pop("compute", None)
+            if chosen is not None:
+                options["compute"] = chosen
+            notebook.options = options
+        if "compute" in body:
+            _change_compute(notebook, body["compute"], self.current_user)
         models.db.session.add(notebook)
         models.db.session.commit()
         return serialize_notebook(notebook, with_cells=True, user=self.current_user)
@@ -332,12 +368,7 @@ class NotebookResource(BaseResource):
 def _discard_everything(notebook):
     """The store and the session, neither of which outlives the notebook."""
     Store(notebook.store_path()).discard()
-    scala.detach(notebook)
-    if interpreter.configured():
-        try:
-            interpreter.Interpreter().detach(notebook)
-        except interpreter.NoInterpreter:
-            pass
+    sessions.stop(notebook, sessions.STOPPED_BY_HAND)
 
 
 class CellListResource(BaseResource):
@@ -349,7 +380,7 @@ class CellListResource(BaseResource):
         if kind not in models.NotebookCell.KINDS:
             abort(400, message="A cell is SQL, Python or Scala.")
         if kind == models.NotebookCell.SCALA and not scala.available():
-            abort(400, message="Scala cells need a Spark cluster this install has not configured.")
+            abort(400, message=scala.NO_SCALA)
 
         cell = models.NotebookCell(
             notebook=notebook,
@@ -536,7 +567,7 @@ class CellResource(BaseResource):
             if kind == models.NotebookCell.PYTHON and not interpreter.configured():
                 abort(400, message="Python cells need an interpreter this install has not configured.")
             if kind == models.NotebookCell.SCALA and not scala.available():
-                abort(400, message="Scala cells need a Spark cluster this install has not configured.")
+                abort(400, message=scala.NO_SCALA)
             cell.kind = kind
 
         for field in ("source", "position", "options"):
@@ -653,6 +684,8 @@ class CellRunResource(BaseResource):
         if problem:
             abort(400, message=problem)
         _may_use(cell, self.current_user)
+        if cell.kind in models.NotebookCell.CODE_KINDS:
+            _may_run_code_here(notebook, self.current_user)
 
         job = run_cell.delay(cell.id, self.current_user.id)
         job.meta["org_id"] = self.current_org.id
@@ -844,7 +877,8 @@ class PublicNotebookResource(BaseResource):
             abort(404, message="No such notebook.")
 
         shown = serialize_notebook(notebook, with_cells=True)
-        shown.pop("interpreter", None)
+        for private in ("compute", "compute_choices", "session"):
+            shown.pop(private, None)
         for cell in shown.get("cells", []):
             cell.pop("cannot_run", None)
             cell.pop("cannot_run_code", None)
@@ -881,6 +915,8 @@ class NotebookRunResource(BaseResource):
             abort(400, message="{} cannot run, so nothing below it can: {}".format(cells[0].name, problem))
         for cell in cells:
             _may_use(cell, self.current_user)
+        if any(cell.kind in models.NotebookCell.CODE_KINDS for cell in cells):
+            _may_run_code_here(notebook, self.current_user)
 
         job = run_notebook.delay(notebook.id, self.current_user.id)
         job.meta["org_id"] = self.current_org.id
@@ -910,16 +946,21 @@ class NotebookStopResource(BaseResource):
 
 class NotebookSessionResource(BaseResource):
     @require_feature(features.USE_NOTEBOOKS)
+    def get(self, notebook_id):
+        """
+        The session, for the session chip: polled while it starts or runs,
+        otherwise asked when somebody opens the chip. The one read that asks
+        the executor -- whether the session is still there, and its memory.
+        """
+        notebook = _notebook(notebook_id, self.current_org, self.current_user)
+        return sessions.describe(notebook, ask=True)
+
+    @require_feature(features.USE_NOTEBOOKS)
     def delete(self, notebook_id):
         """
         Let the interpreter go. Variables go with it; the handoffs do not, so
         the notebook still reads and re-runs.
         """
         notebook = _notebook(notebook_id, self.current_org, self.current_user, modifying=True)
-        scala.detach(notebook)
-        if not interpreter.configured():
-            return {"detached": False}
-        try:
-            return {"detached": bool(interpreter.Interpreter().detach(notebook))}
-        except interpreter.NoInterpreter as e:
-            abort(503, message=str(e))
+        detached = sessions.stop(notebook, sessions.STOPPED_BY_HAND)
+        return {"detached": bool(detached), "session": sessions.describe(notebook)}
