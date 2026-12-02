@@ -316,6 +316,15 @@ describe("where Python runs", () => {
       "Stopped after 30 min idle"
     );
   });
+
+  it("tells a session that never came up from one that died once it was up", () => {
+    expect(describeSession(spark, { state: "failed", failed_at: "start", error: "refused" }).text).toBe(
+      "Couldn't start"
+    );
+    expect(describeSession(spark, { state: "failed", failed_at: "run", error: "out of memory" }).text).toBe(
+      "Stopped unexpectedly"
+    );
+  });
 });
 
 describe("how big a notebook is", () => {

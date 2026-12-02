@@ -301,7 +301,9 @@ export function describeSession(compute, session, now = Date.now()) {
     return { dot: "stopped", text: why ? `Stopped ${why}` : "Stopped" };
   }
   if (state === "failed") {
-    return { dot: "failed", text: "Couldn't start" };
+    // A session that died after it was up (out of memory, say) did start;
+    // saying it could not would send somebody to check the wrong thing.
+    return { dot: "failed", text: session.failed_at === "run" ? "Stopped unexpectedly" : "Couldn't start" };
   }
   return { dot: "none", text: "Starts when a Python cell runs" };
 }
