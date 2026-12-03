@@ -12,140 +12,112 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
 <style>
-/* The cell's own rules are Main.dc.html's, so these states are the same cell. */
-body{margin:0;background:#fbfaf9}
-a{color:#086476}a:hover{color:#064c59}
-.btn{height:32px;padding:0 12px;border:1px solid #d8d3cb;border-radius:7px;background:#fff;font:inherit;font-size:13px;color:#1c1b1a;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
-.btn-quiet{border-color:transparent;background:transparent;color:#34302b}
-.icon-btn{width:32px;padding:0;justify-content:center}
+body{margin:0}
+.btn{height:28px;padding:0 10px;border:1px solid #d8d3cb;border-radius:7px;background:#fff;font:inherit;font-size:12px;color:#1c1b1a;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
 .cell{background:#fff;border:1px solid #e8e5e1;border-radius:10px;overflow:hidden}
-.cell-head{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 12px;border-bottom:1px solid #f1efec;flex-wrap:wrap;min-height:44px;box-sizing:border-box}
-.handle{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:#1c1b1a;padding:3px 6px;border-radius:5px;border:1px solid transparent;background:transparent}
-.kind{font-size:11px;font-weight:700;letter-spacing:.04em;color:#6f6b66;text-transform:uppercase}
-.src{height:28px;border:1px solid #e8e5e1;border-radius:6px;background:#fbfaf9;font:inherit;font-size:12px;color:#34302b;padding:0 8px;display:inline-flex;align-items:center;gap:6px}
+.head{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #f1efec;min-height:44px;box-sizing:border-box;flex-wrap:wrap}
+.handle{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:#1c1b1a}
+.kind{font-size:11px;font-weight:700;letter-spacing:.04em;color:#6f6b66}
 .meta{margin-left:auto;font-size:12px;color:#6f6b66;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.pill{font-size:12px;color:#6f6b66;border:1px solid #e8e5e1;border-radius:10px;padding:1px 8px;white-space:nowrap}
-.ok{width:7px;height:7px;border-radius:4px;background:#1e7a4c;display:inline-block}
-.dot{width:7px;height:7px;border-radius:4px;flex:none}
-.code{font-family:'JetBrains Mono',monospace;font-size:13px;line-height:20px;padding:10px 14px;background:#fbfaf9;white-space:pre;overflow-x:auto;color:#34302b;margin:0}
-.k{color:#086476;font-weight:600}.s{color:#9a4a12}.c{color:#6f6b66;font-style:italic}.n{color:#6b3f99}
-.out-bar{display:flex;align-items:center;gap:4px;padding:6px 12px;border-top:1px solid #f1efec;flex-wrap:wrap}
-.otab{font:inherit;font-size:12px;border:0;background:transparent;color:#6f6b66;padding:5px 9px;border-radius:6px;cursor:pointer}
-.otab[aria-selected="true"]{background:#e4f4f7;color:#064c59;font-weight:600}
-.foot{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:12px;color:#6f6b66;flex-wrap:wrap}
+.code{font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:19px;padding:10px 14px;background:#fbfaf9;white-space:pre;overflow-x:auto;color:#34302b;margin:0}
+.k{color:#086476;font-weight:600}.s{color:#9a4a12}
+.foot{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:12.5px;color:#6f6b66;border-top:1px solid #f1efec;flex-wrap:wrap}
 .lab{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6f6b66;margin:0 0 6px}
-.menu{display:inline-block;min-width:220px;box-sizing:border-box;background:#fff;border:1px solid #e8e5e1;border-radius:10px;box-shadow:0 10px 28px rgba(28,27,26,.12);padding:6px;font-family:'Instrument Sans',-apple-system,'Segoe UI',sans-serif}
-.mi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;font-size:13px;color:#34302b;cursor:pointer}
+.mi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;font-size:13px;color:#34302b;border:0;background:transparent;font:inherit;text-align:left;width:100%}
 .mi:hover{background:#f1efec}
-.mi a{color:inherit;text-decoration:none;display:flex;align-items:center;gap:10px}
-.check{width:16px;color:#0a7c93;flex:none}
-.sep{height:1px;background:#f1efec;margin:4px 6px}
 </style>
 </helmet>
-<div style="width: 1064px; box-sizing: border-box; padding: 32px; background: #fbfaf9; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; display: flex; flex-direction: column; gap: 22px">
+<div style="width: 1000px; height: 1060px; box-sizing: border-box; padding: 32px; background: #fbfaf9; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; display: flex; flex-direction: column; gap: 22px">
 
   <div>
     <p class="lab">Running</p>
     <section data-test="Cell" class="cell" aria-label="Running cell">
-      <div data-test="CellProgress" data-eval="mask" style="height: 2px; background-color: #e8e5e1; background-image: linear-gradient(90deg, #0a7c93 0 38%, transparent 38% 100%)"></div>
-      <div data-test="CellHead" class="cell-head">
-        <button data-test="StopCell" class="btn btn-quiet icon-btn" type="button" aria-label="Stop orders" style="color: #0a7c93">
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" rx="1" fill="currentColor"></rect></svg>
-        </button>
-        <button data-test="CellHandle" class="handle" type="button" aria-label="Rename orders">orders</button>
-        <span data-test="CellKind" class="kind">SQL</span>
-        <button data-test="CellSource" class="src" type="button" aria-haspopup="listbox" aria-label="Source: Warehouse (Trino)">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><ellipse cx="8" cy="4" rx="5.5" ry="2" stroke="currentColor" stroke-width="1.3"></ellipse><path d="M2.5 4V12C2.5 13.1 5 14 8 14C11 14 13.5 13.1 13.5 12V4" stroke="currentColor" stroke-width="1.3"></path></svg>
-          <span data-test="CellSourceName" data-eval="data">Warehouse (Trino)</span>
-          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
-        </button>
-        <span data-test="CellMeta" data-eval="data mask" class="meta" role="status">Running on Warehouse (Trino) since 10:42 · 0:14</span>
-        <button data-test="CellMenu" class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"></circle><circle cx="8" cy="8" r="1.3" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1.3" fill="currentColor"></circle></svg>
-        </button>
+      <div data-test="CellProgress" data-eval="mask" style="height: 2px; background: linear-gradient(90deg, #0a7c93 0 38%, #e8e5e1 38% 100%)"></div>
+      <div data-test="CellHead" class="head">
+        <span data-test="CellHandle" class="handle">orders</span><span data-test="CellKind" class="kind">SQL</span>
+        <span data-test="CellMeta" data-eval="data mask" class="meta">Running on Warehouse (Trino) since 10:42 · 0:14</span>
+        <button data-test="StopCell" class="btn" type="button">Stop</button>
       </div>
-      <pre data-test="CellCode" data-eval="data mask" class="code"><span class="k">SELECT</span> o.order_id, c.region, o.placed_at, o.amount
-<span class="k">FROM</span> sales.orders o <span class="k">JOIN</span> sales.customers c <span class="k">ON</span> c.id = o.customer_id
-<span class="k">WHERE</span> o.placed_at &gt;= <span class="k">current_date</span> - <span class="k">INTERVAL</span> <span class="s">'8'</span> <span class="k">WEEK</span></pre>
+      <pre data-test="CellCode" data-eval="data mask" class="code"><span class="k">SELECT</span> o.order_id, c.region, o.placed_at, o.amount <span class="k">FROM</span> sales.orders o ...</pre>
     </section>
   </div>
 
   <div>
-    <p class="lab">Failed, and where Run all stopped</p>
+    <p class="lab">Failed</p>
     <section data-test="Cell" class="cell" aria-label="Failed cell" style="border-color: #e7c1b8">
-      <div data-test="CellHead" class="cell-head">
-        <button data-test="RunCell" class="btn btn-quiet icon-btn" type="button" aria-label="Run by_region" style="color: #0a7c93">
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 2L10 6L3 10V2Z" fill="currentColor"></path></svg>
-        </button>
-        <button data-test="CellHandle" class="handle" type="button" aria-label="Rename by_region">by_region</button>
-        <span data-test="CellKind" class="kind">Python</span>
-        <span data-test="CellMeta" data-eval="data" class="meta" style="color: #b4342c"><span class="dot" style="background: #b4342c" aria-hidden="true"></span>Failed after 0.2 s</span>
-        <button data-test="CellMenu" class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"></circle><circle cx="8" cy="8" r="1.3" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1.3" fill="currentColor"></circle></svg>
-        </button>
+      <div data-test="CellHead" class="head">
+        <span data-test="CellHandle" class="handle">by_region</span><span data-test="CellKind" class="kind">PYTHON</span>
+        <span data-test="CellMeta" data-eval="data" class="meta" style="color: #b4342c"><span style="width: 8px; height: 8px; border-radius: 4px; background: #b4342c"></span>Failed after 0.2 s</span>
       </div>
       <pre data-test="CellCode" data-eval="data mask" class="code">week = orders.placed_at.dt.to_period(<span class="s">"W"</span>).dt.start_time
 <span style="background: #f8e5e3; display: inline-block; width: 100%">by_region = orders.groupby([<span class="s">"week"</span>, <span class="s">"regoin"</span>]).amount.sum()</span></pre>
       <div data-test="CellError" style="padding: 10px 14px; background: #f8e5e3; border-top: 1px solid #f3d9d2; display: flex; flex-direction: column; gap: 6px">
-        <span data-test="CellErrorHead" data-eval="data" style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #b4342c; font-weight: 600; white-space: pre-wrap">KeyError: 'regoin'  · line 2</span>
-        <div style="display: flex; gap: 12px; font-size: 12.5px"><a data-test="ShowTraceback" href="#">Show the full traceback</a></div>
+        <span data-test="CellErrorHead" data-eval="data" style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #b4342c; font-weight: 600">KeyError: 'regoin'  · line 2</span>
+        <span data-test="CellErrorHint" data-eval="data" style="font-size: 12.5px; color: #34302b">orders has no column regoin. Its columns: order_id, region, placed_at, amount.</span>
+        <div style="display: flex; gap: 12px; font-size: 12.5px"><a data-test="ShowTraceback" href="#" style="color: #086476">Show the full traceback</a></div>
       </div>
-      <div data-test="RunAllStopped" class="foot" style="border-top: 1px solid #f1efec">Run all stopped here. The 2 cells below did not run.</div>
+      <div data-test="RunAllStopped" class="foot"><span data-test="RunAllStoppedText" data-eval="data">Run all stopped here. The 2 cells below did not run.</span></div>
     </section>
   </div>
 
   <div>
-    <p class="lab">Code hidden, output kept</p>
-    <section data-test="Cell" class="cell" aria-label="Cell with code hidden">
-      <div data-test="CellHead" class="cell-head">
-        <button data-test="RunCell" class="btn btn-quiet icon-btn" type="button" aria-label="Run by_week" style="color: #0a7c93">
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 2L10 6L3 10V2Z" fill="currentColor"></path></svg>
-        </button>
-        <button data-test="CellHandle" class="handle" type="button" aria-label="Rename by_week">by_week</button>
-        <span data-test="CellKind" class="kind">Python</span>
-        <span data-test="CellPill" class="pill">code hidden</span>
-        <span data-test="CellMeta" data-eval="data" class="meta"><span class="ok" aria-hidden="true"></span>Succeeded in 0.4 s · 3 min ago</span>
-        <button data-test="CellMenu" class="btn btn-quiet icon-btn" type="button" aria-label="Cell menu">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"></circle><circle cx="8" cy="8" r="1.3" fill="currentColor"></circle><circle cx="12.5" cy="8" r="1.3" fill="currentColor"></circle></svg>
-        </button>
+    <p class="lab">Out of date</p>
+    <section data-test="Cell" class="cell" aria-label="Out of date cell">
+      <div data-test="CellHead" class="head">
+        <span data-test="CellHandle" class="handle">weekly</span><span data-test="CellKind" class="kind">SQL</span>
+        <span data-test="CellMeta" data-eval="data" class="meta"><span style="width: 8px; height: 8px; border-radius: 4px; background: #9a6510"></span>12 rows · ran at 09:12</span>
       </div>
-      <div data-test="CellPrinted" style="padding: 6px 14px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px; color: #34302b; display: flex; align-items: center; gap: 8px">
-        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 3L7.5 6L4.5 9" stroke="#6f6b66" stroke-width="1.5" stroke-linecap="round"></path></svg>
-        <span data-test="CellPrintedText" data-eval="data">12 weeks</span>
+      <div data-test="CellNotice" class="foot" style="background: #fbfaf9; border-top: 0">
+        <span data-test="CellNoticeText" data-eval="data" style="color: #9a6510">by_region ran after this did, so the rows below are from 09:12.</span>
+        <button data-test="CellNoticeAction" class="btn" type="button" style="margin-left: auto">Run this</button>
       </div>
-      <div data-test="CellOutputBar" class="out-bar">
-        <div role="tablist" aria-label="Output of by_week" style="display: flex; gap: 2px">
-          <button data-test="OutputTab" class="otab" role="tab" aria-selected="false" type="button">Table</button>
-          <button data-test="OutputTab" class="otab" role="tab" aria-selected="true" type="button">Chart</button>
+    </section>
+  </div>
+
+  <div>
+    <p class="lab">Not run, waiting on a cell above</p>
+    <section data-test="Cell" class="cell" aria-label="Waiting cell">
+      <div data-test="CellHead" class="head">
+        <span data-test="CellHandle" class="handle">top_regions</span><span data-test="CellKind" class="kind">PYTHON</span>
+        <span data-test="CellMeta" class="meta">Not run yet</span>
+      </div>
+      <div data-test="CellNotice" class="foot" style="border-top: 0">
+        <span data-test="CellNoticeText" data-eval="data">Reads by_region, which has not run either.</span>
+        <button data-test="CellNoticeAction" class="btn" type="button" style="margin-left: auto">Run up to here</button>
+      </div>
+    </section>
+  </div>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start">
+    <div>
+      <p class="lab">Code hidden, output kept</p>
+      <section data-test="Cell" class="cell" aria-label="Cell with code hidden">
+        <div data-test="CellHead" class="head">
+          <span data-test="CellHandle" class="handle">by_region</span><span data-test="CellKind" class="kind">PYTHON</span>
+          <span data-test="CellPill" style="font-size: 12px; color: #6f6b66; border: 1px solid #e8e5e1; border-radius: 10px; padding: 1px 8px">code hidden</span>
+          <span data-test="CellMeta" data-eval="data" class="meta">Succeeded in 0.4 s</span>
         </div>
-        <span data-test="CellColumns" data-eval="data" style="margin-left: auto; font-size: 12px; color: #6f6b66">Lines · revenue by week</span>
+        <div style="padding: 10px 14px; font-size: 12.5px; color: #6f6b66">32 rows · Chart shown</div>
+      </section>
+    </div>
+    <div>
+      <p class="lab">Cell menu</p>
+      <div data-test="CellMenuItems" role="menu" aria-label="Cell menu" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 10px; box-shadow: 0 10px 28px rgba(28,27,26,.12); padding: 6px">
+        <button data-test="ToggleCode" class="mi" role="menuitemcheckbox" aria-checked="true" type="button"><span style="width: 16px; color: #0a7c93">✓</span>Hide code</button>
+        <button data-test="ToggleOutput" class="mi" role="menuitemcheckbox" aria-checked="false" type="button"><span style="width: 16px"></span>Hide output</button>
+        <button data-test="ToggleReport" class="mi" role="menuitemcheckbox" aria-checked="false" type="button"><span style="width: 16px"></span>Leave out of the report</button>
+        <div style="height: 1px; background: #f1efec; margin: 4px 6px"></div>
+        <button data-test="DownloadCellMenu" class="mi" role="menuitem" type="button"><span style="width: 16px"></span>Download CSV</button>
+        <button data-test="MoveUp" class="mi" role="menuitem" type="button"><span style="width: 16px"></span>Move up</button>
+        <button data-test="MoveDown" class="mi" role="menuitem" type="button"><span style="width: 16px"></span>Move down</button>
+        <div style="height: 1px; background: #f1efec; margin: 4px 6px"></div>
+        <button data-test="RemoveCell" class="mi" role="menuitem" type="button" style="color: #b4342c"><span style="width: 16px"></span>Delete cell</button>
       </div>
-      <div data-test="CellChart" data-eval="mask" style="height: 236px; box-sizing: border-box; padding: 14px 16px 10px">
-        <svg width="100%" height="100%" viewBox="0 0 960 200" preserveAspectRatio="none" role="img" aria-label="Revenue by week, rising">
-          <polyline points="0,150 87,140 174,120 261,128 348,100 435,104 522,82 609,90 696,70 783,64 870,52 960,40" fill="none" stroke="#4a45b8" stroke-width="2"></polyline>
-        </svg>
-      </div>
-    </section>
-  </div>
-
-  <div>
-    <p class="lab">The cell menu, on the cell above</p>
-    <div data-test="CellMenuItems" data-eval="nopos" class="menu" role="menu" aria-label="Cell menu">
-      <div data-test="ToggleCode" class="mi" role="menuitemcheckbox" aria-checked="true"><span class="check">✓</span>Hide code</div>
-      <div data-test="ToggleOutput" class="mi" role="menuitemcheckbox" aria-checked="false"><span class="check"></span>Hide output</div>
-      <div data-test="ToggleReport" class="mi" role="menuitemcheckbox" aria-checked="false"><span class="check"></span>Leave out of the report</div>
-      <div class="sep" role="separator"></div>
-      <div data-test="DownloadCellMenu" class="mi" role="menuitem"><a href="#" download=""><span class="check"></span>Download CSV</a></div>
-      <div data-test="RemoveChart" class="mi" role="menuitem"><span class="check"></span>Remove the chart</div>
-      <div data-test="MoveUp" class="mi" role="menuitem"><span class="check"></span>Move up</div>
-      <div data-test="MoveDown" class="mi" role="menuitem"><span class="check"></span>Move down</div>
-      <div class="sep" role="separator"></div>
-      <div data-test="RemoveCell" class="mi" role="menuitem" style="color: #b4342c"><span class="check"></span>Delete cell</div>
     </div>
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1064,"height":1180}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":1060}}'>
 class Component extends DCLogic {
   renderVals() {
     return {};

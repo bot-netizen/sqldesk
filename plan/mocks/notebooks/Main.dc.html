@@ -52,7 +52,7 @@ table.res td.num,table.res th.num{text-align:right;font-family:'JetBrains Mono',
 </helmet>
 <div style="min-height: 1800px; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; background: #fbfaf9; display: flex; flex-direction: column">
 
-  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap; box-sizing: border-box">
+  <header style="height: 56px; background: #fff; border-bottom: 1px solid #e8e5e1; display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap">
     <div style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: #1c1b1a">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#0a7c93" stroke-width="1.6"></circle><path d="M7.5 16V12.5M10.5 16V9.5M13.5 16V11M16.5 16V7.5" stroke="#0a7c93" stroke-width="1.8" stroke-linecap="round"></path></svg>
       SQLDesk
@@ -76,10 +76,10 @@ table.res td.num,table.res th.num{text-align:right;font-family:'JetBrains Mono',
           <a data-test="AllNotebooks" href="#" style="text-decoration: none">Notebooks</a>
         </div>
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
-          <h1 data-test="NotebookName" style="margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; color: #1c1b1a">Weekly revenue by region</h1>
-          <span data-test="NotebookDraft" style="font-size: 12px; line-height: 18px; font-weight: 600; color: #6f6b66; background: #f1efec; border-radius: 10px; padding: 2px 9px">Draft</span>
+          <h1 data-test="NotebookName" style="margin: 0; font-size: 22px; font-weight: 700; color: #1c1b1a">Weekly revenue by region</h1>
+          <span data-test="NotebookDraft" style="font-size: 12px; font-weight: 600; color: #6f6b66; background: #f1efec; border-radius: 10px; padding: 2px 9px">Draft</span>
         </div>
-        <div data-test="NotebookSummary" data-eval="data" style="font-size: 12.5px; line-height: 18px; color: #6f6b66">5 cells · last run 3 min ago by you · nobody else can see a draft</div>
+        <div data-test="NotebookSummary" data-eval="data" style="font-size: 12.5px; color: #6f6b66">5 cells · last run 3 min ago by you · nobody else can see a draft</div>
       </div>
 
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
@@ -151,7 +151,7 @@ table.res td.num,table.res th.num{text-align:right;font-family:'JetBrains Mono',
     <main data-test="NotebookCells" style="flex: 999 1 560px; min-width: 0; max-width: 1000px; display: flex; flex-direction: column; gap: 14px">
 
       <section data-test="TextCell" aria-label="Text cell" style="padding: 4px 4px 2px">
-        <h2 style="margin: 0 0 6px; font-size: 20px; line-height: 28px; color: #1c1b1a">Weekly revenue by region</h2>
+        <h2 style="margin: 0 0 6px; font-size: 20px; color: #1c1b1a">Weekly revenue by region</h2>
         <p style="margin: 0; font-size: 14px; line-height: 22px; max-width: 720px">Orders from the warehouse, reshaped in Python, then summed by week for the Monday review. Figures are in CAD and exclude refunds.</p>
       </section>
 
@@ -203,7 +203,7 @@ table.res td.num,table.res th.num{text-align:right;font-family:'JetBrains Mono',
         </div>
       </section>
 
-      <div data-test="InsertCell" style="display: flex; align-items: center; gap: 10px; margin: -21px 0; position: relative; z-index: 1" aria-label="Add a cell here">
+      <div data-test="InsertCell" style="display: flex; align-items: center; gap: 10px; margin: -6px 0" aria-label="Add a cell here">
         <span style="flex: 1; height: 1px; background: #0a7c93; opacity: .45"></span>
         <button data-test="InsertCellButton" class="btn" type="button" style="height: 28px; font-size: 12px; color: #064c59; border-color: #a8d5df; border-radius: 14px">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2V10M2 6H10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
@@ -229,7 +229,7 @@ week = orders.placed_at.dt.to_period(<span class="s">"W"</span>).dt.start_time
 by_region = (orders.assign(week=week)
              .groupby([<span class="s">"week"</span>, <span class="s">"region"</span>], as_index=<span class="k">False</span>).amount.sum())
 print(<span class="s">f"</span>{len(by_region)}<span class="s"> week-region rows"</span>)</pre>
-        <div data-test="CellPrinted" style="padding: 6px 14px; border-top: 1px solid #f1efec; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px; color: #34302b; display: flex; align-items: center; gap: 8px">
+        <div data-test="CellPrinted" style="padding: 6px 14px; border-top: 1px solid #f1efec; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #34302b; display: flex; align-items: center; gap: 8px">
           <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 3L7.5 6L4.5 9" stroke="#6f6b66" stroke-width="1.5" stroke-linecap="round"></path></svg>
           <span data-test="CellPrintedText" data-eval="data">32 week-region rows</span>
         </div>
@@ -240,14 +240,14 @@ print(<span class="s">f"</span>{len(by_region)}<span class="s"> week-region rows
           </div>
           <span data-test="CellColumns" data-eval="data" style="margin-left: auto; font-size: 12px; color: #6f6b66">Bars · amount by week, split by region</span>
         </div>
-        <div data-test="CellChart" data-eval="mask" style="padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px; height: 236px; box-sizing: border-box">
+        <div data-test="CellChart" data-eval="mask" style="padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px">
           <div style="display: flex; gap: 16px; font-size: 12px; color: #34302b; flex-wrap: wrap">
             <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #4a45b8"></span>Ontario</span>
             <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #12a07a"></span>Quebec</span>
             <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #d45d00"></span>British Columbia</span>
             <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #2e86c8"></span>Alberta</span>
           </div>
-          <div role="img" aria-label="Stacked bars, eight weeks, Ontario largest every week" style="height: 150px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px; align-items: end; border-bottom: 1px solid #d8d3cb; padding: 0 4px">
+          <div role="img" aria-label="Stacked bars, eight weeks, Ontario largest every week" style="height: 170px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px; align-items: end; border-bottom: 1px solid #d8d3cb; padding: 0 4px">
             <div style="display: flex; flex-direction: column-reverse; height: 62%"><span style="flex: 4; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
             <div style="display: flex; flex-direction: column-reverse; height: 70%"><span style="flex: 4; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 3; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
             <div style="display: flex; flex-direction: column-reverse; height: 66%"><span style="flex: 5; background: #4a45b8"></span><span style="flex: 2; background: #12a07a"></span><span style="flex: 2; background: #d45d00"></span><span style="flex: 1; background: #2e86c8"></span></div>
@@ -294,15 +294,8 @@ print(<span class="s">f"</span>{len(by_region)}<span class="s"> week-region rows
               <tr><td>2026-11-24</td><td class="num">184,220.40</td></tr>
               <tr><td>2026-11-17</td><td class="num">201,903.15</td></tr>
               <tr><td>2026-11-10</td><td class="num">176,340.80</td></tr>
-              <tr><td>2026-11-03</td><td class="num">168,912.05</td></tr>
-              <tr><td>2026-10-27</td><td class="num">190,455.70</td></tr>
             </tbody>
           </table>
-        </div>
-        <div data-test="CellFoot" class="foot">
-          <span data-test="CellRows" data-eval="data">Showing 5 of 12 rows. Later cells read all 12 as <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #1c1b1a">weekly</code>.</span>
-          <a data-test="ShowMoreRows" href="#" style="margin-left: auto; font-size: 12px">Show more</a>
-          <a data-test="DownloadCell" href="#" style="font-size: 12px">Download CSV</a>
         </div>
       </section>
 
