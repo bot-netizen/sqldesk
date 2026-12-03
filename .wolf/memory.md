@@ -555,3 +555,214 @@ description: chronological action log per session, consolidated weekly
 | 08:05 | Edited sqldesk/tasks/worker.py | added 1 condition(s) | ~378 |
 | 08:06 | Created tests/tasks/test_lost_jobs.py | — | ~1109 |
 | 08:33 | Edited sqldesk/tasks/worker.py | modified is_orphaned() | ~243 |
+
+## Session: 2026-11-28 05:58
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 06:15 | Created sqldesk/costs.py | — | ~3276 |
+| 06:15 | Created sqldesk/mcp/cost.py | — | ~1419 |
+| 06:16 | Edited sqldesk/costs.py | added error handling | ~166 |
+| 06:16 | Edited sqldesk/mcp/__init__.py | modified _over_the_ceiling() | ~459 |
+| 06:21 | Created sqldesk/tasks/queries/estimate.py | — | ~755 |
+| 06:21 | Edited sqldesk/tasks/queries/estimate.py | modified run() | ~88 |
+| 06:23 | Created tests/handlers/test_query_cost.py | — | ~2263 |
+| 06:35 | Created sqldesk/notebooks/livy.py | — | ~3177 |
+| 06:37 | Created tests/notebooks/test_scala_cells.py | — | ~3718 |
+| 11:08 | Created executor/scala/SqldeskScala.scala | — | ~1335 |
+| 11:12 | Created executor/scala_session.py | — | ~2996 |
+| 11:13 | Created Dockerfile.executor-scala | — | ~716 |
+| 11:17 | Created sqldesk/notebooks/scala_connect.py | — | ~1442 |
+| 11:20 | Created tests/notebooks/test_scala_connect.py | — | ~2477 |
+| 13:56 | Created sqldesk/usage.py | — | ~2191 |
+| 16:48 | Created examples/stream-demo/demo/generate.py | — | ~5575 |
+| 16:49 | Created examples/stream-demo/kubernetes.yaml | — | ~1280 |
+| 16:55 | Created examples/stream-demo/README.md | — | ~1625 |
+
+## Session: 2026-11-28 17:14
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-28 17:28
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-28 17:30
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-28 17:30
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-28 17:30
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 17:30 | Session end: 18 writes across 16 files (costs.py, cost.py, __init__.py, estimate.py, test_query_cost.py) | 26 reads | ~38250 tok |
+| 17:49 | Created blog/query-pools.md | — | ~4576 |
+
+## Session: 2026-11-29 05:46
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-29 06:02
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 06:25 | Created client/app/components/kit/index.jsx | — | ~1889 |
+| 06:25 | Created client/app/components/kit/charts.jsx | — | ~1813 |
+| 06:34 | Created client/app/pages/admin/QueryPools.jsx | — | ~3209 |
+| 06:37 | Created client/app/pages/admin/query-pools.less | — | ~382 |
+| 06:41 | Created client/app/pages/data-sources/DataSourceCards.jsx | — | ~3563 |
+| 06:42 | Created client/app/pages/data-sources/DataSourceRail.jsx | — | ~1050 |
+| 06:44 | Created client/app/pages/data-sources/edit-data-source.less | — | ~1354 |
+| 06:50 | Created client/app/pages/admin/overview/Overview.jsx | — | ~3683 |
+| 06:51 | Created client/app/pages/admin/overview/overview.less | — | ~454 |
+
+## Session: 2026-11-29 12:15
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-29 12:51
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 13:37 | Edited client/app/pages/data-sources/EditDataSource.jsx | CSS: here | ~88 |
+
+## Session: 2026-11-29 15:24
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-29 15:24
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-29 18:22
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-29 18:55
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 04:05 | Created client/app/pages/admin/Jobs.jsx | — | ~3379 |
+
+## Session: 2026-11-30 12:31
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-30 12:48
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-30 18:38
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-11-30 18:56
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-01 12:03
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-01 12:32
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-01 18:01
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-01 18:20
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-02 20:50
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 09:30 | Created plan/0.8-notebook-redesign.md | — | ~2107 |
+| 09:34 | Created scripts/ui-eval/ui_eval.py | — | ~5034 |
+| 09:36 | Created scripts/ui-eval/specs/notebook-main.json | — | ~134 |
+| 09:41 | Edited scripts/ui-eval/specs/notebook-main.json | 0 → 1 | ~3 |
+| 09:41 | Edited scripts/ui-eval/ui_eval.py | modified combine() | ~255 |
+| 09:47 | Edited plan/0.8-notebook-redesign.md | 2→6 lines | ~116 |
+| 09:48 | Created client/app/pages/notebooks/cellStatus.js | — | ~1869 |
+| 09:52 | Created client/app/pages/notebooks/notebook.less | — | ~7794 |
+| 09:53 | Created client/app/pages/notebooks/icons.jsx | — | ~1083 |
+| 09:54 | Created client/app/pages/notebooks/NotebookBar.jsx | — | ~4716 |
+| 09:55 | Created client/app/pages/notebooks/NotebookSidebar.jsx | — | ~4094 |
+| 09:55 | Created client/app/pages/notebooks/AddCells.jsx | — | ~1974 |
+| 09:58 | Created client/app/pages/notebooks/NotebookCell.jsx | — | ~10853 |
+| 09:59 | Created client/app/pages/notebooks/TextCell.jsx | — | ~1606 |
+| 10:00 | Created client/app/pages/notebooks/Notebook.jsx | — | ~5470 |
+| 10:01 | Created client/app/pages/notebooks/NotebookReport.jsx | — | ~2170 |
+
+## Session: 2026-12-02 12:07
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-02 12:22
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-02 18:35
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 18:41 | Created client/app/pages/notebooks/cellStatus.test.js | — | ~2288 |
+| 18:42 | Created client/app/pages/notebooks/NotebookCell.test.js | — | ~6421 |
+| 18:44 | Created client/app/pages/notebooks/Notebook.test.js | — | ~3644 |
+| 18:46 | Created client/app/pages/notebooks/PublicNotebook.test.js | — | ~1044 |
+| 18:46 | Edited client/app/pages/notebooks/NotebookCell.test.js | 2→3 lines | ~24 |
+| 18:50 | Edited scripts/ui-eval/ui_eval.py | 3→8 lines | ~131 |
+| 18:51 | Created plan/mocks/notebooks/CellStates.dc.html | — | ~3431 |
+
+## Session: 2026-12-02 18:53
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 19:40 | Edited client/app/pages/notebooks/Notebook.test.js | expanded (+18 lines) | ~216 |
+| 09:07 | Created client/app/pages/data-sources/SparkSource.jsx | — | ~3684 |
+| 09:49 | Created scripts/ui-eval/specs/compute.json | — | ~305 |
+| 09:49 | Created client/app/pages/data-sources/SparkSource.test.js | — | ~638 |
+
+## Session: 2026-12-03 12:15
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-03 12:37
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+
+## Session: 2026-12-03 16:05
+
+| Time | Action | File(s) | Outcome | ~Tokens |
+|------|--------|---------|---------|--------|
+| 16:06 | Edited tests/notebooks/test_python_cells.py | modified test_sql_over_a_cluster_cells_frame_is_kept_under_the_cluster() | ~484 |
+| 16:06 | Edited tests/tasks/test_notebook_cells.py | modified test_a_run_lost_to_a_failed_write_is_failed_not_left_running() | ~390 |
+| 16:32 | Edited client/app/pages/notebooks/Notebook.test.js | modified Traceback() | ~408 |

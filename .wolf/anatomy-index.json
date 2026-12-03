@@ -1,13 +1,13 @@
 {
   "version": 1,
   "meta": {
-    "lastScanned": "2026-11-14T13:33:40.478Z",
-    "fileCount": 759,
+    "lastScanned": "2026-12-03T21:32:54.731Z",
+    "fileCount": 798,
     "hits": 0,
     "misses": 0,
-    "renderedHash": "c69a2e1e69e86001ab64438ac3c55b0af5f21d97badea1793a6a798e8b42ae34",
-    "storeUpdatedAt": "2026-11-14T13:33:40.497Z",
-    "rootHash": "96f35ab793372b6f"
+    "renderedHash": "162846db007517ce7a492468228efc408e6041bc1320d793802b27982e4e20e7",
+    "storeUpdatedAt": "2026-12-03T21:32:54.746Z",
+    "rootHash": "ead94bae0efa9204"
   },
   "files": {
     ".ci/compose.ci.yaml": {
@@ -7540,45 +7540,71 @@
       "importance": 0.2908
     },
     "client/app/pages/admin/Jobs.jsx": {
-      "description": "queueCounters",
-      "tokens": 1151,
-      "hash": "4c6a54f675b98980",
-      "size": 4027,
-      "mtimeMs": 1790735222501.2693,
-      "updatedAt": "2026-10-05T22:00:00.163Z",
-      "source": "scan",
+      "description": "The queue rows from RQ's own read: workers per queue counted from the worker list, worker-only queue",
+      "tokens": 3379,
+      "hash": "2c53199fea164a46",
+      "size": 11840,
+      "mtimeMs": 1796029558041.0217,
+      "updatedAt": "2026-11-30T09:05:58.214Z",
+      "source": "hook",
       "symbols": [
         {
+          "name": "plural",
+          "kind": "fn",
+          "startLine": 57,
+          "endLine": 60,
+          "tokens": 30
+        },
+        {
+          "name": "seconds",
+          "kind": "fn",
+          "startLine": 61,
+          "endLine": 69,
+          "tokens": 93
+        },
+        {
+          "name": "queuesFrom",
+          "kind": "fn",
+          "startLine": 70,
+          "endLine": 88,
+          "tokens": 182
+        },
+        {
+          "name": "runningJobs",
+          "kind": "fn",
+          "startLine": 89,
+          "endLine": 97,
+          "tokens": 100
+        },
+        {
+          "name": "JobTitle",
+          "kind": "fn",
+          "startLine": 98,
+          "endLine": 136,
+          "tokens": 309
+        },
+        {
+          "name": "RunningNow",
+          "kind": "fn",
+          "startLine": 137,
+          "endLine": 184,
+          "tokens": 505
+        },
+        {
+          "name": "Workers",
+          "kind": "fn",
+          "startLine": 185,
+          "endLine": 232,
+          "tokens": 629
+        },
+        {
           "name": "Jobs",
-          "kind": "class",
-          "startLine": 15,
-          "endLine": 127,
-          "tokens": 995
-        },
-        {
-          "name": "Jobs.componentDidMount",
-          "kind": "method",
-          "startLine": 29,
-          "endLine": 32,
-          "tokens": 29
-        },
-        {
-          "name": "Jobs.componentWillUnmount",
-          "kind": "method",
-          "startLine": 34,
-          "endLine": 39,
-          "tokens": 52
-        },
-        {
-          "name": "Jobs.render",
-          "kind": "method",
-          "startLine": 79,
-          "endLine": 126,
-          "tokens": 548
+          "kind": "fn",
+          "startLine": 233,
+          "endLine": 306,
+          "tokens": 788
         }
-      ],
-      "symbolSource": "ts",
-      "importance": 0.1572
+      ]
     },
     "client/app/pages/admin/OutdatedQueries.jsx": {
       "description": "OutdatedQueriesPage",
@@ -7622,60 +7648,94 @@
       "importance": 0.1572
     },
     "client/app/pages/admin/overview/Overview.jsx": {
-      "description": "REFRESH_MS — uses useState, useRef, useCallback, useEffect",
-      "tokens": 2257,
-      "hash": "cac325c823b21009",
-      "size": 7906,
-      "mtimeMs": 1791029307039.9753,
-      "updatedAt": "2026-10-05T22:00:00.164Z",
-      "source": "scan",
+      "description": "The rows of the headroom card, each a figure against what it runs out at.",
+      "tokens": 3683,
+      "hash": "baabdd78df6bfd41",
+      "size": 12896,
+      "mtimeMs": 1795953056884.624,
+      "updatedAt": "2026-11-29T11:50:57.085Z",
+      "source": "hook",
       "symbols": [
         {
-          "name": "Meter",
+          "name": "memoryRow",
           "kind": "fn",
-          "startLine": 30,
-          "endLine": 46,
-          "tokens": 190
+          "startLine": 58,
+          "endLine": 69,
+          "tokens": 93
         },
         {
-          "name": "Panel",
+          "name": "headroomRows",
           "kind": "fn",
-          "startLine": 57,
-          "endLine": 68,
-          "tokens": 95
+          "startLine": 70,
+          "endLine": 104,
+          "tokens": 314
         },
         {
-          "name": "TopUsers",
+          "name": "stateOf",
           "kind": "fn",
-          "startLine": 80,
-          "endLine": 98,
-          "tokens": 192
+          "startLine": 105,
+          "endLine": 115,
+          "tokens": 103
+        },
+        {
+          "name": "summaryOf",
+          "kind": "fn",
+          "startLine": 116,
+          "endLine": 133,
+          "tokens": 221
+        },
+        {
+          "name": "AttentionLink",
+          "kind": "fn",
+          "startLine": 134,
+          "endLine": 143,
+          "tokens": 115
+        },
+        {
+          "name": "Summary",
+          "kind": "fn",
+          "startLine": 144,
+          "endLine": 175,
+          "tokens": 355
+        },
+        {
+          "name": "Headroom",
+          "kind": "fn",
+          "startLine": 176,
+          "endLine": 209,
+          "tokens": 390
+        },
+        {
+          "name": "Storage",
+          "kind": "fn",
+          "startLine": 210,
+          "endLine": 247,
+          "tokens": 407
+        },
+        {
+          "name": "LastHour",
+          "kind": "fn",
+          "startLine": 248,
+          "endLine": 302,
+          "tokens": 640
         },
         {
           "name": "Overview",
           "kind": "fn",
-          "startLine": 107,
-          "endLine": 232,
-          "tokens": 1266
+          "startLine": 303,
+          "endLine": 355,
+          "tokens": 533
         }
-      ],
-      "symbolSource": "ts",
-      "imports": [
-        "client/app/pages/admin/overview/pressure.js",
-        "client/app/pages/admin/overview/overview.less"
-      ],
-      "importance": 0.2908,
-      "skeleton": "function Meter({ label, detail, used, limit }) {\nfunction Panel({ title, note, children, actions, className }) {\nfunction TopUsers({ rows, windowMinutes }) {\nexport default function Overview({ onError }) {"
+      ]
     },
     "client/app/pages/admin/overview/overview.less": {
-      "description": "Styles: 26 rules, 2 media queries",
-      "tokens": 1346,
-      "hash": "df012724b38de588",
-      "size": 5045,
-      "mtimeMs": 1790026172994.1304,
-      "updatedAt": "2026-10-05T22:00:00.164Z",
-      "source": "scan",
-      "importance": 0.2808
+      "description": "Styles: 9 rules",
+      "tokens": 454,
+      "hash": "6ee7d3ba74e315e8",
+      "size": 1699,
+      "mtimeMs": 1795953078420.3267,
+      "updatedAt": "2026-11-29T11:51:18.598Z",
+      "source": "hook"
     },
     "client/app/pages/admin/overview/pressure.js": {
       "description": "Nothing to measure against -- Redis with no maxmemory, say.",
@@ -10067,48 +10127,85 @@
       "importance": 0.1572
     },
     "client/app/pages/data-sources/EditDataSource.jsx": {
-      "description": "DESCRIPTION_FIELD",
-      "tokens": 2133,
-      "hash": "ab324b7d67dbb90b",
-      "size": 7463,
-      "mtimeMs": 1791111607430.5317,
-      "updatedAt": "2026-10-05T22:00:00.180Z",
-      "source": "scan",
+      "description": "The form's values, parted into the connection's own settings and the",
+      "tokens": 5597,
+      "hash": "6ea59c2d9a86d195",
+      "size": 19591,
+      "mtimeMs": 1795977468565.765,
+      "updatedAt": "2026-11-29T18:37:49.001Z",
+      "source": "hook",
       "symbols": [
         {
           "name": "DESCRIPTION_FIELD",
           "kind": "fn",
-          "startLine": 18,
-          "endLine": 40,
-          "tokens": 251
+          "startLine": 39,
+          "endLine": 71,
+          "tokens": 274
         },
         {
-          "name": "QUEUE_FIELDS",
+          "name": "toShown",
           "kind": "fn",
-          "startLine": 41,
-          "endLine": 70,
-          "tokens": 306
+          "startLine": 72,
+          "endLine": 78,
+          "tokens": 58
         },
         {
-          "name": "hasOwnQueue",
+          "name": "toStored",
           "kind": "fn",
-          "startLine": 71,
-          "endLine": 76,
-          "tokens": 48
+          "startLine": 79,
+          "endLine": 89,
+          "tokens": 103
+        },
+        {
+          "name": "splitLimits",
+          "kind": "fn",
+          "startLine": 90,
+          "endLine": 120,
+          "tokens": 354
+        },
+        {
+          "name": "initialSettings",
+          "kind": "fn",
+          "startLine": 121,
+          "endLine": 140,
+          "tokens": 281
+        },
+        {
+          "name": "settingsToSave",
+          "kind": "fn",
+          "startLine": 141,
+          "endLine": 161,
+          "tokens": 196
+        },
+        {
+          "name": "useActiveSection",
+          "kind": "fn",
+          "startLine": 162,
+          "endLine": 191,
+          "tokens": 274
+        },
+        {
+          "name": "SectionNav",
+          "kind": "fn",
+          "startLine": 192,
+          "endLine": 223,
+          "tokens": 292
+        },
+        {
+          "name": "DataSourceLayout",
+          "kind": "fn",
+          "startLine": 224,
+          "endLine": 360,
+          "tokens": 1455
         },
         {
           "name": "EditDataSource",
           "kind": "class",
-          "startLine": 77,
-          "endLine": 213,
-          "tokens": 1305
+          "startLine": 361,
+          "endLine": 561,
+          "tokens": 1823
         }
-      ],
-      "symbolSource": "regex",
-      "imports": [
-        "client/app/pages/data-sources/UploadedFilesPanel.jsx"
-      ],
-      "importance": 0.1572
+      ]
     },
     "client/app/pages/data-sources/UploadedFilesPanel.jsx": {
       "description": "formatSize — renders modal",
@@ -13587,222 +13684,222 @@
     },
     "sqldesk/mcp/__init__.py": {
       "description": "McpError: note_write, take_write_note",
-      "tokens": 36293,
-      "hash": "5f7bcaba2c814ae9",
-      "size": 127035,
-      "mtimeMs": 1793286029796.244,
-      "updatedAt": "2026-10-29T15:00:29.959Z",
+      "tokens": 36927,
+      "hash": "914a03e800354871",
+      "size": 129253,
+      "mtimeMs": 1795864564353.5144,
+      "updatedAt": "2026-11-28T11:16:04.520Z",
       "source": "hook",
       "symbols": [
         {
           "name": "McpError",
           "kind": "class",
-          "startLine": 264,
-          "endLine": 297,
+          "startLine": 265,
+          "endLine": 298,
           "tokens": 368
         },
         {
           "name": "note_write",
           "kind": "fn",
-          "startLine": 298,
-          "endLine": 302,
+          "startLine": 299,
+          "endLine": 303,
           "tokens": 36
         },
         {
           "name": "take_write_note",
           "kind": "fn",
-          "startLine": 303,
-          "endLine": 322,
+          "startLine": 304,
+          "endLine": 323,
           "tokens": 124
         },
         {
           "name": "_writes_today",
           "kind": "fn",
-          "startLine": 323,
-          "endLine": 337,
+          "startLine": 324,
+          "endLine": 338,
           "tokens": 153
         },
         {
           "name": "_within_the_daily_cap",
           "kind": "fn",
-          "startLine": 338,
-          "endLine": 359,
+          "startLine": 339,
+          "endLine": 360,
           "tokens": 255
         },
         {
           "name": "time_budget",
           "kind": "fn",
-          "startLine": 360,
-          "endLine": 367,
+          "startLine": 361,
+          "endLine": 368,
           "tokens": 41
         },
         {
           "name": "_readable_sources",
           "kind": "fn",
-          "startLine": 368,
-          "endLine": 384,
+          "startLine": 369,
+          "endLine": 385,
           "tokens": 199
         },
         {
           "name": "_resolve_source",
           "kind": "fn",
-          "startLine": 385,
-          "endLine": 405,
+          "startLine": 386,
+          "endLine": 406,
           "tokens": 216
         },
         {
           "name": "_runnable_source",
           "kind": "fn",
-          "startLine": 406,
-          "endLine": 428,
+          "startLine": 407,
+          "endLine": 429,
           "tokens": 262
         },
         {
           "name": "_text",
           "kind": "fn",
-          "startLine": 429,
-          "endLine": 451,
+          "startLine": 430,
+          "endLine": 452,
           "tokens": 293
         },
         {
           "name": "_terms",
           "kind": "fn",
-          "startLine": 452,
-          "endLine": 455,
+          "startLine": 453,
+          "endLine": 456,
           "tokens": 31
         },
         {
           "name": "_sql_argument",
           "kind": "fn",
-          "startLine": 456,
-          "endLine": 543,
+          "startLine": 457,
+          "endLine": 544,
           "tokens": 635
         },
         {
           "name": "_write_keyword",
           "kind": "fn",
-          "startLine": 544,
-          "endLine": 557,
+          "startLine": 545,
+          "endLine": 558,
           "tokens": 160
         },
         {
           "name": "_mongodb_writes",
           "kind": "fn",
-          "startLine": 558,
-          "endLine": 585,
+          "startLine": 559,
+          "endLine": 586,
           "tokens": 261
         },
         {
           "name": "_http_writes",
           "kind": "fn",
-          "startLine": 586,
-          "endLine": 608,
+          "startLine": 587,
+          "endLine": 609,
           "tokens": 232
         },
         {
           "name": "_capped",
           "kind": "fn",
-          "startLine": 609,
-          "endLine": 647,
+          "startLine": 610,
+          "endLine": 648,
           "tokens": 383
         },
         {
           "name": "_language",
           "kind": "fn",
-          "startLine": 648,
-          "endLine": 660,
+          "startLine": 649,
+          "endLine": 661,
           "tokens": 160
         },
         {
           "name": "_not_sql_here",
           "kind": "fn",
-          "startLine": 661,
-          "endLine": 678,
+          "startLine": 662,
+          "endLine": 679,
           "tokens": 204
         },
         {
           "name": "_by_language",
           "kind": "fn",
-          "startLine": 679,
-          "endLine": 705,
+          "startLine": 680,
+          "endLine": 706,
           "tokens": 339
         },
         {
           "name": "_why_not_a_read",
           "kind": "fn",
-          "startLine": 706,
-          "endLine": 773,
+          "startLine": 707,
+          "endLine": 774,
           "tokens": 818
         },
         {
           "name": "tool_find_context",
           "kind": "fn",
-          "startLine": 774,
-          "endLine": 819,
+          "startLine": 775,
+          "endLine": 820,
           "tokens": 658
         },
         {
           "name": "_staleness_lines",
           "kind": "fn",
-          "startLine": 820,
-          "endLine": 856,
+          "startLine": 821,
+          "endLine": 857,
           "tokens": 419
         },
         {
           "name": "_measure_lines",
           "kind": "fn",
-          "startLine": 857,
-          "endLine": 868,
+          "startLine": 858,
+          "endLine": 869,
           "tokens": 148
         },
         {
           "name": "tool_find_measures",
           "kind": "fn",
-          "startLine": 869,
-          "endLine": 938,
+          "startLine": 870,
+          "endLine": 939,
           "tokens": 870
         },
         {
           "name": "tool_expand_table",
           "kind": "fn",
-          "startLine": 939,
-          "endLine": 987,
+          "startLine": 940,
+          "endLine": 988,
           "tokens": 652
         },
         {
           "name": "tool_list_data_sources",
           "kind": "fn",
-          "startLine": 988,
-          "endLine": 1008,
+          "startLine": 989,
+          "endLine": 1009,
           "tokens": 237
         },
         {
           "name": "tool_check_sql",
           "kind": "fn",
-          "startLine": 1009,
-          "endLine": 1065,
+          "startLine": 1010,
+          "endLine": 1066,
           "tokens": 617
         },
         {
           "name": "_options_for_described",
           "kind": "fn",
-          "startLine": 1066,
-          "endLine": 1085,
+          "startLine": 1067,
+          "endLine": 1086,
           "tokens": 210
         },
         {
           "name": "_grouped_by_query",
           "kind": "fn",
-          "startLine": 1086,
-          "endLine": 1096,
+          "startLine": 1087,
+          "endLine": 1097,
           "tokens": 136
         },
         {
           "name": "_representative",
           "kind": "fn",
-          "startLine": 1097,
-          "endLine": 3050,
-          "tokens": 24117
+          "startLine": 1098,
+          "endLine": 3077,
+          "tokens": 24722
         }
       ]
     },
@@ -17099,82 +17196,117 @@
     },
     "tests/notebooks/test_python_cells.py": {
       "description": "wires: columns, session_for, detach, ship + 15 more",
-      "tokens": 5839,
-      "hash": "05d817e076e86901",
-      "size": 20435,
-      "mtimeMs": 1793368147270.795,
-      "updatedAt": "2026-10-30T13:49:07.401Z",
+      "tokens": 12370,
+      "hash": "8c67cfc3f86bf226",
+      "size": 43293,
+      "mtimeMs": 1796332016219.223,
+      "updatedAt": "2026-12-03T21:06:56.397Z",
       "source": "hook",
       "symbols": [
         {
           "name": "columns",
           "kind": "fn",
-          "startLine": 38,
-          "endLine": 41,
+          "startLine": 39,
+          "endLine": 42,
           "tokens": 32
         },
         {
           "name": "Stand_in",
           "kind": "class",
-          "startLine": 42,
-          "endLine": 85,
-          "tokens": 455
+          "startLine": 43,
+          "endLine": 88,
+          "tokens": 474
         },
         {
           "name": "PythonCellTestCase",
           "kind": "class",
-          "startLine": 86,
+          "startLine": 89,
           "endLine": 148,
-          "tokens": 720
+          "tokens": 699
         },
         {
           "name": "TestWhatIsShipped",
           "kind": "class",
           "startLine": 149,
-          "endLine": 195,
-          "tokens": 614
+          "endLine": 208,
+          "tokens": 822
         },
         {
           "name": "TestWhatComesBack",
           "kind": "class",
-          "startLine": 196,
-          "endLine": 273,
-          "tokens": 1052
+          "startLine": 209,
+          "endLine": 380,
+          "tokens": 2363
+        },
+        {
+          "name": "TestWhereAResultsPermissionComesFrom",
+          "kind": "class",
+          "startLine": 381,
+          "endLine": 412,
+          "tokens": 396
         },
         {
           "name": "TestWhenTheSessionIsGone",
           "kind": "class",
-          "startLine": 274,
-          "endLine": 307,
+          "startLine": 413,
+          "endLine": 446,
           "tokens": 458
         },
         {
           "name": "TestWhatAPythonCellCannotDo",
           "kind": "class",
-          "startLine": 308,
-          "endLine": 339,
-          "tokens": 403
+          "startLine": 447,
+          "endLine": 477,
+          "tokens": 398
         },
         {
           "name": "TestAgainstTheRealInterpreter",
           "kind": "class",
-          "startLine": 340,
-          "endLine": 464,
-          "tokens": 1552
+          "startLine": 478,
+          "endLine": 638,
+          "tokens": 2075
         },
         {
           "name": "_as_werkzeug",
           "kind": "fn",
-          "startLine": 465,
-          "endLine": 475,
+          "startLine": 639,
+          "endLine": 649,
           "tokens": 88
         },
         {
           "name": "_LikeRequests",
           "kind": "class",
-          "startLine": 476,
-          "endLine": 486,
+          "startLine": 650,
+          "endLine": 661,
           "tokens": 90
+        },
+        {
+          "name": "TestWhatTheCellPrinted",
+          "kind": "class",
+          "startLine": 662,
+          "endLine": 752,
+          "tokens": 1186
+        },
+        {
+          "name": "TestWhetherTheInterpreterReachesACluster",
+          "kind": "class",
+          "startLine": 753,
+          "endLine": 837,
+          "tokens": 1103
+        },
+        {
+          "name": "TestACellThatEndsOnAChart",
+          "kind": "class",
+          "startLine": 838,
+          "endLine": 940,
+          "tokens": 1209
+        },
+        {
+          "name": "TestAPythonCellHoldingSql",
+          "kind": "class",
+          "startLine": 941,
+          "endLine": 987,
+          "tokens": 580
         }
       ]
     },
@@ -17408,41 +17540,62 @@
       ]
     },
     "tests/tasks/test_notebook_cells.py": {
-      "description": "CellJobTestCase: setUp, a_cell, test_a_sql_cell_takes_a_slot_and_gives_it_back, note + 8 more",
-      "tokens": 1710,
-      "hash": "73c15b0c658d1cc5",
-      "size": 5985,
-      "mtimeMs": 1793370858129.6567,
-      "updatedAt": "2026-10-30T14:34:18.266Z",
+      "description": "CellJobTestCase: setUp, a_limited_source, a_cell, test_a_sql_cell_draws_on_the_notebook_share + 21 m",
+      "tokens": 5480,
+      "hash": "8ba11478ad1c41f1",
+      "size": 19180,
+      "mtimeMs": 1796332016651.0532,
+      "updatedAt": "2026-12-03T21:06:56.819Z",
       "source": "hook",
       "symbols": [
         {
           "name": "CellJobTestCase",
           "kind": "class",
-          "startLine": 22,
-          "endLine": 44,
-          "tokens": 240
+          "startLine": 23,
+          "endLine": 62,
+          "tokens": 400
         },
         {
           "name": "TestThePoolSlot",
           "kind": "class",
-          "startLine": 45,
-          "endLine": 109,
-          "tokens": 754
+          "startLine": 63,
+          "endLine": 188,
+          "tokens": 1476
         },
         {
           "name": "TestWhatTheJobReports",
           "kind": "class",
-          "startLine": 110,
-          "endLine": 154,
-          "tokens": 494
+          "startLine": 189,
+          "endLine": 263,
+          "tokens": 874
         },
         {
           "name": "_ok",
           "kind": "fn",
-          "startLine": 155,
-          "endLine": 159,
-          "tokens": 31
+          "startLine": 264,
+          "endLine": 269,
+          "tokens": 32
+        },
+        {
+          "name": "TestRunningTheWholeNotebook",
+          "kind": "class",
+          "startLine": 270,
+          "endLine": 383,
+          "tokens": 1255
+        },
+        {
+          "name": "TestStartingTheNotebooksThatAreDue",
+          "kind": "class",
+          "startLine": 384,
+          "endLine": 460,
+          "tokens": 782
+        },
+        {
+          "name": "TestBackingOffAFailingNotebook",
+          "kind": "class",
+          "startLine": 461,
+          "endLine": 504,
+          "tokens": 458
         }
       ]
     },
@@ -17456,164 +17609,192 @@
       "source": "hook"
     },
     "client/app/pages/notebooks/NotebookCell.jsx": {
-      "description": "EARLIER_CELLS",
-      "tokens": 12595,
-      "hash": "445a57f560c93661",
-      "size": 44089,
-      "mtimeMs": 1793754759726.8506,
-      "updatedAt": "2026-11-04T01:12:39.924Z",
+      "description": "KIND_LABEL",
+      "tokens": 10853,
+      "hash": "c44872e8691620b0",
+      "size": 38001,
+      "mtimeMs": 1796223532793.053,
+      "updatedAt": "2026-12-02T14:58:52.966Z",
       "source": "hook",
       "symbols": [
         {
           "name": "NotebookCell",
           "kind": "fn",
-          "startLine": 66,
-          "endLine": 489,
-          "tokens": 4482
+          "startLine": 73,
+          "endLine": 465,
+          "tokens": 3878
         },
         {
-          "name": "RunsOn",
+          "name": "prepareEditor",
           "kind": "fn",
-          "startLine": 490,
-          "endLine": 579,
-          "tokens": 955
+          "startLine": 466,
+          "endLine": 471,
+          "tokens": 52
         },
         {
-          "name": "describeWhatItRunsOn",
+          "name": "kindLabel",
           "kind": "fn",
-          "startLine": 580,
-          "endLine": 604,
-          "tokens": 312
-        },
-        {
-          "name": "CellTitle",
-          "kind": "fn",
-          "startLine": 605,
-          "endLine": 641,
-          "tokens": 362
+          "startLine": 472,
+          "endLine": 484,
+          "tokens": 131
         },
         {
           "name": "CellHandle",
           "kind": "fn",
-          "startLine": 642,
-          "endLine": 743,
-          "tokens": 1057
+          "startLine": 485,
+          "endLine": 568,
+          "tokens": 726
         },
         {
-          "name": "AvailableToRead",
+          "name": "queryableSources",
           "kind": "fn",
-          "startLine": 744,
-          "endLine": 780,
-          "tokens": 299
+          "startLine": 569,
+          "endLine": 572,
+          "tokens": 36
         },
         {
-          "name": "summarise",
+          "name": "CellSource",
           "kind": "fn",
-          "startLine": 781,
-          "endLine": 804,
-          "tokens": 187
+          "startLine": 573,
+          "endLine": 634,
+          "tokens": 562
+        },
+        {
+          "name": "runsOn",
+          "kind": "fn",
+          "startLine": 635,
+          "endLine": 649,
+          "tokens": 139
+        },
+        {
+          "name": "CellMeta",
+          "kind": "fn",
+          "startLine": 650,
+          "endLine": 691,
+          "tokens": 409
+        },
+        {
+          "name": "Notice",
+          "kind": "fn",
+          "startLine": 692,
+          "endLine": 728,
+          "tokens": 296
+        },
+        {
+          "name": "splitError",
+          "kind": "fn",
+          "startLine": 729,
+          "endLine": 751,
+          "tokens": 223
+        },
+        {
+          "name": "FailedBlock",
+          "kind": "fn",
+          "startLine": 752,
+          "endLine": 776,
+          "tokens": 264
+        },
+        {
+          "name": "numberFormatterFor",
+          "kind": "fn",
+          "startLine": 777,
+          "endLine": 786,
+          "tokens": 76
+        },
+        {
+          "name": "formatterFor",
+          "kind": "fn",
+          "startLine": 787,
+          "endLine": 797,
+          "tokens": 99
+        },
+        {
+          "name": "ResultTable",
+          "kind": "fn",
+          "startLine": 798,
+          "endLine": 850,
+          "tokens": 407
+        },
+        {
+          "name": "describeChart",
+          "kind": "fn",
+          "startLine": 851,
+          "endLine": 869,
+          "tokens": 190
+        },
+        {
+          "name": "rowsSentence",
+          "kind": "fn",
+          "startLine": 870,
+          "endLine": 878,
+          "tokens": 116
         },
         {
           "name": "CellOutput",
           "kind": "fn",
-          "startLine": 805,
-          "endLine": 1018,
-          "tokens": 2320
+          "startLine": 879,
+          "endLine": 1078,
+          "tokens": 1702
         },
         {
-          "name": "elapsedLabel",
+          "name": "Printed",
           "kind": "fn",
-          "startLine": 1019,
-          "endLine": 1030,
-          "tokens": 97
-        },
-        {
-          "name": "RunningFor",
-          "kind": "fn",
-          "startLine": 1031,
-          "endLine": 1071,
-          "tokens": 423
+          "startLine": 1079,
+          "endLine": 1098,
+          "tokens": 187
         },
         {
           "name": "useDragHeight",
           "kind": "fn",
-          "startLine": 1072,
-          "endLine": 1107,
-          "tokens": 296
+          "startLine": 1099,
+          "endLine": 1138,
+          "tokens": 328
         },
         {
-          "name": "DragStrip",
+          "name": "Pane",
           "kind": "fn",
-          "startLine": 1108,
-          "endLine": 1134,
-          "tokens": 214
-        },
-        {
-          "name": "ResizablePane",
-          "kind": "fn",
-          "startLine": 1135,
-          "endLine": 1173,
-          "tokens": 380
-        },
-        {
-          "name": "TableResizeHandle",
-          "kind": "fn",
-          "startLine": 1174,
-          "endLine": 1222,
-          "tokens": 333
+          "startLine": 1139,
+          "endLine": 1179,
+          "tokens": 291
         }
       ]
     },
     "client/app/pages/notebooks/Notebook.jsx": {
       "description": "NotebookPage",
-      "tokens": 3690,
-      "hash": "7ff0a6cdef50f96d",
-      "size": 12928,
-      "mtimeMs": 1793445535676.2817,
-      "updatedAt": "2026-10-31T11:18:55.813Z",
+      "tokens": 5470,
+      "hash": "50f8a4ab9b8bb50e",
+      "size": 19144,
+      "mtimeMs": 1796223635485.3638,
+      "updatedAt": "2026-12-02T15:00:35.648Z",
       "source": "hook",
       "symbols": [
         {
           "name": "NotebookPage",
           "kind": "fn",
-          "startLine": 37,
-          "endLine": 249,
-          "tokens": 2147
+          "startLine": 41,
+          "endLine": 481,
+          "tokens": 4348
         },
         {
-          "name": "NotebookContents",
+          "name": "EmptyNotebook",
           "kind": "fn",
-          "startLine": 250,
-          "endLine": 294,
-          "tokens": 432
+          "startLine": 482,
+          "endLine": 502,
+          "tokens": 234
+        },
+        {
+          "name": "scrollToCell",
+          "kind": "fn",
+          "startLine": 503,
+          "endLine": 528,
+          "tokens": 262
         },
         {
           "name": "countOf",
           "kind": "fn",
-          "startLine": 295,
-          "endLine": 300,
-          "tokens": 60
-        },
-        {
-          "name": "plural",
-          "kind": "fn",
-          "startLine": 301,
-          "endLine": 304,
-          "tokens": 22
-        },
-        {
-          "name": "NotebookSize",
-          "kind": "fn",
-          "startLine": 305,
-          "endLine": 336,
-          "tokens": 283
-        },
-        {
-          "name": "InterpreterState",
-          "kind": "fn",
-          "startLine": 337,
-          "endLine": 372,
-          "tokens": 304
+          "startLine": 529,
+          "endLine": 538,
+          "tokens": 78
         }
       ]
     },
@@ -17636,61 +17817,96 @@
       ]
     },
     "client/app/pages/notebooks/notebook.less": {
-      "description": "Styles: 48 rules",
-      "tokens": 6054,
-      "hash": "b2e1b58583146168",
-      "size": 22701,
-      "mtimeMs": 1793754792886.2031,
-      "updatedAt": "2026-11-04T01:13:13.059Z",
+      "description": "Styles: 69 rules",
+      "tokens": 7794,
+      "hash": "8380281e29744d5c",
+      "size": 29224,
+      "mtimeMs": 1796223159243.8281,
+      "updatedAt": "2026-12-02T14:52:39.410Z",
       "source": "hook"
     },
     "client/app/pages/notebooks/NotebookCell.test.js": {
-      "description": "Notebook: aCell, mount",
-      "tokens": 1778,
-      "hash": "1615cdf776e386d1",
-      "size": 6220,
-      "mtimeMs": 1793371559308.9553,
-      "updatedAt": "2026-10-30T14:45:59.439Z",
+      "description": "MockReact: MockEditor, MockRenderer, aCell, open",
+      "tokens": 6472,
+      "hash": "61a086d237c85786",
+      "size": 22657,
+      "mtimeMs": 1796255200071.6875,
+      "updatedAt": "2026-12-02T23:46:40.252Z",
       "source": "hook",
       "symbols": [
         {
           "name": "aCell",
           "kind": "fn",
-          "startLine": 29,
-          "endLine": 46,
-          "tokens": 86
-        },
-        {
-          "name": "mount",
-          "kind": "fn",
-          "startLine": 47,
-          "endLine": 187,
-          "tokens": 1348
-        }
-      ]
-    },
-    "client/app/pages/notebooks/Notebook.test.js": {
-      "description": "Notebook: fixture, open",
-      "tokens": 1074,
-      "hash": "517bb2f463c005a6",
-      "size": 3756,
-      "mtimeMs": 1793371624007.7637,
-      "updatedAt": "2026-10-30T14:47:04.144Z",
-      "source": "hook",
-      "symbols": [
-        {
-          "name": "fixture",
-          "kind": "fn",
-          "startLine": 17,
-          "endLine": 28,
-          "tokens": 84
+          "startLine": 53,
+          "endLine": 77,
+          "tokens": 136
         },
         {
           "name": "open",
           "kind": "fn",
-          "startLine": 29,
-          "endLine": 104,
-          "tokens": 801
+          "startLine": 78,
+          "endLine": 99,
+          "tokens": 146
+        },
+        {
+          "name": "editorOf",
+          "kind": "fn",
+          "startLine": 100,
+          "endLine": 100,
+          "tokens": 14
+        },
+        {
+          "name": "textOf",
+          "kind": "fn",
+          "startLine": 101,
+          "endLine": 356,
+          "tokens": 3049
+        },
+        {
+          "name": "rowsOf",
+          "kind": "fn",
+          "startLine": 357,
+          "endLine": 605,
+          "tokens": 2548
+        }
+      ]
+    },
+    "client/app/pages/notebooks/Notebook.test.js": {
+      "description": "A factory inside the mock would be an out-of-scope reference, which jest",
+      "tokens": 4574,
+      "hash": "36f7bab6bd60cb21",
+      "size": 16018,
+      "mtimeMs": 1796333574543.4954,
+      "updatedAt": "2026-12-03T21:32:54.730Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "ago",
+          "kind": "fn",
+          "startLine": 45,
+          "endLine": 46,
+          "tokens": 22
+        },
+        {
+          "name": "fixture",
+          "kind": "fn",
+          "startLine": 47,
+          "endLine": 68,
+          "tokens": 228
+        },
+        {
+          "name": "open",
+          "kind": "fn",
+          "startLine": 69,
+          "endLine": 78,
+          "tokens": 62
+        },
+        {
+          "name": "textOf",
+          "kind": "fn",
+          "startLine": 79,
+          "endLine": 422,
+          "tokens": 3726
         }
       ]
     },
@@ -20441,6 +20657,1776 @@
           "tokens": 218
         }
       ]
+    },
+    "sqldesk/costs.py": {
+      "description": "Estimate: unit_for, described, to_dict, from_dict + 7 more",
+      "tokens": 3385,
+      "hash": "4a168f42980fcc73",
+      "size": 11846,
+      "mtimeMs": 1795864563841.0505,
+      "updatedAt": "2026-11-28T11:16:04.019Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "unit_for",
+          "kind": "fn",
+          "startLine": 57,
+          "endLine": 65,
+          "tokens": 86
+        },
+        {
+          "name": "Estimate",
+          "kind": "class",
+          "startLine": 66,
+          "endLine": 101,
+          "tokens": 284
+        },
+        {
+          "name": "describe",
+          "kind": "fn",
+          "startLine": 102,
+          "endLine": 110,
+          "tokens": 103
+        },
+        {
+          "name": "_number",
+          "kind": "fn",
+          "startLine": 111,
+          "endLine": 118,
+          "tokens": 53
+        },
+        {
+          "name": "confirm_above",
+          "kind": "fn",
+          "startLine": 119,
+          "endLine": 132,
+          "tokens": 150
+        },
+        {
+          "name": "cost_per_slot",
+          "kind": "fn",
+          "startLine": 133,
+          "endLine": 139,
+          "tokens": 68
+        },
+        {
+          "name": "weight",
+          "kind": "fn",
+          "startLine": 140,
+          "endLine": 156,
+          "tokens": 170
+        },
+        {
+          "name": "estimate",
+          "kind": "fn",
+          "startLine": 157,
+          "endLine": 181,
+          "tokens": 288
+        },
+        {
+          "name": "_rows_of",
+          "kind": "fn",
+          "startLine": 182,
+          "endLine": 188,
+          "tokens": 49
+        },
+        {
+          "name": "_first_value",
+          "kind": "fn",
+          "startLine": 189,
+          "endLine": 195,
+          "tokens": 37
+        },
+        {
+          "name": "_finite",
+          "kind": "fn",
+          "startLine": 196,
+          "endLine": 203,
+          "tokens": 48
+        },
+        {
+          "name": "_trino_io",
+          "kind": "fn",
+          "startLine": 204,
+          "endLine": 232,
+          "tokens": 325
+        },
+        {
+          "name": "_plan_cost",
+          "kind": "fn",
+          "startLine": 233,
+          "endLine": 255,
+          "tokens": 266
+        },
+        {
+          "name": "_vertica_plan",
+          "kind": "fn",
+          "startLine": 256,
+          "endLine": 276,
+          "tokens": 234
+        },
+        {
+          "name": "_dry_run_bytes",
+          "kind": "fn",
+          "startLine": 277,
+          "endLine": 299,
+          "tokens": 252
+        },
+        {
+          "name": "_signature",
+          "kind": "fn",
+          "startLine": 300,
+          "endLine": 306,
+          "tokens": 94
+        },
+        {
+          "name": "confirmation_token",
+          "kind": "fn",
+          "startLine": 307,
+          "endLine": 319,
+          "tokens": 157
+        },
+        {
+          "name": "confirmed",
+          "kind": "fn",
+          "startLine": 320,
+          "endLine": 325,
+          "tokens": 93
+        }
+      ]
+    },
+    "sqldesk/mcp/cost.py": {
+      "description": "Estimate: over, asks, refusal, question + 3 more",
+      "tokens": 1419,
+      "hash": "e32bb4bf921e68a5",
+      "size": 4964,
+      "mtimeMs": 1795864550426.576,
+      "updatedAt": "2026-11-28T11:15:50.596Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "Estimate",
+          "kind": "class",
+          "startLine": 30,
+          "endLine": 88,
+          "tokens": 717
+        },
+        {
+          "name": "ceiling_for",
+          "kind": "fn",
+          "startLine": 89,
+          "endLine": 98,
+          "tokens": 82
+        },
+        {
+          "name": "estimate",
+          "kind": "fn",
+          "startLine": 99,
+          "endLine": 120,
+          "tokens": 253
+        }
+      ]
+    },
+    "sqldesk/tasks/queries/estimate.py": {
+      "description": "remember, remembered, estimate_query, run",
+      "tokens": 809,
+      "hash": "a127e3b4b14e387b",
+      "size": 2830,
+      "mtimeMs": 1795864892848.2996,
+      "updatedAt": "2026-11-28T11:21:33.018Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "_key",
+          "kind": "fn",
+          "startLine": 25,
+          "endLine": 28,
+          "tokens": 35
+        },
+        {
+          "name": "remember",
+          "kind": "fn",
+          "startLine": 29,
+          "endLine": 37,
+          "tokens": 90
+        },
+        {
+          "name": "remembered",
+          "kind": "fn",
+          "startLine": 38,
+          "endLine": 51,
+          "tokens": 119
+        },
+        {
+          "name": "estimate_query",
+          "kind": "fn",
+          "startLine": 52,
+          "endLine": 81,
+          "tokens": 339
+        }
+      ]
+    },
+    "tests/handlers/test_query_cost.py": {
+      "description": "FinishedJob: setUp, ask, enqueue, test_the_engines_answer_comes_back + 18 more",
+      "tokens": 2263,
+      "hash": "a9083764240b4cce",
+      "size": 7918,
+      "mtimeMs": 1795864989676.5134,
+      "updatedAt": "2026-11-28T11:23:09.849Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "FinishedJob",
+          "kind": "class",
+          "startLine": 17,
+          "endLine": 24,
+          "tokens": 49
+        },
+        {
+          "name": "EstimateTestCase",
+          "kind": "class",
+          "startLine": 25,
+          "endLine": 52,
+          "tokens": 285
+        },
+        {
+          "name": "TestAskingForAnEstimate",
+          "kind": "class",
+          "startLine": 53,
+          "endLine": 101,
+          "tokens": 606
+        },
+        {
+          "name": "TestTheJob",
+          "kind": "class",
+          "startLine": 102,
+          "endLine": 117,
+          "tokens": 280
+        },
+        {
+          "name": "TestWeighingARunInItsPool",
+          "kind": "class",
+          "startLine": 118,
+          "endLine": 139,
+          "tokens": 321
+        },
+        {
+          "name": "TestTheLimitsOnADataSource",
+          "kind": "class",
+          "startLine": 140,
+          "endLine": 182,
+          "tokens": 560
+        }
+      ]
+    },
+    "sqldesk/notebooks/livy.py": {
+      "description": "NoCluster: configured, scala_string, frame_code, result_code + 7 more",
+      "tokens": 3177,
+      "hash": "768c47b3e5e67c48",
+      "size": 11121,
+      "mtimeMs": 1795865743892.343,
+      "updatedAt": "2026-11-28T11:35:44.050Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "NoCluster",
+          "kind": "class",
+          "startLine": 69,
+          "endLine": 72,
+          "tokens": 30
+        },
+        {
+          "name": "Gone",
+          "kind": "class",
+          "startLine": 73,
+          "endLine": 76,
+          "tokens": 26
+        },
+        {
+          "name": "configured",
+          "kind": "fn",
+          "startLine": 77,
+          "endLine": 80,
+          "tokens": 18
+        },
+        {
+          "name": "_column_type",
+          "kind": "fn",
+          "startLine": 81,
+          "endLine": 88,
+          "tokens": 61
+        },
+        {
+          "name": "scala_string",
+          "kind": "fn",
+          "startLine": 89,
+          "endLine": 99,
+          "tokens": 95
+        },
+        {
+          "name": "frame_code",
+          "kind": "fn",
+          "startLine": 100,
+          "endLine": 122,
+          "tokens": 310
+        },
+        {
+          "name": "result_code",
+          "kind": "fn",
+          "startLine": 123,
+          "endLine": 133,
+          "tokens": 124
+        },
+        {
+          "name": "last_frame",
+          "kind": "fn",
+          "startLine": 134,
+          "endLine": 139,
+          "tokens": 54
+        },
+        {
+          "name": "read_result",
+          "kind": "fn",
+          "startLine": 140,
+          "endLine": 160,
+          "tokens": 203
+        },
+        {
+          "name": "Livy",
+          "kind": "class",
+          "startLine": 161,
+          "endLine": 274,
+          "tokens": 1557
+        }
+      ]
+    },
+    "tests/notebooks/test_scala_cells.py": {
+      "description": "StandIn: columns, session_for, detach, run + 25 more",
+      "tokens": 3718,
+      "hash": "19ba84ac6accd5fd",
+      "size": 13013,
+      "mtimeMs": 1795865874642.1128,
+      "updatedAt": "2026-11-28T11:37:54.807Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "columns",
+          "kind": "fn",
+          "startLine": 24,
+          "endLine": 27,
+          "tokens": 32
+        },
+        {
+          "name": "StandIn",
+          "kind": "class",
+          "startLine": 28,
+          "endLine": 54,
+          "tokens": 262
+        },
+        {
+          "name": "printed_result",
+          "kind": "fn",
+          "startLine": 55,
+          "endLine": 60,
+          "tokens": 64
+        },
+        {
+          "name": "ScalaCellTestCase",
+          "kind": "class",
+          "startLine": 61,
+          "endLine": 98,
+          "tokens": 466
+        },
+        {
+          "name": "TestWhatIsSent",
+          "kind": "class",
+          "startLine": 99,
+          "endLine": 130,
+          "tokens": 472
+        },
+        {
+          "name": "TestWhatComesBack",
+          "kind": "class",
+          "startLine": 131,
+          "endLine": 181,
+          "tokens": 651
+        },
+        {
+          "name": "TestWhenItCannotRun",
+          "kind": "class",
+          "startLine": 182,
+          "endLine": 200,
+          "tokens": 270
+        },
+        {
+          "name": "TestReadingWhatLivyPrints",
+          "kind": "class",
+          "startLine": 201,
+          "endLine": 229,
+          "tokens": 338
+        },
+        {
+          "name": "TestTheLivyClient",
+          "kind": "class",
+          "startLine": 230,
+          "endLine": 309,
+          "tokens": 944
+        }
+      ]
+    },
+    "executor/scala/SqldeskScala.scala": {
+      "description": "Where interpreter output goes: the current cell's buffer, else stderr.",
+      "tokens": 1335,
+      "hash": "d7b6ef1bae705a0c",
+      "size": 5006,
+      "mtimeMs": 1795882103123.2769,
+      "updatedAt": "2026-11-28T16:08:23.290Z",
+      "source": "hook"
+    },
+    "executor/scala_session.py": {
+      "description": "ScalaSession: classpath, configured, command, what_failed + 5 more",
+      "tokens": 2996,
+      "hash": "be7f728fc277e4d2",
+      "size": 10485,
+      "mtimeMs": 1795882379374.548,
+      "updatedAt": "2026-11-28T16:12:59.540Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "classpath",
+          "kind": "fn",
+          "startLine": 69,
+          "endLine": 79,
+          "tokens": 118
+        },
+        {
+          "name": "configured",
+          "kind": "fn",
+          "startLine": 80,
+          "endLine": 84,
+          "tokens": 40
+        },
+        {
+          "name": "command",
+          "kind": "fn",
+          "startLine": 85,
+          "endLine": 92,
+          "tokens": 55
+        },
+        {
+          "name": "what_failed",
+          "kind": "fn",
+          "startLine": 93,
+          "endLine": 110,
+          "tokens": 223
+        },
+        {
+          "name": "ScalaSession",
+          "kind": "class",
+          "startLine": 111,
+          "endLine": 257,
+          "tokens": 1779
+        }
+      ]
+    },
+    "Dockerfile.executor-scala": {
+      "description": "The interpreter, with Scala.",
+      "tokens": 716,
+      "hash": "a060a3c71924e865",
+      "size": 2682,
+      "mtimeMs": 1795882427221.8975,
+      "updatedAt": "2026-11-28T16:13:47.394Z",
+      "source": "hook"
+    },
+    "sqldesk/notebooks/scala_connect.py": {
+      "description": "Connect: configured, attached, session_for, detach + 2 more",
+      "tokens": 1442,
+      "hash": "284c5cfb29ba080b",
+      "size": 5048,
+      "mtimeMs": 1795882631263.1877,
+      "updatedAt": "2026-11-28T16:17:11.431Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "configured",
+          "kind": "fn",
+          "startLine": 33,
+          "endLine": 45,
+          "tokens": 106
+        },
+        {
+          "name": "Connect",
+          "kind": "class",
+          "startLine": 46,
+          "endLine": 126,
+          "tokens": 993
+        }
+      ]
+    },
+    "tests/notebooks/test_scala_connect.py": {
+      "description": "Configured: answer, test_the_executors_scala_when_it_has_it, test_livy_when_the_executor_has_no_scal",
+      "tokens": 2477,
+      "hash": "d913871599076704",
+      "size": 8667,
+      "mtimeMs": 1795882846454.3474,
+      "updatedAt": "2026-11-28T16:20:46.620Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "answer",
+          "kind": "fn",
+          "startLine": 19,
+          "endLine": 25,
+          "tokens": 48
+        },
+        {
+          "name": "Configured",
+          "kind": "class",
+          "startLine": 26,
+          "endLine": 43,
+          "tokens": 229
+        },
+        {
+          "name": "TestWhichRunsIt",
+          "kind": "class",
+          "startLine": 44,
+          "endLine": 82,
+          "tokens": 517
+        },
+        {
+          "name": "TestTheRememberedPing",
+          "kind": "class",
+          "startLine": 83,
+          "endLine": 111,
+          "tokens": 388
+        },
+        {
+          "name": "TestTheTalker",
+          "kind": "class",
+          "startLine": 112,
+          "endLine": 177,
+          "tokens": 1110
+        }
+      ]
+    },
+    "sqldesk/usage.py": {
+      "description": "from_trino, number, prices, bytes_read",
+      "tokens": 2191,
+      "hash": "66d4dc947b78a071",
+      "size": 7666,
+      "mtimeMs": 1795892185694.1306,
+      "updatedAt": "2026-11-28T18:56:25.874Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "from_trino",
+          "kind": "fn",
+          "startLine": 48,
+          "endLine": 87,
+          "tokens": 451
+        },
+        {
+          "name": "_number",
+          "kind": "fn",
+          "startLine": 88,
+          "endLine": 95,
+          "tokens": 52
+        },
+        {
+          "name": "prices",
+          "kind": "fn",
+          "startLine": 96,
+          "endLine": 102,
+          "tokens": 94
+        },
+        {
+          "name": "bytes_read",
+          "kind": "fn",
+          "startLine": 103,
+          "endLine": 110,
+          "tokens": 69
+        },
+        {
+          "name": "price",
+          "kind": "fn",
+          "startLine": 111,
+          "endLine": 148,
+          "tokens": 404
+        },
+        {
+          "name": "reported_by",
+          "kind": "fn",
+          "startLine": 149,
+          "endLine": 153,
+          "tokens": 50
+        },
+        {
+          "name": "describe",
+          "kind": "fn",
+          "startLine": 154,
+          "endLine": 178,
+          "tokens": 316
+        },
+        {
+          "name": "_duration",
+          "kind": "fn",
+          "startLine": 179,
+          "endLine": 191,
+          "tokens": 110
+        },
+        {
+          "name": "_size",
+          "kind": "fn",
+          "startLine": 192,
+          "endLine": 198,
+          "tokens": 69
+        },
+        {
+          "name": "_money",
+          "kind": "fn",
+          "startLine": 199,
+          "endLine": 204,
+          "tokens": 57
+        }
+      ]
+    },
+    "examples/stream-demo/demo/generate.py": {
+      "description": "Shop: now, iso, millis, register + 9 more",
+      "tokens": 5575,
+      "hash": "bd1bcb306f327849",
+      "size": 19510,
+      "mtimeMs": 1795902493657.3428,
+      "updatedAt": "2026-11-28T21:48:13.831Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "now",
+          "kind": "fn",
+          "startLine": 109,
+          "endLine": 112,
+          "tokens": 20
+        },
+        {
+          "name": "iso",
+          "kind": "fn",
+          "startLine": 113,
+          "endLine": 116,
+          "tokens": 27
+        },
+        {
+          "name": "millis",
+          "kind": "fn",
+          "startLine": 117,
+          "endLine": 123,
+          "tokens": 42
+        },
+        {
+          "name": "register",
+          "kind": "fn",
+          "startLine": 124,
+          "endLine": 149,
+          "tokens": 310
+        },
+        {
+          "name": "framed",
+          "kind": "fn",
+          "startLine": 150,
+          "endLine": 159,
+          "tokens": 114
+        },
+        {
+          "name": "avro_bytes",
+          "kind": "fn",
+          "startLine": 160,
+          "endLine": 168,
+          "tokens": 62
+        },
+        {
+          "name": "wait_for_kafka",
+          "kind": "fn",
+          "startLine": 169,
+          "endLine": 179,
+          "tokens": 102
+        },
+        {
+          "name": "create_topics",
+          "kind": "fn",
+          "startLine": 180,
+          "endLine": 195,
+          "tokens": 169
+        },
+        {
+          "name": "Shop",
+          "kind": "class",
+          "startLine": 196,
+          "endLine": 397,
+          "tokens": 2654
+        },
+        {
+          "name": "serve_schemas",
+          "kind": "fn",
+          "startLine": 398,
+          "endLine": 415,
+          "tokens": 198
+        },
+        {
+          "name": "main",
+          "kind": "fn",
+          "startLine": 416,
+          "endLine": 470,
+          "tokens": 634
+        }
+      ]
+    },
+    "examples/stream-demo/kubernetes.yaml": {
+      "description": "SQLDesk stream demo on Kubernetes: a Kafka broker with a schema registry,",
+      "tokens": 1280,
+      "hash": "967012ba6c487181",
+      "size": 4478,
+      "mtimeMs": 1795902564018.8352,
+      "updatedAt": "2026-11-28T21:49:24.179Z",
+      "source": "hook"
+    },
+    "examples/stream-demo/README.md": {
+      "description": "Project documentation",
+      "tokens": 1524,
+      "hash": "92db4e7b628f0dd8",
+      "size": 6101,
+      "mtimeMs": 1795902913743.8662,
+      "updatedAt": "2026-11-28T21:55:13.916Z",
+      "source": "hook"
+    },
+    "blog/query-pools.md": {
+      "description": "What other tools do",
+      "tokens": 4290,
+      "hash": "87efae623cbe80c7",
+      "size": 17167,
+      "mtimeMs": 1795906156070.6304,
+      "updatedAt": "2026-11-28T22:49:16.237Z",
+      "source": "hook"
+    },
+    "client/app/components/kit/index.jsx": {
+      "description": "A bar filled to each segment's share of `total`. One segment for a plain",
+      "tokens": 1889,
+      "hash": "9a80bd6106bbb00f",
+      "size": 6613,
+      "mtimeMs": 1795951537477.705,
+      "updatedAt": "2026-11-29T11:25:37.808Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "Card",
+          "kind": "fn",
+          "startLine": 16,
+          "endLine": 38,
+          "tokens": 180
+        },
+        {
+          "name": "StatTile",
+          "kind": "fn",
+          "startLine": 39,
+          "endLine": 61,
+          "tokens": 201
+        },
+        {
+          "name": "Stats",
+          "kind": "fn",
+          "startLine": 62,
+          "endLine": 68,
+          "tokens": 53
+        },
+        {
+          "name": "Chip",
+          "kind": "fn",
+          "startLine": 69,
+          "endLine": 84,
+          "tokens": 148
+        },
+        {
+          "name": "Meter",
+          "kind": "fn",
+          "startLine": 85,
+          "endLine": 118,
+          "tokens": 338
+        },
+        {
+          "name": "AlignedRows",
+          "kind": "fn",
+          "startLine": 119,
+          "endLine": 143,
+          "tokens": 211
+        },
+        {
+          "name": "AlignedRow",
+          "kind": "fn",
+          "startLine": 144,
+          "endLine": 162,
+          "tokens": 176
+        },
+        {
+          "name": "Primary",
+          "kind": "fn",
+          "startLine": 163,
+          "endLine": 175,
+          "tokens": 103
+        },
+        {
+          "name": "KeyValues",
+          "kind": "fn",
+          "startLine": 176,
+          "endLine": 192,
+          "tokens": 106
+        },
+        {
+          "name": "Legend",
+          "kind": "fn",
+          "startLine": 193,
+          "endLine": 220,
+          "tokens": 242
+        }
+      ]
+    },
+    "client/app/components/kit/charts.jsx": {
+      "description": "The top of the y axis: the largest value or limit, rounded up to a whole number, at least 1.",
+      "tokens": 1813,
+      "hash": "98aee0b0e3c54b2e",
+      "size": 6345,
+      "mtimeMs": 1795951538059.3262,
+      "updatedAt": "2026-11-29T11:25:38.221Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "scaleFor",
+          "kind": "fn",
+          "startLine": 13,
+          "endLine": 19,
+          "tokens": 78
+        },
+        {
+          "name": "linePoints",
+          "kind": "fn",
+          "startLine": 20,
+          "endLine": 34,
+          "tokens": 109
+        },
+        {
+          "name": "LineChart",
+          "kind": "fn",
+          "startLine": 35,
+          "endLine": 125,
+          "tokens": 902
+        },
+        {
+          "name": "BarChart",
+          "kind": "fn",
+          "startLine": 126,
+          "endLine": 184,
+          "tokens": 600
+        }
+      ]
+    },
+    "client/app/pages/admin/QueryPools.jsx": {
+      "description": "The last hour as one line per kind of work and one for all of it, plus the minutes with refusals.",
+      "tokens": 3209,
+      "hash": "9b1be4fd390b7eb3",
+      "size": 11245,
+      "mtimeMs": 1795952077326.5293,
+      "updatedAt": "2026-11-29T11:34:37.506Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "stateOf",
+          "kind": "fn",
+          "startLine": 33,
+          "endLine": 46,
+          "tokens": 102
+        },
+        {
+          "name": "sourcesLine",
+          "kind": "fn",
+          "startLine": 47,
+          "endLine": 54,
+          "tokens": 77
+        },
+        {
+          "name": "displayName",
+          "kind": "fn",
+          "startLine": 55,
+          "endLine": 59,
+          "tokens": 62
+        },
+        {
+          "name": "hourOf",
+          "kind": "fn",
+          "startLine": 60,
+          "endLine": 76,
+          "tokens": 198
+        },
+        {
+          "name": "KindSplit",
+          "kind": "fn",
+          "startLine": 77,
+          "endLine": 95,
+          "tokens": 235
+        },
+        {
+          "name": "PoolRow",
+          "kind": "fn",
+          "startLine": 96,
+          "endLine": 144,
+          "tokens": 448
+        },
+        {
+          "name": "SelectedPool",
+          "kind": "fn",
+          "startLine": 145,
+          "endLine": 202,
+          "tokens": 609
+        },
+        {
+          "name": "QueryPools",
+          "kind": "fn",
+          "startLine": 203,
+          "endLine": 303,
+          "tokens": 1216
+        }
+      ]
+    },
+    "client/app/pages/admin/query-pools.less": {
+      "description": "Styles: 2 rules",
+      "tokens": 382,
+      "hash": "f0759b22fbe075dd",
+      "size": 1432,
+      "mtimeMs": 1795952238170.4563,
+      "updatedAt": "2026-11-29T11:37:18.343Z",
+      "source": "hook"
+    },
+    "client/app/pages/data-sources/DataSourceCards.jsx": {
+      "description": "Whether the pool caps this source, as the switch should show it.",
+      "tokens": 3563,
+      "hash": "a8ae116e7bdde71d",
+      "size": 12498,
+      "mtimeMs": 1795952513077.031,
+      "updatedAt": "2026-11-29T11:41:53.251Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "Field",
+          "kind": "fn",
+          "startLine": 21,
+          "endLine": 33,
+          "tokens": 136
+        },
+        {
+          "name": "Toggle",
+          "kind": "fn",
+          "startLine": 34,
+          "endLine": 55,
+          "tokens": 193
+        },
+        {
+          "name": "costUnitLabel",
+          "kind": "fn",
+          "startLine": 56,
+          "endLine": 59,
+          "tokens": 32
+        },
+        {
+          "name": "QueuesCard",
+          "kind": "fn",
+          "startLine": 60,
+          "endLine": 93,
+          "tokens": 373
+        },
+        {
+          "name": "poolIsOn",
+          "kind": "fn",
+          "startLine": 94,
+          "endLine": 105,
+          "tokens": 125
+        },
+        {
+          "name": "Shares",
+          "kind": "fn",
+          "startLine": 106,
+          "endLine": 133,
+          "tokens": 320
+        },
+        {
+          "name": "PoolCard",
+          "kind": "fn",
+          "startLine": 134,
+          "endLine": 212,
+          "tokens": 904
+        },
+        {
+          "name": "hasCostSettings",
+          "kind": "fn",
+          "startLine": 213,
+          "endLine": 216,
+          "tokens": 37
+        },
+        {
+          "name": "CostCard",
+          "kind": "fn",
+          "startLine": 217,
+          "endLine": 298,
+          "tokens": 940
+        },
+        {
+          "name": "GroupsCard",
+          "kind": "fn",
+          "startLine": 299,
+          "endLine": 324,
+          "tokens": 307
+        }
+      ]
+    },
+    "client/app/pages/data-sources/DataSourceRail.jsx": {
+      "description": "KINDS",
+      "tokens": 1050,
+      "hash": "e682ddf00b8b1301",
+      "size": 3678,
+      "mtimeMs": 1795952527589.805,
+      "updatedAt": "2026-11-29T11:42:07.754Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "totalsOf",
+          "kind": "fn",
+          "startLine": 17,
+          "endLine": 20,
+          "tokens": 40
+        },
+        {
+          "name": "RightNow",
+          "kind": "fn",
+          "startLine": 21,
+          "endLine": 74,
+          "tokens": 592
+        },
+        {
+          "name": "AtAGlance",
+          "kind": "fn",
+          "startLine": 75,
+          "endLine": 99,
+          "tokens": 248
+        }
+      ]
+    },
+    "client/app/pages/data-sources/edit-data-source.less": {
+      "description": "Styles: 20 rules",
+      "tokens": 1354,
+      "hash": "ef4e7413f67e0c59",
+      "size": 5076,
+      "mtimeMs": 1795952643673.6633,
+      "updatedAt": "2026-11-29T11:44:03.859Z",
+      "source": "hook"
+    },
+    "plan/0.8-notebook-redesign.md": {
+      "description": "Notebook redesign and Spark Connect data sources",
+      "tokens": 2058,
+      "hash": "4c4af7185d694939",
+      "size": 8239,
+      "mtimeMs": 1796222856670.9092,
+      "updatedAt": "2026-12-02T14:47:36.838Z",
+      "source": "hook"
+    },
+    "scripts/ui-eval/ui_eval.py": {
+      "description": "mock_page, aliased_faces, family, px",
+      "tokens": 6694,
+      "hash": "b2df7ec7d6c9fd42",
+      "size": 23432,
+      "mtimeMs": 1796255449499.59,
+      "updatedAt": "2026-12-02T23:50:49.669Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "mock_page",
+          "kind": "fn",
+          "startLine": 243,
+          "endLine": 260,
+          "tokens": 232
+        },
+        {
+          "name": "aliased_faces",
+          "kind": "fn",
+          "startLine": 261,
+          "endLine": 269,
+          "tokens": 86
+        },
+        {
+          "name": "family",
+          "kind": "fn",
+          "startLine": 270,
+          "endLine": 274,
+          "tokens": 36
+        },
+        {
+          "name": "px",
+          "kind": "fn",
+          "startLine": 275,
+          "endLine": 279,
+          "tokens": 36
+        },
+        {
+          "name": "same_style",
+          "kind": "fn",
+          "startLine": 280,
+          "endLine": 290,
+          "tokens": 89
+        },
+        {
+          "name": "style_diffs",
+          "kind": "fn",
+          "startLine": 291,
+          "endLine": 318,
+          "tokens": 349
+        },
+        {
+          "name": "compare_pair",
+          "kind": "fn",
+          "startLine": 319,
+          "endLine": 350,
+          "tokens": 458
+        },
+        {
+          "name": "compare",
+          "kind": "fn",
+          "startLine": 351,
+          "endLine": 374,
+          "tokens": 303
+        },
+        {
+          "name": "act",
+          "kind": "fn",
+          "startLine": 375,
+          "endLine": 394,
+          "tokens": 250
+        },
+        {
+          "name": "report",
+          "kind": "fn",
+          "startLine": 395,
+          "endLine": 418,
+          "tokens": 231
+        },
+        {
+          "name": "run",
+          "kind": "fn",
+          "startLine": 419,
+          "endLine": 507,
+          "tokens": 1192
+        },
+        {
+          "name": "pixel_checks",
+          "kind": "fn",
+          "startLine": 508,
+          "endLine": 568,
+          "tokens": 817
+        },
+        {
+          "name": "main",
+          "kind": "fn",
+          "startLine": 569,
+          "endLine": 582,
+          "tokens": 157
+        }
+      ]
+    },
+    "scripts/ui-eval/specs/notebook-main.json": {
+      "description": "",
+      "tokens": 134,
+      "hash": "4f33613d0cfbcd6e",
+      "size": 468,
+      "mtimeMs": 1796222510916.005,
+      "updatedAt": "2026-12-02T14:41:51.089Z",
+      "source": "hook"
+    },
+    "client/app/pages/notebooks/cellStatus.js": {
+      "description": "Exports TEXT, RUNNING, FAILED, STALE + 16 more",
+      "tokens": 1869,
+      "hash": "792228500fcacd3a",
+      "size": 6544,
+      "mtimeMs": 1796222899125.8333,
+      "updatedAt": "2026-12-02T14:48:19.292Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "isText",
+          "kind": "fn",
+          "startLine": 21,
+          "endLine": 24,
+          "tokens": 19
+        },
+        {
+          "name": "lastRun",
+          "kind": "fn",
+          "startLine": 25,
+          "endLine": 33,
+          "tokens": 79
+        },
+        {
+          "name": "cellState",
+          "kind": "fn",
+          "startLine": 34,
+          "endLine": 53,
+          "tokens": 122
+        },
+        {
+          "name": "toDate",
+          "kind": "fn",
+          "startLine": 54,
+          "endLine": 65,
+          "tokens": 86
+        },
+        {
+          "name": "sinceShort",
+          "kind": "fn",
+          "startLine": 66,
+          "endLine": 85,
+          "tokens": 131
+        },
+        {
+          "name": "since",
+          "kind": "fn",
+          "startLine": 86,
+          "endLine": 94,
+          "tokens": 73
+        },
+        {
+          "name": "clock",
+          "kind": "fn",
+          "startLine": 95,
+          "endLine": 104,
+          "tokens": 75
+        },
+        {
+          "name": "seconds",
+          "kind": "fn",
+          "startLine": 105,
+          "endLine": 119,
+          "tokens": 110
+        },
+        {
+          "name": "stopwatch",
+          "kind": "fn",
+          "startLine": 120,
+          "endLine": 128,
+          "tokens": 88
+        },
+        {
+          "name": "rowsLabel",
+          "kind": "fn",
+          "startLine": 129,
+          "endLine": 136,
+          "tokens": 70
+        },
+        {
+          "name": "cellMeta",
+          "kind": "fn",
+          "startLine": 137,
+          "endLine": 159,
+          "tokens": 233
+        },
+        {
+          "name": "outlineWhen",
+          "kind": "fn",
+          "startLine": 160,
+          "endLine": 179,
+          "tokens": 118
+        },
+        {
+          "name": "textHeading",
+          "kind": "fn",
+          "startLine": 180,
+          "endLine": 190,
+          "tokens": 130
+        },
+        {
+          "name": "waitingOn",
+          "kind": "fn",
+          "startLine": 191,
+          "endLine": 201,
+          "tokens": 95
+        },
+        {
+          "name": "cellNotice",
+          "kind": "fn",
+          "startLine": 202,
+          "endLine": 223,
+          "tokens": 224
+        }
+      ]
+    },
+    "client/app/pages/notebooks/icons.jsx": {
+      "description": "PlayIcon",
+      "tokens": 1083,
+      "hash": "2fc816b1f21ffc2a",
+      "size": 3788,
+      "mtimeMs": 1796223203190.5671,
+      "updatedAt": "2026-12-02T14:53:23.356Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "PlayIcon",
+          "kind": "fn",
+          "startLine": 10,
+          "endLine": 17,
+          "tokens": 57
+        },
+        {
+          "name": "StopIcon",
+          "kind": "fn",
+          "startLine": 18,
+          "endLine": 25,
+          "tokens": 64
+        },
+        {
+          "name": "ClockIcon",
+          "kind": "fn",
+          "startLine": 26,
+          "endLine": 34,
+          "tokens": 92
+        },
+        {
+          "name": "DotsIcon",
+          "kind": "fn",
+          "startLine": 35,
+          "endLine": 44,
+          "tokens": 93
+        },
+        {
+          "name": "ChevronDownIcon",
+          "kind": "fn",
+          "startLine": 45,
+          "endLine": 59,
+          "tokens": 119
+        },
+        {
+          "name": "ChevronRightIcon",
+          "kind": "fn",
+          "startLine": 60,
+          "endLine": 67,
+          "tokens": 70
+        },
+        {
+          "name": "PlusIcon",
+          "kind": "fn",
+          "startLine": 68,
+          "endLine": 75,
+          "tokens": 68
+        },
+        {
+          "name": "DatabaseIcon",
+          "kind": "fn",
+          "startLine": 76,
+          "endLine": 84,
+          "tokens": 100
+        },
+        {
+          "name": "CellsIcon",
+          "kind": "fn",
+          "startLine": 85,
+          "endLine": 93,
+          "tokens": 98
+        },
+        {
+          "name": "TextLinesIcon",
+          "kind": "fn",
+          "startLine": 94,
+          "endLine": 101,
+          "tokens": 70
+        },
+        {
+          "name": "SearchIcon",
+          "kind": "fn",
+          "startLine": 102,
+          "endLine": 110,
+          "tokens": 89
+        },
+        {
+          "name": "SpinnerIcon",
+          "kind": "fn",
+          "startLine": 111,
+          "endLine": 119,
+          "tokens": 95
+        }
+      ]
+    },
+    "client/app/pages/notebooks/NotebookBar.jsx": {
+      "description": "NotebookBar",
+      "tokens": 4716,
+      "hash": "84727577ae21e3ae",
+      "size": 16514,
+      "mtimeMs": 1796223249573.1897,
+      "updatedAt": "2026-12-02T14:54:09.737Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "NotebookBar",
+          "kind": "fn",
+          "startLine": 26,
+          "endLine": 198,
+          "tokens": 1568
+        },
+        {
+          "name": "summarise",
+          "kind": "fn",
+          "startLine": 199,
+          "endLine": 224,
+          "tokens": 285
+        },
+        {
+          "name": "describeSchedule",
+          "kind": "fn",
+          "startLine": 225,
+          "endLine": 242,
+          "tokens": 187
+        },
+        {
+          "name": "computeOf",
+          "kind": "fn",
+          "startLine": 243,
+          "endLine": 246,
+          "tokens": 44
+        },
+        {
+          "name": "sessionOf",
+          "kind": "fn",
+          "startLine": 247,
+          "endLine": 261,
+          "tokens": 118
+        },
+        {
+          "name": "describeSession",
+          "kind": "fn",
+          "startLine": 262,
+          "endLine": 295,
+          "tokens": 453
+        },
+        {
+          "name": "SessionDot",
+          "kind": "fn",
+          "startLine": 296,
+          "endLine": 305,
+          "tokens": 101
+        },
+        {
+          "name": "ComputeChip",
+          "kind": "fn",
+          "startLine": 306,
+          "endLine": 371,
+          "tokens": 503
+        },
+        {
+          "name": "choiceNote",
+          "kind": "fn",
+          "startLine": 372,
+          "endLine": 382,
+          "tokens": 135
+        },
+        {
+          "name": "ComputePopover",
+          "kind": "fn",
+          "startLine": 383,
+          "endLine": 471,
+          "tokens": 1030
+        }
+      ]
+    },
+    "client/app/pages/notebooks/NotebookSidebar.jsx": {
+      "description": "NotebookSidebar",
+      "tokens": 4094,
+      "hash": "7fe51a7d2f929edf",
+      "size": 14334,
+      "mtimeMs": 1796223318959.2986,
+      "updatedAt": "2026-12-02T14:55:19.132Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "NotebookSidebar",
+          "kind": "fn",
+          "startLine": 19,
+          "endLine": 116,
+          "tokens": 776
+        },
+        {
+          "name": "Outline",
+          "kind": "fn",
+          "startLine": 117,
+          "endLine": 192,
+          "tokens": 734
+        },
+        {
+          "name": "splitName",
+          "kind": "fn",
+          "startLine": 193,
+          "endLine": 197,
+          "tokens": 40
+        },
+        {
+          "name": "SidebarData",
+          "kind": "fn",
+          "startLine": 198,
+          "endLine": 352,
+          "tokens": 1615
+        },
+        {
+          "name": "SourceSchema",
+          "kind": "fn",
+          "startLine": 353,
+          "endLine": 416,
+          "tokens": 706
+        }
+      ]
+    },
+    "client/app/pages/notebooks/AddCells.jsx": {
+      "description": "KINDS",
+      "tokens": 1974,
+      "hash": "eb4146a248bc1914",
+      "size": 6909,
+      "mtimeMs": 1796223358730.6992,
+      "updatedAt": "2026-12-02T14:55:58.893Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "kindAvailable",
+          "kind": "fn",
+          "startLine": 27,
+          "endLine": 33,
+          "tokens": 42
+        },
+        {
+          "name": "describeKind",
+          "kind": "fn",
+          "startLine": 34,
+          "endLine": 67,
+          "tokens": 310
+        },
+        {
+          "name": "AddMenu",
+          "kind": "fn",
+          "startLine": 68,
+          "endLine": 150,
+          "tokens": 664
+        },
+        {
+          "name": "InsertCell",
+          "kind": "fn",
+          "startLine": 151,
+          "endLine": 196,
+          "tokens": 408
+        },
+        {
+          "name": "AddBar",
+          "kind": "fn",
+          "startLine": 197,
+          "endLine": 228,
+          "tokens": 250
+        }
+      ]
+    },
+    "client/app/pages/notebooks/TextCell.jsx": {
+      "description": "TextCell",
+      "tokens": 1606,
+      "hash": "cfbcd2980411bc5f",
+      "size": 5620,
+      "mtimeMs": 1796223560540.5327,
+      "updatedAt": "2026-12-02T14:59:20.703Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "TextCell",
+          "kind": "fn",
+          "startLine": 27,
+          "endLine": 172,
+          "tokens": 1330
+        }
+      ]
+    },
+    "client/app/pages/notebooks/NotebookReport.jsx": {
+      "description": "REPORT_ROWS",
+      "tokens": 2170,
+      "hash": "7982bc2a97fedfd8",
+      "size": 7595,
+      "mtimeMs": 1796223695030.2388,
+      "updatedAt": "2026-12-02T15:01:35.193Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "NotebookReport",
+          "kind": "fn",
+          "startLine": 26,
+          "endLine": 94,
+          "tokens": 708
+        },
+        {
+          "name": "reportLine",
+          "kind": "fn",
+          "startLine": 95,
+          "endLine": 121,
+          "tokens": 242
+        },
+        {
+          "name": "withoutTitle",
+          "kind": "fn",
+          "startLine": 122,
+          "endLine": 134,
+          "tokens": 116
+        },
+        {
+          "name": "ReportOutput",
+          "kind": "fn",
+          "startLine": 135,
+          "endLine": 215,
+          "tokens": 833
+        }
+      ]
+    },
+    "client/app/pages/notebooks/cellStatus.test.js": {
+      "description": "NOW: aCell",
+      "tokens": 2288,
+      "hash": "fa643f6666d721a0",
+      "size": 8012,
+      "mtimeMs": 1796254867021.4883,
+      "updatedAt": "2026-12-02T23:41:07.197Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "aCell",
+          "kind": "fn",
+          "startLine": 26,
+          "endLine": 219,
+          "tokens": 2166
+        }
+      ]
+    },
+    "client/app/pages/notebooks/PublicNotebook.test.js": {
+      "description": "MockRenderer: answering, open",
+      "tokens": 1044,
+      "hash": "51d0af94bc8da3ce",
+      "size": 3652,
+      "mtimeMs": 1796255169945.475,
+      "updatedAt": "2026-12-02T23:46:10.143Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "answering",
+          "kind": "fn",
+          "startLine": 25,
+          "endLine": 30,
+          "tokens": 44
+        },
+        {
+          "name": "open",
+          "kind": "fn",
+          "startLine": 31,
+          "endLine": 40,
+          "tokens": 54
+        },
+        {
+          "name": "published",
+          "kind": "fn",
+          "startLine": 41,
+          "endLine": 113,
+          "tokens": 721
+        }
+      ]
+    },
+    "plan/mocks/notebooks/CellStates.dc.html": {
+      "description": "A cell's states",
+      "tokens": 3431,
+      "hash": "bc1d0d75a07b6fb5",
+      "size": 12869,
+      "mtimeMs": 1796255515133.6484,
+      "updatedAt": "2026-12-02T23:51:55.307Z",
+      "source": "hook"
+    },
+    "client/app/pages/data-sources/SparkSource.jsx": {
+      "description": "SPARK_TYPE — renders form",
+      "tokens": 3684,
+      "hash": "8c01030e8ba58a15",
+      "size": 12910,
+      "mtimeMs": 1796306841846.7742,
+      "updatedAt": "2026-12-03T14:07:22.024Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "sparkSummary",
+          "kind": "fn",
+          "startLine": 30,
+          "endLine": 35,
+          "tokens": 80
+        },
+        {
+          "name": "minutesOf",
+          "kind": "fn",
+          "startLine": 36,
+          "endLine": 41,
+          "tokens": 70
+        },
+        {
+          "name": "SparkConnectionCard",
+          "kind": "fn",
+          "startLine": 42,
+          "endLine": 150,
+          "tokens": 1286
+        },
+        {
+          "name": "CheckIcon",
+          "kind": "fn",
+          "startLine": 151,
+          "endLine": 158,
+          "tokens": 75
+        },
+        {
+          "name": "CrossIcon",
+          "kind": "fn",
+          "startLine": 159,
+          "endLine": 167,
+          "tokens": 83
+        },
+        {
+          "name": "SparkTestCard",
+          "kind": "fn",
+          "startLine": 168,
+          "endLine": 206,
+          "tokens": 353
+        },
+        {
+          "name": "SparkFilesCard",
+          "kind": "fn",
+          "startLine": 207,
+          "endLine": 241,
+          "tokens": 354
+        },
+        {
+          "name": "SparkGroupsCard",
+          "kind": "fn",
+          "startLine": 242,
+          "endLine": 351,
+          "tokens": 1101
+        }
+      ]
+    },
+    "scripts/ui-eval/specs/compute.json": {
+      "description": "",
+      "tokens": 305,
+      "hash": "32253cd4a245f95c",
+      "size": 1067,
+      "mtimeMs": 1796309376729.0986,
+      "updatedAt": "2026-12-03T14:49:36.864Z",
+      "source": "hook"
+    },
+    "client/app/pages/data-sources/SparkSource.test.js": {
+      "description": "Declares type",
+      "tokens": 638,
+      "hash": "b19bee5a1d608f5f",
+      "size": 2238,
+      "mtimeMs": 1796309388536.6606,
+      "updatedAt": "2026-12-03T14:49:48.671Z",
+      "source": "hook"
     }
   },
   "preamble": [

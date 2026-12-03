@@ -1,7 +1,7 @@
 # anatomy.md
 
-> Auto-maintained by OpenWolf. Last scanned: 2026-11-14T13:33:40.478Z
-> Files: 759 tracked | Anatomy hits: 0 | Misses: 0
+> Auto-maintained by OpenWolf. Last scanned: 2026-12-03T21:32:54.731Z
+> Files: 798 tracked | Anatomy hits: 0 | Misses: 0
 
 > Project structure index. Auto-maintained by OpenWolf hooks and daemon.
 > Run `openwolf scan` to generate, or wait for the first Claude Code session.
@@ -23,6 +23,7 @@
 - `cypress.config.js` (~179 tok)
 - `Dockerfile` — Docker container definition (~2812 tok)
 - `Dockerfile.executor` — The optional interpreter. (~644 tok)
+- `Dockerfile.executor-scala` — The interpreter, with Scala. (~716 tok)
 - `Dockerfile.screenshots` — The optional renderer. (~636 tok)
 - `GEMINI.md` — OpenWolf (~75 tok)
 - `LICENSE` — Project license (~3027 tok)
@@ -70,6 +71,7 @@
 ## blog/
 
 - `an-agent-that-knows-who-wrote-it.md` — Thirteen tools, in four groups (~3671 tok)
+- `query-pools.md` — What other tools do (~4290 tok)
 - `README.md` — Project documentation (~611 tok)
 - `sqldesk-and-what-it-is-for.md` — What the fork changed (~1951 tok)
 - `the-work-a-query-cannot-hold.md` — 1. A churn list that spans two warehouses (~2773 tok)
@@ -461,6 +463,11 @@
 
 - `useItemsListExtraActions.js` — Exports useItemsListExtraActions (~716 tok)
 
+## client/app/components/kit/
+
+- `charts.jsx` — The top of the y axis: the largest value or limit, rounded up to a whole number, at least 1. (~1813 tok)
+- `index.jsx` — A bar filled to each segment's share of `total`. One segment for a plain (~1889 tok)
+
 ## client/app/components/layouts/
 
 - `content-with-sidebar.less` — Styles: 1 rules, 1 media queries (~184 tok)
@@ -621,8 +628,10 @@
 - `Audit.test.js` — Declares strip (~670 tok)
 - `Catalog.jsx` — DescriptionCell — renders table — uses useState, useCallback, useEffect, useMemo (~7821 tok)
 - `catalog.less` — Styles: 3 rules (~429 tok)
-- `Jobs.jsx` — queueCounters (~1151 tok)
+- `Jobs.jsx` — The queue rows from RQ's own read: workers per queue counted from the worker list, worker-only queue (~3379 tok)
 - `OutdatedQueries.jsx` — OutdatedQueriesPage (~1498 tok)
+- `query-pools.less` — Styles: 2 rules (~382 tok)
+- `QueryPools.jsx` — The last hour as one line per kind of work and one for all of it, plus the minutes with refusals. (~3209 tok)
 - `RunningQueries.jsx` — REFRESH_MS — renders table — uses useState, useRef, useCallback, useEffect (~1258 tok)
 - `Storage.jsx` — readable — renders table — uses useCallback, useState, useEffect (~2656 tok)
 - `storage.less` — Admin -> Storage. The numbers that were only visible on the filesystem. (~197 tok)
@@ -634,8 +643,8 @@
 
 ## client/app/pages/admin/overview/
 
-- `Overview.jsx` — REFRESH_MS — uses useState, useRef, useCallback, useEffect (~2257 tok)
-- `overview.less` — Styles: 26 rules, 2 media queries (~1346 tok)
+- `Overview.jsx` — The rows of the headroom card, each a figure against what it runs out at. (~3683 tok)
+- `overview.less` — Styles: 9 rules (~454 tok)
 - `Overview.test.js` — mockGet: render, panels (~604 tok)
 - `pressure.js` — Nothing to measure against -- Redis with no maxmemory, say. (~776 tok)
 - `pressure.test.js` (~901 tok)
@@ -747,9 +756,14 @@
 
 ## client/app/pages/data-sources/
 
+- `DataSourceCards.jsx` — Whether the pool caps this source, as the switch should show it. (~3563 tok)
+- `DataSourceRail.jsx` — KINDS (~1050 tok)
 - `DataSourcesList.jsx` — DataSourcesListComponent (~1380 tok)
 - `DataSourcesList.test.js` — Declares sources (~398 tok)
-- `EditDataSource.jsx` — DESCRIPTION_FIELD (~2133 tok)
+- `edit-data-source.less` — Styles: 20 rules (~1354 tok)
+- `EditDataSource.jsx` — The form's values, parted into the connection's own settings and the (~5597 tok)
+- `SparkSource.jsx` — SPARK_TYPE — renders form (~3684 tok)
+- `SparkSource.test.js` — Declares type (~638 tok)
 - `UploadedFilesPanel.jsx` — formatSize — renders modal (~1625 tok)
 
 ## client/app/pages/destinations/
@@ -786,20 +800,29 @@
 
 ## client/app/pages/notebooks/
 
+- `AddCells.jsx` — KINDS (~1974 tok)
 - `CellFigure.jsx` — CellFigure (~974 tok)
+- `cellStatus.js` — Exports TEXT, RUNNING, FAILED, STALE + 16 more (~1869 tok)
+- `cellStatus.test.js` — NOW: aCell (~2288 tok)
 - `CellVisualizationDialog.jsx` — CellVisualizationDialog — renders modal (~1459 tok)
 - `EditableTitle.jsx` — EditableTitle (~730 tok)
-- `Notebook.jsx` — NotebookPage (~3690 tok)
-- `notebook.less` — Styles: 48 rules (~6054 tok)
-- `Notebook.test.js` — Notebook: fixture, open (~1074 tok)
-- `NotebookCell.jsx` — EARLIER_CELLS (~12595 tok)
-- `NotebookCell.test.js` — Notebook: aCell, mount (~1778 tok)
+- `icons.jsx` — PlayIcon (~1083 tok)
+- `Notebook.jsx` — NotebookPage (~5470 tok)
+- `notebook.less` — Styles: 69 rules (~7794 tok)
+- `Notebook.test.js` — A factory inside the mock would be an out-of-scope reference, which jest (~4574 tok)
+- `NotebookBar.jsx` — NotebookBar (~4716 tok)
+- `NotebookCell.jsx` — KIND_LABEL (~10853 tok)
+- `NotebookCell.test.js` — MockReact: MockEditor, MockRenderer, aCell, open (~6472 tok)
 - `NotebookHelpDialog.jsx` — Rule — renders modal (~1235 tok)
 - `NotebookList.jsx` — subtitle (~1706 tok)
+- `NotebookReport.jsx` — REPORT_ROWS (~2170 tok)
 - `NotebookScheduleDialog.jsx` — PRESETS — renders modal (~1039 tok)
+- `NotebookSidebar.jsx` — NotebookSidebar (~4094 tok)
 - `popup.js` — Declares popupInPage (~297 tok)
+- `PublicNotebook.test.js` — MockRenderer: answering, open (~1044 tok)
 - `ShareNotebookButton.jsx` — ShareNotebookButton (~1541 tok)
 - `ShareNotebookButton.test.js` — exportModule: aNotebook, mountButton, choose (~1065 tok)
+- `TextCell.jsx` — TextCell (~1606 tok)
 
 ## client/app/pages/queries-list/
 
@@ -891,11 +914,25 @@
 - `mailpit.yaml` — A mail server that catches everything and delivers nothing. (~452 tok)
 - `values-production.yaml` — SQLDesk on a real Kubernetes cluster. (~1505 tok)
 
+## examples/stream-demo/
+
+- `kubernetes.yaml` — SQLDesk stream demo on Kubernetes: a Kafka broker with a schema registry, (~1280 tok)
+- `README.md` — Project documentation (~1524 tok)
+
+## examples/stream-demo/demo/
+
+- `generate.py` — Shop: now, iso, millis, register + 9 more (~5575 tok)
+
 ## executor/
 
 - `runner.py` — limits, scrubbed, run_cell, load_input (~2960 tok)
+- `scala_session.py` — ScalaSession: classpath, configured, command, what_failed + 5 more (~2996 tok)
 - `service.py` — API router (~4058 tok)
 - `spark.py` — TooMuchToCollect: configured, session, attached, stop + 2 more (~1307 tok)
+
+## executor/scala/
+
+- `SqldeskScala.scala` — Where interpreter output goes: the current cell's buffer, else stderr. (~1335 tok)
 
 ## migrations/
 
@@ -921,6 +958,7 @@
 - `0.7.7-plan.md` — SQLDesk 0.7.7 — scope agreed with Iqbal, 2026-10-23 (~5858 tok)
 - `0.7.7-verification.md` — 0.7.7 — what was exercised, and what it answered (~2010 tok)
 - `0.7.8-plan.md` — 0.7.8 (~1622 tok)
+- `0.8-notebook-redesign.md` — Notebook redesign and Spark Connect data sources (~2058 tok)
 - `0.8-plan.md` — SQLDesk 0.8.0 — Notebooks (~1133 tok)
 - `0.8.1-plan.md` — SQLDesk 0.8.1 — Notebooks people can live in (~1296 tok)
 - `agent-context.md` — What an agent is given, and what it costs (~1666 tok)
@@ -928,13 +966,28 @@
 - `open-questions.md` — Waiting on Iqbal (~614 tok)
 - `README.md` — Project documentation (~508 tok)
 
+## plan/mocks/notebooks/
+
+- `CellStates.dc.html` — A cell's states (~3431 tok)
+
+## scripts/ui-eval/
+
+- `ui_eval.py` — mock_page, aliased_faces, family, px (~6694 tok)
+
+## scripts/ui-eval/specs/
+
+- `compute.json` (~305 tok)
+- `notebook-main.json` (~134 tok)
+
 ## sqldesk/
 
 - `alerting.py` — condition, latest_value, headline, how_often (~1401 tok)
+- `costs.py` — Estimate: unit_for, described, to_dict, from_dict + 7 more (~3385 tok)
 - `notebooks.py` — name_problem, staleness, walk, missing_inputs (~1490 tok)
 - `one_page.py` — grid_height, size_check, too_big_to_send (~1700 tok)
 - `pools.py` — _Lock: pool_for, budget, held, in_use + 3 more (~2550 tok)
 - `slack.py` — public_link, check, channels, find_channel (~4562 tok)
+- `usage.py` — from_trino, number, prices, bytes_read (~2191 tok)
 
 ## sqldesk/cli/
 
@@ -965,7 +1018,8 @@
 
 ## sqldesk/mcp/
 
-- `__init__.py` — McpError: note_write, take_write_note (~36293 tok)
+- `__init__.py` — McpError: note_write, take_write_note (~36927 tok)
+- `cost.py` — Estimate: over, asks, refusal, question + 3 more (~1419 tok)
 - `layout.py` — size_of, positions (~926 tok)
 
 ## sqldesk/metrics/
@@ -981,7 +1035,9 @@
 ## sqldesk/notebooks/
 
 - `interpreter.py` — NoInterpreter: configured, references, headers, session_for + 6 more (~2794 tok)
+- `livy.py` — NoCluster: configured, scala_string, frame_code, result_code + 7 more (~3177 tok)
 - `run.py` — CannotRun: references, earlier, why_it_cannot_run, run_sql_cell (~2509 tok)
+- `scala_connect.py` — Connect: configured, attached, session_for, detach + 2 more (~1442 tok)
 - `store.py` — TooMuch: connection, directory, seal, close + 11 more (~3736 tok)
 
 ## sqldesk/query_runner/
@@ -1010,6 +1066,7 @@
 
 ## sqldesk/tasks/queries/
 
+- `estimate.py` — remember, remembered, estimate_query, run (~809 tok)
 - `execution.py` — QueryExecutionError: describe_failure, enqueue_query, signal_handler, run (~6160 tok)
 
 ## tests/
@@ -1037,6 +1094,7 @@
 - `test_notebooks.py` — NotebookApiTestCase: setUp, a_notebook, a_cell, test_a_published_notebook_is_in_the_list + 20 more (~4567 tok)
 - `test_permanent_delete.py` — PermanentDeleteTestCase: delete_query, delete_dashboard, test_it_goes, test_its_visualizations_and_t (~2260 tok)
 - `test_queries.py` — TestQueryResourceGet: test_the_api_key_goes_only_to_people_who_may_regenerate_it, test_a_public_toke (~8302 tok)
+- `test_query_cost.py` — FinishedJob: setUp, ask, enqueue, test_the_engines_answer_comes_back + 18 more (~2263 tok)
 - `test_widgets.py` — TestAnIdThatMatchesNothing: test_is_a_404_not_a_500, create_widget, test_create_widget, test_wont_cr (~994 tok)
 
 ## tests/mcp/
@@ -1049,8 +1107,10 @@
 
 ## tests/notebooks/
 
-- `test_python_cells.py` — wires: columns, session_for, detach, ship + 15 more (~5839 tok)
+- `test_python_cells.py` — wires: columns, session_for, detach, ship + 15 more (~12370 tok)
 - `test_run.py` — NotebookTestCase: result, answering, setUp, cell + 25 more (~3637 tok)
+- `test_scala_cells.py` — StandIn: columns, session_for, detach, run + 25 more (~3718 tok)
+- `test_scala_connect.py` — Configured: answer, test_the_executors_scala_when_it_has_it, test_livy_when_the_executor_has_no_scal (~2477 tok)
 - `test_store.py` — StoreTestCase: columns, setUp, tearDown, declared_type + 25 more (~3325 tok)
 
 ## tests/query_runner/
@@ -1068,7 +1128,7 @@
 ## tests/tasks/
 
 - `test_lost_jobs.py` — LostJobTestCase: a_query, setUp, queued, taken_off_the_queue + 8 more (~1109 tok)
-- `test_notebook_cells.py` — CellJobTestCase: setUp, a_cell, test_a_sql_cell_takes_a_slot_and_gives_it_back, note + 8 more (~1710 tok)
+- `test_notebook_cells.py` — CellJobTestCase: setUp, a_limited_source, a_cell, test_a_sql_cell_draws_on_the_notebook_share + 21 m (~5480 tok)
 - `test_queries.py` — TestEnqueueTask: fetch_job, create_job, test_multiple_enqueue_of_same_query, test_the_job_meta_says_ (~5661 tok)
 - `test_schedule.py` — TestSchedule: tick, setUp, test_schedules_a_new_job, foo + 23 more (~2392 tok)
 
