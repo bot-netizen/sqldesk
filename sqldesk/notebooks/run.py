@@ -70,9 +70,21 @@ def references(sql, names):
     return found
 
 
+#: Said when somebody asks a text cell to run.
+TEXT_DOES_NOT_RUN = "A text cell is Markdown for the reader. It does not run."
+
+
 def earlier(cell, cells):
-    """The cells above this one. A cell reads what precedes it, never what follows."""
-    return [other for other in cells if other.position < cell.position and other.id != cell.id]
+    """
+    The cells above this one that it could read. A cell reads what precedes
+    it, never what follows -- and never a text cell, which has no name and
+    holds nothing.
+    """
+    return [
+        other
+        for other in cells
+        if other.position < cell.position and other.id != cell.id and other.kind != models.NotebookCell.TEXT
+    ]
 
 
 def reads(cell, cells):
@@ -81,8 +93,11 @@ def reads(cell, cells):
 
     SQL names a relation after FROM or JOIN; Python just uses the variable. The
     two are different enough that one regex for both would either miss half the
-    SQL or call every variable a reference.
+    SQL or call every variable a reference. A text cell reads nothing: its
+    Markdown may well say "orders", and that is prose.
     """
+    if cell.kind == models.NotebookCell.TEXT:
+        return []
     above = earlier(cell, cells)
     names = [one.name for one in above]
     if cell.kind in (models.NotebookCell.PYTHON, models.NotebookCell.SCALA):
@@ -126,6 +141,9 @@ def why_it_cannot_run(cell, cells=None):
 def what_stops_it(cell, cells=None):
     """`(name, sentence)`, or None. The name is for the page; the sentence is
     for the person."""
+    if cell.kind == models.NotebookCell.TEXT:
+        # Nothing to say: there is no Run on it to explain.
+        return None
     cells = cells if cells is not None else (cell.notebook.cells if cell.notebook else [])
     above = earlier(cell, cells)
 

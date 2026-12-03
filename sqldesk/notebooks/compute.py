@@ -76,10 +76,11 @@ def source_of(notebook):
     wanted = chosen_id(notebook)
     if wanted is None:
         return None
-    found = models.DataSource.query.filter(
-        models.DataSource.id == wanted, models.DataSource.org_id == notebook.org_id
-    ).first()
-    if found is None or not found.compute_only:
+    # By primary key, so the session's identity map answers the second time:
+    # this is asked once per cell when a notebook is drawn. The organisation
+    # is checked here instead of in the WHERE.
+    found = models.DataSource.query.get(wanted)
+    if found is None or found.org_id != notebook.org_id or not found.compute_only:
         raise Unusable(GONE)
     return found
 

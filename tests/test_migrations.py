@@ -223,6 +223,90 @@ class MigrationsTest(BaseTestCase):
         self.assertEqual(-1, options_of(auto.id)["position"]["sizeY"])
         self.assertTrue(all(options_of(i) is not None for i in ids), "no widget lost its options")
 
+    def test_the_text_cell_migration_puts_each_title_above_its_cell(self):
+        """
+        `8d2c4e6a1b93` rewrites every notebook's positions and inserts cells,
+        so it is run for real: two notebooks, titled and untitled cells, and
+        positions with a gap in them, which renumbering has to close.
+        """
+        from sqldesk import models
+
+        config = self._config()
+        up = _offline_sql(config, "upgrade", "b2f6d9e4a1c7:8d2c4e6a1b93")
+        down = _offline_sql(config, "downgrade", "8d2c4e6a1b93:b2f6d9e4a1c7")
+
+        def a_notebook(name):
+            notebook = models.Notebook(org=self.factory.org, user=self.factory.user, name=name)
+            db.session.add(notebook)
+            db.session.flush()
+            return notebook
+
+        def a_cell(notebook, name, position, title=None):
+            db.session.add(
+                models.NotebookCell(notebook=notebook, name=name, source="SELECT 1", position=position, title=title)
+            )
+
+        first, second = a_notebook("first"), a_notebook("second")
+        a_cell(first, "orders", 0, title="Pull the orders")
+        a_cell(first, "plain", 1)
+        a_cell(first, "summary", 5, title="  Sum it  ")
+        a_cell(first, "blank", 6, title="   ")
+        a_cell(second, "only", 3)
+        db.session.commit()
+
+        def cells(notebook):
+            return db.session.execute(
+                "SELECT name, kind, source, position, options FROM notebook_cells "
+                "WHERE notebook_id = :id ORDER BY position",
+                {"id": notebook.id},
+            ).fetchall()
+
+        def name_is_nullable():
+            return db.session.execute(
+                "SELECT is_nullable FROM information_schema.columns "
+                "WHERE table_name = 'notebook_cells' AND column_name = 'name'"
+            ).scalar()
+
+        try:
+            # The schema is the head's, so the column is nullable already: go
+            # down first, to the schema this upgrades from.
+            for statement in down:
+                db.session.execute(statement)
+            db.session.commit()
+            self.assertEqual("NO", name_is_nullable())
+
+            for statement in up:
+                db.session.execute(statement)
+            db.session.commit()
+
+            self.assertEqual("YES", name_is_nullable())
+            self.assertEqual(
+                [
+                    (None, "text", "### Pull the orders", 0, {"fromTitle": True}),
+                    ("orders", "sql", "SELECT 1", 1, {}),
+                    ("plain", "sql", "SELECT 1", 2, {}),
+                    (None, "text", "### Sum it", 3, {"fromTitle": True}),
+                    ("summary", "sql", "SELECT 1", 4, {}),
+                    ("blank", "sql", "SELECT 1", 5, {}),
+                ],
+                [tuple(row) for row in cells(first)],
+            )
+            self.assertEqual([("only", "sql", "SELECT 1", 0, {})], [tuple(row) for row in cells(second)])
+
+            for statement in down:
+                db.session.execute(statement)
+            db.session.commit()
+
+            self.assertEqual("NO", name_is_nullable())
+            self.assertEqual(
+                ["orders", "plain", "summary", "blank"], [row[0] for row in cells(first)], "the text cells go"
+            )
+        finally:
+            # Leave the schema as `create_all` made it for every test after.
+            db.session.rollback()
+            db.session.execute("ALTER TABLE notebook_cells ALTER COLUMN name DROP NOT NULL")
+            db.session.commit()
+
     def test_encrypted_columns_are_stored_the_way_the_existing_ones_are(self):
         """
         `EncryptedType` writes bytes. A migration that declares its

@@ -157,6 +157,9 @@ def run_notebook(notebook_id, user_id):
 
     ran = 0
     for cell in sorted(notebook.cells, key=lambda one: one.position):
+        if cell.kind == models.NotebookCell.TEXT:
+            # Prose between the steps: nothing to run, and not a step.
+            continue
         record, refusal = _guarded(cell, user, user_id)
         if refusal:
             models.db.session.commit()
@@ -189,6 +192,8 @@ def _record_outcome(notebook, failed):
 
 
 def _run(cell, user):
+    if cell.kind == models.NotebookCell.TEXT:
+        raise run.CannotRun(run.TEXT_DOES_NOT_RUN)
     if cell.kind == models.NotebookCell.PYTHON:
         return run.run_python_cell(cell, user)
     if cell.kind == models.NotebookCell.SCALA:

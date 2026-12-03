@@ -109,7 +109,8 @@ def serialize_notebook(notebook, with_cells=False, user=None, sizes=None):
         runs = _inputs_by_cell(notebook)
         stale = notebooks.staleness(cells, runs)
         missing = notebooks.missing_inputs(cells, runs)
-        one["cells"] = [serialize_cell(cell, cells, stale, missing) for cell in cells]
+        last = last_runs(notebook.id)
+        one["cells"] = [serialize_cell(cell, cells, stale, missing, last) for cell in cells]
         # Where the code runs, what else it could run on, and the session --
         # all from Postgres and Redis, never the executor (bug-119).
         one["compute"] = compute.describe(notebook)
@@ -118,9 +119,16 @@ def serialize_notebook(notebook, with_cells=False, user=None, sizes=None):
     return one
 
 
-def serialize_cell(cell, cells=None, stale=None, missing=None):
+def serialize_cell(cell, cells=None, stale=None, missing=None, last=None):
+    """
+    One cell as the page draws it. `last` is `last_runs` for the whole
+    notebook; without it, this cell's own is read, which is one query for one
+    cell and the same query either way.
+    """
     cells = cells if cells is not None else cell.notebook.cells
     stopped = cell_runner.what_stops_it(cell, cells)
+    if last is None and not cell.is_text:
+        last = last_runs(cell.notebook_id, [cell.id])
     one = {
         "id": cell.id,
         "notebook_id": cell.notebook_id,
@@ -141,12 +149,59 @@ def serialize_cell(cell, cells=None, stale=None, missing=None):
         "cannot_run": stopped[1] if stopped else None,
         "cannot_run_code": stopped[0] if stopped else None,
         "reads": cell_runner.reads(cell, cells),
+        # How it last went, whoever ran it: the page's footer ("Succeeded in
+        # 1.8 s", "Failed", "Running") and the cell's colour. A text cell
+        # never runs.
+        "last_run": None if cell.is_text else (last or {}).get(cell.id),
     }
     if stale:
         one["stale_because_of"] = stale.get(cell.id) or []
     if missing:
         one["missing_inputs"] = missing.get(cell.id) or []
     return one
+
+
+def last_runs(notebook_id, cell_ids=None):
+    """
+    `{cell id: its latest run, of any state}` for a notebook, in one query.
+
+    One `DISTINCT ON (cell_id)` -- Postgres keeps the first row per cell in
+    the order given, so newest first -- rather than a query per cell: a
+    notebook of thirty cells is opened far more often than it is run, and
+    thirty round trips to say "Succeeded in 1.8 s" would be most of the cost
+    of opening it. Who ran it comes in the same statement.
+    """
+    run = models.NotebookRun
+    query = (
+        models.db.session.query(
+            run.cell_id,
+            run.state,
+            run.runtime,
+            run.rows,
+            run.error,
+            run.started_at,
+            run.finished_at,
+            models.User.id,
+            models.User.name,
+        )
+        .outerjoin(models.User, models.User.id == run.user_id)
+        .filter(run.notebook_id == notebook_id)
+    )
+    if cell_ids is not None:
+        query = query.filter(run.cell_id.in_(list(cell_ids)))
+    rows = query.distinct(run.cell_id).order_by(run.cell_id, run.id.desc()).all()
+    return {
+        cell_id: {
+            "state": state,
+            "runtime": runtime,
+            "rows": rows_handed_on,
+            "error": error,
+            "started_at": started_at,
+            "finished_at": finished_at,
+            "user": {"id": user_id, "name": user_name} if user_id is not None else None,
+        }
+        for cell_id, state, runtime, rows_handed_on, error, started_at, finished_at, user_id, user_name in rows
+    }
 
 
 def _inputs_by_cell(notebook):
@@ -378,24 +433,32 @@ class CellListResource(BaseResource):
         body = request.get_json(force=True, silent=True) or {}
         kind = body.get("kind") or models.NotebookCell.SQL
         if kind not in models.NotebookCell.KINDS:
-            abort(400, message="A cell is SQL, Python or Scala.")
+            abort(400, message=KINDS_SENTENCE)
         if kind == models.NotebookCell.SCALA and not scala.available():
             abort(400, message=scala.NO_SCALA)
+        if body.get("options") is not None and not isinstance(body["options"], dict):
+            abort(400, message=OPTIONS_SENTENCE)
+
+        text = kind == models.NotebookCell.TEXT
+        # A text cell has no name: nothing can read it, so nothing needs to
+        # refer to it.
+        name = None if text else _named(notebook, body.get("name") or _next_name(notebook, kind))
+        data_source_id = (
+            _the_obvious_data_source(notebook, body, self.current_user) if kind == models.NotebookCell.SQL else None
+        )
+        # Before the cell exists, so the shift cannot catch it.
+        position = _insert_at(notebook, body)
 
         cell = models.NotebookCell(
             notebook=notebook,
-            name=_named(notebook, body.get("name") or _next_name(notebook, kind)),
-            title=(body.get("title") or "").strip() or None,
+            name=name,
+            title=None if text else (body.get("title") or "").strip() or None,
             kind=kind,
             source=body.get("source") or "",
-            # Appended by default. A position given explicitly is the page
-            # saying where it was inserted.
-            position=body.get("position", _next_position(notebook)),
-            data_source_id=(
-                _the_obvious_data_source(notebook, body, self.current_user)
-                if kind == models.NotebookCell.SQL
-                else None
-            ),
+            position=position,
+            data_source_id=data_source_id,
+            # Made with them, e.g. a text cell left out of the report.
+            options=body.get("options") or {},
         )
         _may_use(cell, self.current_user)
         models.db.session.add(cell)
@@ -515,6 +578,38 @@ def _next_position(notebook):
     return max([one.position or 0 for one in notebook.cells] or [-1]) + 1
 
 
+#: What a cell's kind may be, said when it is none of them.
+KINDS_SENTENCE = "A cell is SQL, Python, Scala or text."
+OPTIONS_SENTENCE = 'A cell\'s options are an object, e.g. {"leaveOutOfReport": true}.'
+
+
+def _insert_at(notebook, body):
+    """
+    Where a new cell goes. Appended by default; a position given explicitly
+    is the page inserting it between two others ("+ Add cell" on every gap).
+
+    Room is made first: every cell at or after that position moves down one,
+    in one UPDATE in the same transaction as the insert -- so two cells never
+    share a position, even for a moment anybody else could see.
+    """
+    wanted = body.get("position")
+    if wanted is None:
+        return _next_position(notebook)
+    try:
+        wanted = int(wanted)
+    except (TypeError, ValueError):
+        abort(400, message="A position is a whole number: where the cell goes, counting from 0.")
+    if wanted < 0:
+        abort(400, message="A position is a whole number: where the cell goes, counting from 0.")
+    # "evaluate": the cells already loaded move too. The session does not
+    # expire on commit here, so without it the answer -- worked out from
+    # `notebook.cells` -- would place the others where they used to be.
+    models.NotebookCell.query.filter(
+        models.NotebookCell.notebook_id == notebook.id, models.NotebookCell.position >= wanted
+    ).update({models.NotebookCell.position: models.NotebookCell.position + 1}, synchronize_session="evaluate")
+    return wanted
+
+
 def _may_use(cell, user):
     """
     The data source's own permission, not a new one.
@@ -540,50 +635,37 @@ class CellResource(BaseResource):
         cell = _cell(notebook, cell_id)
         body = request.get_json(force=True, silent=True) or {}
 
-        if "name" in body and body["name"] != cell.name:
-            renamed = _named(notebook, body["name"], cell=cell)
-            _rename_in_the_store(notebook, cell.name, renamed)
-            cell.name = renamed
+        _rename(notebook, cell, body)
         if "title" in body:
             # Emptied rather than set to "": the page shows the name when
             # there is no title, and an empty string is not "no title".
             cell.title = (body.get("title") or "").strip() or None
             if "name" not in body:
                 _follow_the_title(notebook, cell)
+        dropped = None
         if "kind" in body and body["kind"] != cell.kind:
-            # What a cell runs on, changed after the fact.
-            #
-            # Worth allowing: deciding between SQL and Python is a decision
-            # somebody makes *while* writing, and the alternative -- delete
-            # the cell and add another -- loses its name, which is what every
-            # cell below it refers to.
-            #
-            # The cell's result is left alone. It is still what was computed,
-            # and the staleness rules already say so; clearing it here would
-            # throw away a number somebody may still be reading.
-            kind = body["kind"]
-            if kind not in models.NotebookCell.KINDS:
-                abort(400, message="A cell is SQL, Python or Scala.")
-            if kind == models.NotebookCell.PYTHON and not interpreter.configured():
-                abort(400, message="Python cells need an interpreter this install has not configured.")
-            if kind == models.NotebookCell.SCALA and not scala.available():
-                abort(400, message=scala.NO_SCALA)
-            cell.kind = kind
+            dropped = _change_kind(notebook, cell, body["kind"])
 
+        if "options" in body and not isinstance(body["options"], dict):
+            abort(400, message=OPTIONS_SENTENCE)
         for field in ("source", "position", "options"):
             if field in body:
                 setattr(cell, field, body[field])
         if "data_source_id" in body:
             cell.data_source_id = body["data_source_id"] if cell.kind == models.NotebookCell.SQL else None
-        if cell.kind in (models.NotebookCell.PYTHON, models.NotebookCell.SCALA):
+        if cell.kind in models.NotebookCell.CODE_KINDS:
             # Belt and braces, and the rule the whole design rests on: a
             # code cell reaches no data source of ours. Enforced here rather than
             # only where `data_source_id` is set, so a cell turned into Python
             # cannot keep one it was given while it was SQL.
             cell.data_source_id = None
             _may_use(cell, self.current_user)
+        if cell.is_text:
+            _nothing_to_run(cell)
         models.db.session.add(cell)
         models.db.session.commit()
+        if dropped:
+            _drop_from_the_store(notebook, dropped)
         return serialize_cell(cell)
 
     @require_feature(features.USE_NOTEBOOKS)
@@ -595,15 +677,96 @@ class CellResource(BaseResource):
         models.db.session.commit()
         # Its handoff goes with it. A later cell referring to the name now
         # reports a missing input, which is a different thing from stale and
-        # says so.
-        store = Store(notebook.store_path())
-        try:
-            store.drop(name)
-        except Exception:
-            logger.warning("notebook %s: %s had no handoff to drop", notebook.id, name)
-        finally:
-            store.close()
+        # says so. A text cell had none.
+        if name:
+            _drop_from_the_store(notebook, name)
         return {"id": cell.id}
+
+
+TEXT_HAS_NO_NAME = "A text cell has no name: nothing reads it. Make it a SQL, Python or Scala cell to name it."
+
+
+def _rename(notebook, cell, body):
+    """The name in `body`, if it is a new one, or a 400. A text cell has none."""
+    if "name" not in body or body["name"] == cell.name:
+        return
+    if body.get("kind", cell.kind) == models.NotebookCell.TEXT:
+        if body["name"] is not None:
+            abort(400, message=TEXT_HAS_NO_NAME)
+    elif cell.is_text:
+        # Prose becoming a step, under the name it was given. Nothing was
+        # stored under a text cell, so there is nothing to follow.
+        cell.name = _named(notebook, body["name"], cell=cell)
+    else:
+        renamed = _named(notebook, body["name"], cell=cell)
+        _rename_in_the_store(notebook, cell.name, renamed)
+        cell.name = renamed
+
+
+def _change_kind(notebook, cell, kind):
+    """
+    What a cell runs on, changed after the fact. Answers the name whose
+    handoff should go, when a step becomes text.
+
+    Worth allowing: deciding between SQL and Python is a decision somebody
+    makes *while* writing, and the alternative -- delete the cell and add
+    another -- loses its name, which is what every cell below it refers to.
+
+    Between SQL, Python and Scala the cell's result is left alone. It is
+    still what was computed, and the staleness rules already say so; clearing
+    it would throw away a number somebody may still be reading. A step turned
+    into text is different: text shows no result at all.
+    """
+    if kind not in models.NotebookCell.KINDS:
+        abort(400, message=KINDS_SENTENCE)
+    if kind == models.NotebookCell.PYTHON and not interpreter.configured():
+        abort(400, message="Python cells need an interpreter this install has not configured.")
+    if kind == models.NotebookCell.SCALA and not scala.available():
+        abort(400, message=scala.NO_SCALA)
+    dropped = None
+    if kind == models.NotebookCell.TEXT:
+        dropped = _becomes_text(cell)
+    elif cell.is_text:
+        # Prose turned into a step: it needs a handle to be read by.
+        cell.name = cell.name or _next_name(notebook, kind)
+    cell.kind = kind
+    return dropped
+
+
+def _nothing_to_run(cell):
+    """Whatever the page sent back with a text cell: it has no source of data and produced nothing."""
+    cell.data_source_id = None
+    if "produced" in (cell.options or {}):
+        cell.options = {key: value for key, value in cell.options.items() if key != "produced"}
+
+
+def _becomes_text(cell):
+    """
+    A step turned into prose, and answers the name it had.
+
+    It stops being something other cells can read: the name goes (a cell
+    below that used it now says its input is missing, which is true), and so
+    does what it last produced -- a text cell has no result to show, and
+    keeping one would leave a chart under a paragraph. The runs stay: they
+    are history, and `last_run` is not shown for text.
+    """
+    name = cell.name
+    cell.name = None
+    cell.data_source_id = None
+    cell.latest_result_id = None
+    cell.last_run_at = None
+    return name
+
+
+def _drop_from_the_store(notebook, name):
+    """The handoff stored under `name`, gone. Best effort: there may be none."""
+    store = Store(notebook.store_path())
+    try:
+        store.drop(name)
+    except Exception:
+        logger.warning("notebook %s: %s had no handoff to drop", notebook.id, name)
+    finally:
+        store.close()
 
 
 def _rename_in_the_store(notebook, old, new):
@@ -680,6 +843,8 @@ class CellRunResource(BaseResource):
         """
         notebook = _notebook(notebook_id, self.current_org, self.current_user, modifying=True)
         cell = _cell(notebook, cell_id)
+        if cell.is_text:
+            abort(400, message=cell_runner.TEXT_DOES_NOT_RUN)
         problem = cell_runner.why_it_cannot_run(cell, notebook.cells)
         if problem:
             abort(400, message=problem)
@@ -882,6 +1047,10 @@ class PublicNotebookResource(BaseResource):
         for cell in shown.get("cells", []):
             cell.pop("cannot_run", None)
             cell.pop("cannot_run_code", None)
+            # How it went, but not who ran it or what the error said: a name
+            # is somebody's, and an error can quote a host, a path or a row.
+            if cell.get("last_run"):
+                cell["last_run"] = dict(cell["last_run"], user=None, error=None)
         return shown
 
 
@@ -901,7 +1070,8 @@ class NotebookRunResource(BaseResource):
         sentence rather than a job that fails a second later.
         """
         notebook = _notebook(notebook_id, self.current_org, self.current_user, modifying=True)
-        cells = sorted(notebook.cells, key=lambda one: one.position)
+        # The steps only: a text cell is prose between them and never runs.
+        cells = sorted((one for one in notebook.cells if not one.is_text), key=lambda one: one.position)
         if not cells:
             abort(400, message="This notebook has no cells to run.")
 

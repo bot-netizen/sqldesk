@@ -339,6 +339,52 @@ class TestTheSession(ComputeTestCase):
 
         self.assertEqual("failed", said["state"])
         self.assertIn("the interpreter stopped", said["error"])
+        self.assertEqual("run", said["failed_at"], "it was ready, then died: Stopped unexpectedly")
+
+    def test_a_start_that_failed_says_it_failed_at_the_start(self):
+        notebook = self.a_notebook()
+
+        def refused():
+            raise interpreter.NoInterpreter("the cluster refused the connection")
+
+        with self.assertRaises(interpreter.NoInterpreter):
+            sessions.start(notebook, refused, interpreter.SESSION_KEY.format(notebook.id))
+        said = self.get(notebook).json["session"]
+
+        self.assertEqual("failed", said["state"])
+        self.assertEqual("start", said["failed_at"], "Couldn't start")
+
+    def test_a_start_that_was_given_up_failed_at_the_start(self):
+        notebook = self.a_notebook()
+        sessions._write(
+            notebook.id,
+            {"state": sessions.STARTING, "compute": "", "started_at": time.time() - sessions.START_GIVEN_UP - 1},
+            True,
+        )
+
+        said = self.get(notebook).json["session"]
+
+        self.assertEqual("failed", said["state"])
+        self.assertEqual("start", said["failed_at"])
+
+    def test_a_deleted_cluster_fails_at_the_start(self):
+        notebook = self.a_notebook()
+        notebook.options = {"compute": 98765}
+        db.session.commit()
+
+        said = self.get(notebook).json["session"]
+
+        self.assertEqual("start", said["failed_at"])
+
+    def test_failed_at_is_null_unless_it_failed(self):
+        notebook = self.a_notebook()
+        self.assertIsNone(self.get(notebook).json["session"]["failed_at"])
+
+        self.a_live_session(notebook)
+        self.assertIsNone(self.get(notebook).json["session"]["failed_at"])
+
+        sessions.ended(notebook.id, sessions.STOPPED_BY_HAND)
+        self.assertIsNone(self.get(notebook).json["session"]["failed_at"])
 
     def test_an_executor_that_does_not_answer_leaves_what_is_recorded(self):
         notebook = self.a_notebook()

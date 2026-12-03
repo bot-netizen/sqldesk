@@ -46,6 +46,11 @@ STOPPED_BY_HAND = "stopped"
 SWITCHED = "switched"
 REASONS = (IDLE, STOPPED_BY_HAND, SWITCHED)
 
+#: Where a failed session failed, for the chip: "Couldn't start" or "Stopped
+#: unexpectedly". Said in a field so the page never parses the error.
+AT_START = "start"
+AT_RUN = "run"
+
 #: A start that has said nothing for this long is a worker that died while
 #: starting it: longer than any start the executor allows.
 START_GIVEN_UP = 600
@@ -131,7 +136,7 @@ def start(notebook, create, key):
     try:
         said = create()
     except Exception as e:
-        _write(notebook.id, {"state": FAILED, "error": str(e), "ended_at": time.time()})
+        _write(notebook.id, {"state": FAILED, "failed_at": AT_START, "error": str(e), "ended_at": time.time()})
         raise
     took = time.time() - began
     compute.remember_start(chosen, took)
@@ -176,10 +181,12 @@ def ended(notebook_id, reason, error=None, at=None):
     """
     at = at or time.time()
     if reason in REASONS:
-        fields = {"state": STOPPED, "stopped_reason": reason, "ended_at": at, "error": None}
+        fields = {"state": STOPPED, "stopped_reason": reason, "ended_at": at, "error": None, "failed_at": None}
     else:
         fields = {
             "state": FAILED,
+            # It was ready and then died: a start that failed is `start()`'s.
+            "failed_at": AT_RUN,
             "stopped_reason": None,
             "ended_at": at,
             "error": "The session stopped: {}.".format(error or "the interpreter ended"),
@@ -240,6 +247,8 @@ def describe(notebook, ask=False):
     ended_at = _number(record.get("ended_at"))
     stopped_reason = record.get("stopped_reason") or None
     error = record.get("error") or None
+    # A record from before this field: one that was ever ready died running.
+    failed_at = record.get("failed_at") or (AT_RUN if record.get("ready_at") else AT_START)
     running_cell = None
     running_seconds = None
     starting_seconds = None
@@ -247,6 +256,7 @@ def describe(notebook, ask=False):
     if state == STARTING:
         if started_at is None or now - started_at > START_GIVEN_UP:
             state, error, ended_at = FAILED, "The session did not finish starting. Run a cell to try again.", None
+            failed_at = AT_START
         else:
             starting_seconds = round(now - started_at, 1)
     elif state == READY:
@@ -266,7 +276,7 @@ def describe(notebook, ask=False):
         source = compute.source_of(notebook)
     except compute.Unusable as gone:
         if state == NONE:
-            state, error = FAILED, str(gone)
+            state, error, failed_at = FAILED, str(gone), AT_START
 
     live = state in (STARTING, READY, RUNNING)
     return {
@@ -284,6 +294,7 @@ def describe(notebook, ask=False):
         "stopped_reason": stopped_reason if state == STOPPED else None,
         "stopped_at": _iso(ended_at) if state == STOPPED else None,
         "error": error if state == FAILED else None,
+        "failed_at": failed_at if state == FAILED else None,
         "scala": runs_scala(notebook, source),
     }
 
