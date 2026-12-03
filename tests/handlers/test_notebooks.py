@@ -341,6 +341,41 @@ class TestCells(NotebookApiTestCase):
         finally:
             reader.close()
 
+    def test_a_cell_that_has_run_can_be_deleted(self):
+        """
+        `notebook_runs.cell_id` is a plain foreign key, so Remove cell on any
+        cell that had ever run was a 500 (a ForeignKeyViolation) from 0.8.0.
+        Its own runs go with it; a later cell's run keeps the name it read.
+        """
+        notebook = self.a_notebook()
+        orders = self.a_cell(notebook, name="orders", data_source=self.factory.data_source, ran=True)
+        below = self.a_cell(notebook, name="summary", source="SELECT count(*) FROM orders", position=1, ran=True)
+        db.session.add_all(
+            [
+                models.NotebookRun(notebook=notebook, cell=orders, user=self.factory.user, state="ok"),
+                models.NotebookRun(notebook=notebook, cell=orders, user=self.factory.user, state="failed"),
+                models.NotebookRun(notebook=notebook, cell=below, state="ok", inputs=["orders"]),
+            ]
+        )
+        db.session.commit()
+        orders_id = orders.id
+
+        with mock.patch("sqldesk.handlers.notebooks._drop_from_the_store"):
+            answer = self.make_request(
+                "delete", "/api/notebooks/{}/cells/{}".format(notebook.id, orders_id), user=self.factory.user
+            )
+
+        self.assertEqual(200, answer.status_code)
+        self.assertEqual(0, models.NotebookRun.query.filter(models.NotebookRun.cell_id == orders_id).count())
+        kept = models.NotebookRun.query.filter(models.NotebookRun.cell_id == below.id).one()
+        self.assertEqual(["orders"], kept.inputs)
+        # A fresh request's view: this session does not expire on commit, so
+        # the notebook it loaded still lists the deleted cell.
+        db.session.expire_all()
+        opened = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
+        self.assertEqual(["summary"], [one["name"] for one in opened.json["cells"]])
+        self.assertEqual(["orders"], opened.json["cells"][0]["missing_inputs"])
+
     def test_a_cell_of_another_notebook_is_a_404(self):
         mine = self.a_notebook(name="Mine")
         theirs = self.a_notebook(name="Theirs")

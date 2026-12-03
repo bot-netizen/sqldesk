@@ -673,6 +673,11 @@ class CellResource(BaseResource):
         notebook = _notebook(notebook_id, self.current_org, self.current_user, modifying=True)
         cell = _cell(notebook, cell_id)
         name = cell.name
+        # Its own runs first: `notebook_runs.cell_id` is a plain foreign key,
+        # so a cell that had ever run could not be deleted at all -- a 500
+        # from Remove cell. Other cells' runs keep its name in `inputs`,
+        # which is how a cell below says what it read and is now missing.
+        models.NotebookRun.query.filter(models.NotebookRun.cell_id == cell.id).delete(synchronize_session=False)
         models.db.session.delete(cell)
         models.db.session.commit()
         # Its handoff goes with it. A later cell referring to the name now
