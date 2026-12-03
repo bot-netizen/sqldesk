@@ -434,8 +434,8 @@ class CellListResource(BaseResource):
         kind = body.get("kind") or models.NotebookCell.SQL
         if kind not in models.NotebookCell.KINDS:
             abort(400, message=KINDS_SENTENCE)
-        if kind == models.NotebookCell.SCALA and not scala.available():
-            abort(400, message=scala.NO_SCALA)
+        if kind == models.NotebookCell.SCALA and scala.why_not():
+            abort(400, message=scala.why_not())
         if body.get("options") is not None and not isinstance(body["options"], dict):
             abort(400, message=OPTIONS_SENTENCE)
 
@@ -726,8 +726,8 @@ def _change_kind(notebook, cell, kind):
         abort(400, message=KINDS_SENTENCE)
     if kind == models.NotebookCell.PYTHON and not interpreter.configured():
         abort(400, message="Python cells need an interpreter this install has not configured.")
-    if kind == models.NotebookCell.SCALA and not scala.available():
-        abort(400, message=scala.NO_SCALA)
+    if kind == models.NotebookCell.SCALA and scala.why_not():
+        abort(400, message=scala.why_not())
     dropped = None
     if kind == models.NotebookCell.TEXT:
         dropped = _becomes_text(cell)

@@ -110,6 +110,30 @@ class TestTheRememberedPing(BaseTestCase):
             self.assertFalse(interpreter.Interpreter().runs_scala())
             self.assertTrue(interpreter.Interpreter().reaches_a_cluster())
 
+    def test_an_unanswered_ping_is_remembered_only_briefly(self):
+        """
+        Found on minikube: an executor busy starting a JVM missed one ping,
+        and Scala cells were refused for the next five minutes.
+        """
+        with mock.patch.object(interpreter.Interpreter, "_call", side_effect=OSError("timed out")):
+            self.assertFalse(interpreter.Interpreter().runs_scala())
+
+        self.assertLessEqual(redis_connection.ttl(interpreter.CLUSTER_KEY), interpreter.UNANSWERED_TTL)
+
+    def test_an_unanswered_ping_is_not_said_to_be_a_missing_image(self):
+        with mock.patch.object(interpreter.Interpreter, "_call", side_effect=OSError("timed out")):
+            self.assertEqual(scala.UNANSWERED, scala.why_not())
+
+    def test_an_executor_that_answered_without_scala_is_said_to_have_none(self):
+        with mock.patch.object(interpreter.Interpreter, "_call", return_value=answer(200, {"spark": True})):
+            self.assertEqual(scala.NO_SCALA, scala.why_not())
+
+    def test_an_executor_with_scala_has_no_reason_not_to(self):
+        with mock.patch.object(
+            interpreter.Interpreter, "_call", return_value=answer(200, {"spark": True, "scala": True})
+        ):
+            self.assertIsNone(scala.why_not())
+
     def test_what_an_older_release_remembered_is_asked_again(self):
         # 0.8.7 kept "1" or "0" under the same key.
         redis_connection.setex(interpreter.CLUSTER_KEY, 60, "1")

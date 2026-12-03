@@ -16,6 +16,18 @@ NO_SCALA = (
 )
 
 
+#: When the executor did not answer the ask: busy (starting a JVM takes its
+#: CPU) or down. Not "has none", which sends an admin to change images.
+UNANSWERED = "The interpreter did not answer just now, so Scala cells cannot be checked. Try again in a moment."
+
+
+def why_not():
+    """Why Scala cells cannot run on this install, or None when they can."""
+    if available():
+        return None
+    return NO_SCALA if scala_connect.answered() else UNANSWERED
+
+
 def available():
     """
     Whether this install can run Scala cells at all: its executor is the Scala

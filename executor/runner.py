@@ -270,9 +270,29 @@ def _described(value):
     return shown[:MAX_REPR]
 
 
-def run_cell(namespace, code, parquet_path):
+def _from_the_cell(error):
+    """
+    The traceback from the cell down: which line of the cell, and what it
+    called. The frames above it are this module's and mean nothing to the
+    person reading the error, so they are dropped. Only the last exception,
+    not what it was raised while handling: that is library plumbing.
+    """
+    frames = error.__traceback__
+    while frames is not None and frames.tb_frame.f_code.co_filename != "<cell>":
+        frames = frames.tb_next
+    if frames is None:
+        return "".join(traceback.format_exception_only(type(error), error))
+    return "".join(traceback.format_exception(type(error), error, frames, chain=False))
+
+
+def run_cell(namespace, code, parquet_path, name=None):
     """
     Run one cell in this session's namespace. Returns what to report.
+
+    What a later cell reads is the cell's last expression when that is a
+    dataframe -- and otherwise the variable named like the cell, so a cell
+    named `daily` that ends `daily = events.groupBy("day").count()` (or ends
+    in a `print`) hands `daily` on, which is what its name promises.
 
     Errors come back as a value rather than an exception: a cell that raises is
     an ordinary outcome of a notebook, and the session survives it with every
@@ -298,23 +318,38 @@ def run_cell(namespace, code, parquet_path):
         return {
             "ok": False,
             "error": "{}: {}".format(type(e).__name__, e),
-            # The frames inside this module are ours and mean nothing to the
-            # person reading the error; theirs start at the cell.
-            "traceback": "".join(traceback.format_exception_only(type(e), e)),
+            "traceback": _from_the_cell(e),
             "stdout": printed.getvalue()[:MAX_OUTPUT],
         }
 
+    source = value
     frame = _frame_out(value, parquet_path) if parquet_path else None
     # A figure only when it is not a dataframe: a cell cannot be both, and a
     # frame is the thing a later cell can read.
     picture = None if frame else _as_a_picture(value)
+    if not frame and not picture and parquet_path and name and _is_a_frame(namespace.get(name)):
+        source = namespace[name]
+        frame = _frame_out(source, parquet_path)
     return {
         "ok": True,
         "stdout": printed.getvalue()[:MAX_OUTPUT],
         VALUE: None if (frame or picture) else _described(value),
         "frame": frame,
         "figure": picture,
+        # Said so the page can: "A Spark DataFrame, brought back from the
+        # cluster".
+        "spark_frame": bool(frame) and spark.is_a_spark_frame(source),
     }
+
+
+def _is_a_frame(value):
+    """A pandas or Spark DataFrame, without importing either to ask."""
+    if value is None:
+        return False
+    if spark.is_a_spark_frame(value):
+        return True
+    kind = type(value)
+    return kind.__name__ == "DataFrame" and kind.__module__.startswith("pandas")
 
 
 def load_input(namespace, name, path):
@@ -388,8 +423,8 @@ def serve(pipe, options):
                 load_input(namespace, name, path)
                 pipe.send({"ok": True, "name": name})
             elif kind == RUN:
-                _, code, parquet_path = message
-                pipe.send(run_cell(namespace, code, parquet_path))
+                _, code, parquet_path, *rest = message
+                pipe.send(run_cell(namespace, code, parquet_path, *rest))
             else:
                 pipe.send({"ok": False, "error": "unknown request {!r}".format(kind)})
         except BaseException as e:

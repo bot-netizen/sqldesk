@@ -120,6 +120,16 @@ class Store:
     def directory(self):
         return os.path.dirname(self.path)
 
+    def incoming(self, filename):
+        """
+        Where a file on its way into the store is put first: the notebook's
+        own directory, made now if nothing has been handed off yet. A
+        notebook whose first cell runs on a cluster has never opened its
+        store when that cell's frame comes back.
+        """
+        self._ensure_directory()
+        return os.path.join(self.directory, filename)
+
     def _connect(self):
         # The same reversible format the rest of SQLDesk writes: 0.8 ships
         # DuckDB 2.0, whose own format 0.7.x cannot open, and a handoff file is

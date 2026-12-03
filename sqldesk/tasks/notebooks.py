@@ -81,6 +81,9 @@ def _guarded(cell, user, user_id):
     """
     pool = slot = renewing = None
     began = utcnow()
+    # Read now: after a failed flush the session is rolled back, and touching
+    # `cell.id` then raises again -- which left the run marked running for ever.
+    cell_id = cell.id
     try:
         if cell.reaches_a_data_source and cell.data_source:
             pool = pools.pool_for(cell.data_source)
@@ -103,9 +106,9 @@ def _guarded(cell, user, user_id):
         # The sentence the page was already showing. Not a failure of ours.
         return None, str(e)
     except Exception as e:
-        logger.exception("notebook cell %s could not be run", cell.id)
         models.db.session.rollback()
-        _abandon(cell.id, began, str(e))
+        logger.exception("notebook cell %s could not be run", cell_id)
+        _abandon(cell_id, began, str(e))
         return None, str(e)
     finally:
         if renewing is not None:

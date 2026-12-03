@@ -17,6 +17,7 @@ from sqldesk import models, pools
 from sqldesk.models import db
 from sqldesk.notebooks import run as cell_runner
 from sqldesk.tasks.notebooks import run_cell, run_due_notebooks, run_notebook
+from sqldesk.utils import utcnow
 from tests import BaseTestCase
 
 
@@ -229,6 +230,36 @@ class TestWhatTheJobReports(CellJobTestCase):
             answer = run_cell(cell.id, self.factory.user.id)
 
         self.assertEqual("relation nope does not exist", answer["error"])
+
+    def test_a_run_lost_to_a_failed_write_is_failed_not_left_running(self):
+        """
+        A write that fails rolls the session back, so the cell object is
+        expired: reading `cell.id` after that raised again, and the run that
+        `_begun` had committed stayed running for ever.
+        """
+        cell = self.a_cell(data_source=self.factory.data_source)
+        cell_id = cell.id
+        user = self.factory.user
+
+        def begins_then_breaks(one, who, run_query=None):
+            run = models.NotebookRun(
+                notebook=one.notebook,
+                cell=one,
+                user=who,
+                state=models.NotebookRun.RUNNING,
+                started_at=utcnow(),
+            )
+            db.session.add(run)
+            db.session.commit()
+            db.session.add(models.QueryResult(org=one.notebook.org))  # NOT NULLs missing: the flush fails
+            db.session.flush()
+
+        with mock.patch.object(cell_runner, "run_sql_cell", side_effect=begins_then_breaks):
+            answer = run_cell(cell_id, user.id)
+
+        self.assertIn("error", answer)
+        runs = models.NotebookRun.query.filter(models.NotebookRun.cell_id == cell_id).all()
+        self.assertEqual([models.NotebookRun.FAILED], [one.state for one in runs])
 
 
 def _ok():

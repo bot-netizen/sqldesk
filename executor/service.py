@@ -563,9 +563,12 @@ def run(session_id):
     session = _session_or_404(session_id)
     if session is None or not session.alive:
         return jsonify({"message": "No such session."}), 404
-    code = (request.get_json(silent=True) or {}).get("code") or ""
+    body = request.get_json(silent=True) or {}
+    code = body.get("code") or ""
     if not code.strip():
         return jsonify({"message": "There is no code in this cell."}), 400
+    # The cell's name: what it hands on when its last line is not a dataframe.
+    name = body.get("name") or None
 
     result_id = uuid.uuid4().hex
     out = os.path.join(session.directory, "{}.parquet".format(result_id))
@@ -573,7 +576,7 @@ def run(session_id):
         return jsonify({"message": "This notebook is already running a cell."}), 409
     session.running = True
     try:
-        answer = session.ask((RUN, code, out), RUN_SECONDS)
+        answer = session.ask((RUN, code, out, name), RUN_SECONDS)
     finally:
         # The idle clock starts when the cell ends, not when it began: a cell
         # that ran for twenty minutes has not left its session idle for them.
@@ -597,10 +600,11 @@ def run(session_id):
             "ok": True,
             "stdout": answer.get("stdout", ""),
             "value": answer.get("value"),
-            # Present only when the cell's last expression was a dataframe --
-            # which is what the next cell can read and what a visualization can
-            # be put on.
+            # Present only when the cell left a dataframe -- its last
+            # expression, or the variable named like it -- which is what the
+            # next cell can read and what a visualization can be put on.
             "result_id": result_id if frame else None,
+            "spark_frame": bool(answer.get("spark_frame")),
             # A picture the cell ended on: a PNG for matplotlib, a spec for
             # Plotly. Nothing downstream can read one -- it is output, not a
             # relation -- which is the same footing as text.

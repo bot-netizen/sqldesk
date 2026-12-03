@@ -203,8 +203,9 @@ def _cluster(cell):
 
 
 def _what_stops_a_scala_cell(cell, above):
-    if not scala.available():
-        return (NO_CLUSTER, scala.NO_SCALA)
+    refused = scala.why_not()
+    if refused:
+        return (NO_CLUSTER, refused)
     cluster, refusal = _cluster(cell)
     if refusal:
         return refusal
@@ -399,7 +400,10 @@ def run_sql_cell(cell, user, run_query=None):
         store.close()
 
     run.runtime = time.monotonic() - started
-    _record(cell, columns, rows, run.runtime, origin_data_source(cell, cells), TABLE)
+    # A chain that starts at a code cell on a cluster -- `daily` made from the
+    # cluster's own tables -- has no data source to follow, and the frame this
+    # read is the cluster's data: kept under the cluster, as that cell's was.
+    _record(cell, columns, rows, run.runtime, origin_data_source(cell, cells) or _cluster(cell)[0], TABLE)
     cell.last_run_at = utcnow()
     run.state = models.NotebookRun.OK
     run.rows = total
@@ -631,11 +635,26 @@ def _on_the_cluster(cell, store, talker, session_id, read):
             if not columns:
                 raise RuntimeError("{} has no columns to show.".format(frame))
             store.hand_off(cell.name, columns, rows)
+            _from_spark(cell, True)
             shown_columns, shown_rows, total = store.display_slice(cell.name)
             return shown_columns, shown_rows, total, TABLE, printed
 
     # Text, not a table, like a Python cell's.
+    _from_spark(cell, False)
     return _as_text({}), [{"output": printed}], None, TEXT, ""
+
+
+def _from_spark(cell, spark):
+    """
+    Whether the cell's table is a Spark DataFrame brought back from the
+    cluster, which its footer says. Kept on the cell beside `produced`.
+    """
+    options = dict(cell.options or {})
+    if spark:
+        options["fromSpark"] = True
+    else:
+        options.pop("fromSpark", None)
+    cell.options = options
 
 
 def _on_the_interpreter(cell, store, talker, session_id, read):
@@ -646,12 +665,13 @@ def _on_the_interpreter(cell, store, talker, session_id, read):
     everything in it is safe to do twice.
     """
     talker.ship(cell.notebook, session_id, store, read)
-    answer = talker.run(session_id, cell.source)
+    answer = talker.run(session_id, cell.source, name=cell.name)
     if not answer.get("ok"):
         raise RuntimeError(_cell_error(answer, cell.source))
+    _from_spark(cell, bool(answer.get("result_id")) and answer.get("spark_frame"))
 
     if answer.get("result_id"):
-        fetched = os.path.join(store.directory, "{}.parquet".format(answer["result_id"]))
+        fetched = store.incoming("{}.parquet".format(answer["result_id"]))
         try:
             talker.fetch(session_id, answer["result_id"], fetched)
             store.hand_off_parquet(cell.name, fetched)
@@ -704,7 +724,10 @@ def _cell_error(answer, source=None):
     wrong thing. This is reachable by mis-clicking one dropdown, so the error
     says what to do about it.
     """
-    said = answer.get("error") or "The cell failed."
+    # The traceback from the cell down, when there is one: the page leads with
+    # its last line and the line of the cell it points at, and keeps the rest
+    # behind "Show the full traceback".
+    said = answer.get("traceback") or answer.get("error") or "The cell failed."
     if said.startswith("SyntaxError") and source and LOOKS_LIKE_SQL.match(source):
         said = (
             "This cell runs Python, and what is in it looks like SQL -- so Python cannot read it. "

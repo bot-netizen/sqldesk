@@ -27,7 +27,8 @@ from sqldesk.models import db
 from sqldesk.notebooks import interpreter
 from sqldesk.notebooks import run as runner
 from sqldesk.notebooks.store import Store
-from sqldesk.query_runner import TYPE_DATETIME, TYPE_INTEGER, TYPE_STRING
+from sqldesk.query_runner import TYPE_DATETIME, TYPE_INTEGER, TYPE_STRING, spark_connect
+from sqldesk.utils.configuration import ConfigurationContainer
 from tests import BaseTestCase
 
 EXECUTOR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "executor")
@@ -55,6 +56,7 @@ class Stand_in:
         self.frame = frame
         self.fail_first_with = fail_first_with
         self.sessions = 0
+        self.names = []
 
     def session_for(self, notebook, create=True):
         if not create:
@@ -73,8 +75,9 @@ class Stand_in:
         if self.fail_first_with and len(self.shipped) == 1:
             raise self.fail_first_with
 
-    def run(self, session_id, code):
+    def run(self, session_id, code, name=None):
         self.calls.append(("run", code))
+        self.names.append(name)
         return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
 
     def fetch(self, session_id, result_id, into):
@@ -204,6 +207,103 @@ class TestWhatIsShipped(PythonCellTestCase):
 
 
 class TestWhatComesBack(PythonCellTestCase):
+    def test_the_cells_name_is_sent_with_its_code(self):
+        """What it hands on when its last line is not a dataframe."""
+        self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}])
+        code = self.cell("shaped", "shaped = orders.head(1)", position=1)
+        stand_in = Stand_in()
+
+        runner.run_python_cell(code, self.factory.user, interpreter_for=lambda: stand_in)
+
+        self.assertEqual(["shaped"], stand_in.names)
+
+    def test_a_spark_dataframe_is_marked_as_brought_back_from_the_cluster(self):
+        self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}])
+        code = self.cell("daily", "daily = spark.range(1)", position=1)
+        stand_in = Stand_in(
+            answers=[{"ok": True, "stdout": "", "value": None, "result_id": "d" * 32, "spark_frame": True}],
+            frame=self.parquet([(1, "Toronto")]),
+        )
+
+        runner.run_python_cell(code, self.factory.user, interpreter_for=lambda: stand_in)
+
+        self.assertTrue(code.options["fromSpark"])
+
+    def test_the_first_cell_of_a_notebook_on_a_cluster_hands_on_its_frame(self):
+        """Nothing handed off yet, so the notebook's directory does not exist until its frame arrives."""
+        cluster = self.factory.create_data_source(
+            name="Analytics cluster",
+            type="spark_connect",
+            options=ConfigurationContainer(
+                {"url": "sc://spark-connect:15002", "use_tls": False},
+                spark_connect.SparkConnect.configuration_schema(),
+            ),
+            group=self.factory.default_group,
+        )
+        self.notebook.options = {"compute": cluster.id}
+        db.session.add(self.notebook)
+        code = self.cell("daily", 'daily = spark.range(3).withColumnRenamed("id", "day")')
+        stand_in = Stand_in(
+            answers=[{"ok": True, "stdout": "", "value": None, "result_id": "f" * 32, "spark_frame": True}],
+            frame=self.parquet([(1, "Toronto"), (2, "Ottawa")]),
+        )
+        self.assertFalse(os.path.exists(os.path.dirname(self.notebook.store_path())))
+
+        runner.run_python_cell(code, self.factory.user, interpreter_for=lambda: stand_in)
+
+        self.assertEqual(runner.TABLE, code.options["produced"])
+        self.assertTrue(code.options["fromSpark"])
+        store = Store(self.notebook.store_path(), read_only=True)
+        try:
+            self.assertEqual(2, store.row_count("daily"))
+        finally:
+            store.close()
+
+    def test_sql_over_a_cluster_cells_frame_is_kept_under_the_cluster(self):
+        """
+        `busiest` reads `daily`, which the cluster made from its own tables:
+        no data source anywhere up the chain, and `query_results.data_source_id`
+        is NOT NULL. The flush failed and the cell sat running for ever.
+        """
+        cluster = self.factory.create_data_source(
+            name="Analytics cluster",
+            type="spark_connect",
+            options=ConfigurationContainer(
+                {"url": "sc://spark-connect:15002", "use_tls": False},
+                spark_connect.SparkConnect.configuration_schema(),
+            ),
+            group=self.factory.default_group,
+        )
+        self.notebook.options = {"compute": cluster.id}
+        db.session.add(self.notebook)
+        code = self.cell("daily", "daily = spark.table('events')")
+        stand_in = Stand_in(
+            answers=[{"ok": True, "stdout": "", "value": None, "result_id": "c" * 32, "spark_frame": True}],
+            frame=self.parquet([(1, "Toronto"), (2, "Ottawa")]),
+        )
+        runner.run_python_cell(code, self.factory.user, interpreter_for=lambda: stand_in)
+        busiest = self.cell("busiest", "SELECT city FROM daily ORDER BY id DESC LIMIT 1", 1, models.NotebookCell.SQL)
+
+        record = runner.run_sql_cell(busiest, self.factory.user)
+        db.session.flush()
+
+        self.assertEqual(models.NotebookRun.OK, record.state)
+        self.assertEqual("Ottawa", busiest.latest_result.data["rows"][0]["city"])
+        self.assertEqual(cluster.id, busiest.latest_result.data_source_id)
+
+    def test_a_pandas_dataframe_is_not(self):
+        self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}])
+        code = self.cell("shaped", "orders.head(1)", position=1)
+        code.options = {"fromSpark": True}
+        stand_in = Stand_in(
+            answers=[{"ok": True, "stdout": "", "value": None, "result_id": "e" * 32, "spark_frame": False}],
+            frame=self.parquet([(1, "Toronto")]),
+        )
+
+        runner.run_python_cell(code, self.factory.user, interpreter_for=lambda: stand_in)
+
+        self.assertNotIn("fromSpark", code.options)
+
     def test_a_dataframe_becomes_this_cells_handoff(self):
         self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}, {"id": 2, "city": "Ottawa"}])
         code = self.cell("shaped", "orders.head(1)", position=1)
@@ -474,6 +574,43 @@ class TestAgainstTheRealInterpreter(PythonCellTestCase):
 
         self.assertEqual(models.NotebookRun.FAILED, record.state)
         self.assertIn("AttributeError", record.error)
+
+    def test_a_cell_that_ends_in_a_print_hands_on_the_variable_named_like_it(self):
+        """Main.dc.html's by_region: assigned, printed, and read by the next cell."""
+        self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}, {"id": 2, "city": "Ottawa"}])
+        code = self.cell("shaped", "shaped = orders.head(1)\nprint(f'{len(shaped)} row')", position=1)
+
+        record = runner.run_python_cell(code, self.factory.user, interpreter_for=self.real_interpreter)
+
+        self.assertEqual(models.NotebookRun.OK, record.state, record.error)
+        self.assertEqual(runner.TABLE, code.options["produced"])
+        self.assertNotIn("fromSpark", code.options)
+        self.assertEqual("1 row", record.printed)
+        store = Store(self.notebook.store_path(), read_only=True)
+        try:
+            self.assertEqual(1, store.row_count("shaped"))
+        finally:
+            store.close()
+
+    def test_a_last_expression_that_is_a_dataframe_still_wins(self):
+        self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}, {"id": 2, "city": "Ottawa"}])
+        code = self.cell("shaped", "shaped = orders\nshaped.head(1)", position=1)
+
+        runner.run_python_cell(code, self.factory.user, interpreter_for=self.real_interpreter)
+
+        store = Store(self.notebook.store_path(), read_only=True)
+        try:
+            self.assertEqual(1, store.row_count("shaped"))
+        finally:
+            store.close()
+
+    def test_a_variable_named_like_the_cell_that_is_not_a_table_is_text(self):
+        self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}])
+        code = self.cell("total", "total = len(orders)", position=1)
+
+        runner.run_python_cell(code, self.factory.user, interpreter_for=self.real_interpreter)
+
+        self.assertEqual(runner.TEXT, code.options["produced"])
 
     def test_variables_persist_across_two_cells_of_the_same_notebook(self):
         self.a_sql_cell_that_ran("orders", [{"id": 1, "city": "Toronto"}])

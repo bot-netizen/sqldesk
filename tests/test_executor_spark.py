@@ -18,6 +18,7 @@ billion would be worse than one that said no.
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -392,6 +393,52 @@ class TestWhatACellSees(unittest.TestCase):
 
         self.assertFalse(answer["ok"])
         self.assertIn("NameError", answer["error"])
+
+    def test_a_failure_keeps_its_traceback_from_the_cell_down(self):
+        """
+        Which line of the cell failed, and what it called; not the runner's
+        own frames, which mean nothing to the person reading it.
+        """
+        answer = self.run_cell("x = 1\nrows = {}['regoin']", configured=False)
+
+        self.assertFalse(answer["ok"])
+        self.assertEqual(answer["error"], "KeyError: 'regoin'")
+        trace = answer["traceback"]
+        self.assertTrue(trace.startswith("Traceback (most recent call last):"), trace)
+        self.assertIn('File "<cell>", line 2', trace)
+        self.assertNotIn("runner.py", trace)
+        self.assertEqual(trace.strip().splitlines()[-1], "KeyError: 'regoin'")
+
+    def test_a_spark_frame_named_like_the_cell_is_handed_on_and_said_to_be_one(self):
+        """Compute.dc.html's `daily`: assigned on the cluster, read below by name."""
+        import runner
+
+        namespace = {"__name__": "__notebook__", "__builtins__": __builtins__, "FakeFrame": FakeFrame}
+        with tempfile.TemporaryDirectory() as where:
+            out = os.path.join(where, "out.parquet")
+            answer = runner.run_cell(namespace, "daily = FakeFrame([1, 2, 3])\nprint('three')", out, "daily")
+
+            self.assertTrue(answer["ok"], answer)
+            self.assertEqual(out, answer["frame"])
+            self.assertTrue(os.path.exists(out))
+        self.assertTrue(answer["spark_frame"])
+        self.assertEqual("three\n", answer["stdout"])
+
+    def test_without_its_name_the_same_cell_hands_on_nothing(self):
+        import runner
+
+        namespace = {"__name__": "__notebook__", "__builtins__": __builtins__, "FakeFrame": FakeFrame}
+        with tempfile.TemporaryDirectory() as where:
+            answer = runner.run_cell(namespace, "daily = FakeFrame([1])", os.path.join(where, "out.parquet"))
+
+        self.assertIsNone(answer["frame"])
+        self.assertFalse(answer["spark_frame"])
+
+    def test_a_syntax_error_has_no_traceback_to_keep(self):
+        answer = self.run_cell("SELECT 1", configured=False)
+
+        self.assertFalse(answer["ok"])
+        self.assertTrue(answer["error"].startswith("SyntaxError"), answer)
 
     def test_with_a_cluster_it_is_there_and_still_unopened(self):
         answer = self.run_cell("repr(spark)", configured=True)

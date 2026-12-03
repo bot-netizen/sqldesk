@@ -63,6 +63,11 @@ SESSION_TTL = sessions.key_ttl(None)
 #: reconfigures the executor, so minutes of staleness costs nothing.
 CLUSTER_KEY = "notebook:executor:cluster"
 CLUSTER_TTL = 300
+#: An ask that went unanswered is remembered too (a down executor would
+#: otherwise cost every page load its connect timeout) but briefly: an
+#: executor busy starting a JVM misses a ping and answers the next one, and
+#: five minutes of "no Scala here" was what that cost before.
+UNANSWERED_TTL = 15
 
 #: How long to wait on the interpreter. Starting a session is quick; a cell is
 #: as slow as somebody's code, and the interpreter has its own deadline for
@@ -223,7 +228,7 @@ class Interpreter:
         remembered = _remembered_cluster()
         if remembered is not None:
             return remembered
-        found = {"spark": False, "scala": False, "idle_seconds": None}
+        found = {"spark": False, "scala": False, "idle_seconds": None, "answered": False}
         try:
             answer = self._call("GET", "/ping", CONNECT_TIMEOUT)
             if answer.status_code == 200:
@@ -234,10 +239,11 @@ class Interpreter:
                     # Local Python's idle time, for the session chip before a
                     # session has started and said its own.
                     "idle_seconds": said.get("idle_seconds"),
+                    "answered": True,
                 }
         except Exception:
             pass
-        _remember_cluster(found)
+        _remember_cluster(found, CLUSTER_TTL if found["answered"] else UNANSWERED_TTL)
         return found
 
     def detach(self, notebook, reason=None):
@@ -309,9 +315,17 @@ class Interpreter:
             if answer.status_code != 200:
                 raise RuntimeError(_said(answer, "{} could not be sent to the interpreter.".format(name)))
 
-    def run(self, session_id, code):
-        """Run one cell. Returns the interpreter's answer as it came."""
-        answer = self._call("POST", "/sessions/{}/run".format(session_id), RUN_TIMEOUT, json={"code": code})
+    def run(self, session_id, code, name=None):
+        """
+        Run one cell. Returns the interpreter's answer as it came.
+
+        `name` is the cell's: what it hands on when its last line is not a
+        dataframe. An interpreter older than that ignores it.
+        """
+        body = {"code": code}
+        if name:
+            body["name"] = name
+        answer = self._call("POST", "/sessions/{}/run".format(session_id), RUN_TIMEOUT, json=body)
         if answer.status_code != 200:
             raise RuntimeError(_said(answer, "The interpreter refused to run this cell."))
         return answer.json()
@@ -347,12 +361,14 @@ def _remembered_cluster():
         "spark": bool(said.get("spark")),
         "scala": bool(said.get("scala")),
         "idle_seconds": said.get("idle_seconds"),
+        # Remembered by a release that did not say: it answered.
+        "answered": said.get("answered", True) is not False,
     }
 
 
-def _remember_cluster(found):
+def _remember_cluster(found, ttl=CLUSTER_TTL):
     try:
-        redis_connection.setex(CLUSTER_KEY, CLUSTER_TTL, json.dumps(found))
+        redis_connection.setex(CLUSTER_KEY, ttl, json.dumps(found))
     except Exception:
         pass
 

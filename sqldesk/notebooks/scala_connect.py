@@ -49,6 +49,19 @@ def configured():
         return False
 
 
+def answered():
+    """
+    Whether the executor answered when last asked. False is "we do not know"
+    -- it was busy, or down -- which is not the same as "it has no Scala".
+    """
+    if not interpreter.configured():
+        return True
+    try:
+        return interpreter.Interpreter().capabilities().get("answered", True)
+    except interpreter.NoInterpreter:
+        return True
+
+
 class Connect:
     """SQLDesk's side of the executor's Scala sessions."""
 
