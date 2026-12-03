@@ -360,7 +360,10 @@ def mock_page(source):
     return (
         '<!doctype html><html lang="{}"><head><meta charset="utf-8"><title>{}</title>{}</head>'
         "<body>{}</body></html>".format(
-            lang.group(1) if lang else "en", title.group(1) if title else "mock", head, content
+            lang.group(1) if lang else "en",
+            title.group(1) if title else "mock",
+            head,
+            content,
         )
     )
 
@@ -456,7 +459,14 @@ def compare_pair(key, mi, ai, m, a, root, tolerance):
     elif key == "@root#0" and root.get("absolute"):
         for dim in ("x", "y"):
             if abs(mi["rect"][dim] - ai["rect"][dim]) > tolerance:
-                failures.append((key, "position " + dim, round(mi["rect"][dim], 1), round(ai["rect"][dim], 1)))
+                failures.append(
+                    (
+                        key,
+                        "position " + dim,
+                        round(mi["rect"][dim], 1),
+                        round(ai["rect"][dim], 1),
+                    )
+                )
     if mi["leaf"] and not mi["maskSelf"] and not mi["data"] and mi["text"] != ai["text"]:
         failures.append((key, "text", mi["text"], ai["text"]))
     for prop, mv, av in style_diffs(mi, ai):
@@ -557,7 +567,10 @@ def report(out, title, line, failures, notes, share, rects=None, excused=None):
             lines.append("| `{}` | {} | {} | {} |".format(key_, check, want, got))
     if excused:
         lines += ["", "Where this mock disagrees with another (not counted):", ""]
-        lines += ["| element | check | this mock | app | why |", "|---|---|---|---|---|"]
+        lines += [
+            "| element | check | this mock | app | why |",
+            "|---|---|---|---|---|",
+        ]
         for (key_, check, want, got), why in excused:
             lines.append("| `{}` | {} | {} | {} | {} |".format(key_, check, want, got, why))
     for note in notes:
@@ -565,12 +578,81 @@ def report(out, title, line, failures, notes, share, rects=None, excused=None):
     (out / "report.md").write_text("\n".join(lines) + "\n")
     (out / "report.json").write_text(
         json.dumps(
-            {"failures": failures, "excused": excused, "notes": notes, "pixels": share, "rects": rects or []},
+            {
+                "failures": failures,
+                "excused": excused,
+                "notes": notes,
+                "pixels": share,
+                "rects": rects or [],
+            },
             indent=1,
             default=str,
         )
     )
     print("\n".join(lines))
+
+
+def keyed_route(key, base, responses):
+    """
+    The app's requests, signed in by API key, with a spec's `responses`
+    patched into the JSON the server answers: the page drawn as the mock
+    draws it where live data cannot be made to say the same.
+    """
+    patches = [(re.compile(one["url"]), one["set"]) for one in responses]
+
+    def with_key(route):
+        url = route.request.url
+        if not (key and url.startswith(base)):
+            route.continue_()
+            return
+        headers = dict(route.request.headers, authorization="Key " + key)
+        sets = [s for pattern, s in patches if pattern.search(url.split("?", 1)[0])]
+        if not sets:
+            route.continue_(headers=headers)
+            return
+        answer = route.fetch(headers=headers)
+        body = answer.json()
+        for one in sets:
+            for change in one:
+                *walk, last = change["path"]
+                target = body
+                for step in walk:
+                    target = target[step]
+                target[last] = change["value"]
+        route.fulfill(response=answer, json=body)
+
+    return with_key
+
+
+def verdict(spec, mock_items, app_items, canvas, shares, errors):
+    """What failed, what is only noted, the worst pixel share, and what a spec's conflicts excuse."""
+    failures, notes = compare(spec, mock_items, app_items, spec.get("tolerance", 1))
+    for want, got in canvas:
+        if want["color"] != got["color"]:
+            failures.append(
+                (
+                    "@canvas",
+                    "colour at %d,%d" % (want["x"], want["y"]),
+                    want["color"],
+                    got["color"],
+                )
+            )
+    allowed = spec.get("pixel_threshold", 0.002)
+    for label, share in shares:
+        if share > allowed:
+            failures.append(
+                (
+                    label,
+                    "pixels",
+                    "≤ {:.2%}".format(allowed),
+                    "{:.2%} differ".format(share),
+                )
+            )
+    share = max([one for _, one in shares] or [0.0])
+    failures, excused = excuse(spec.get("conflicts", []), failures)
+    if errors:
+        failures.append(("@page", "script errors", "none", "; ".join(errors)[:300]))
+    return failures, notes, share, excused
 
 
 def run(args):
@@ -591,28 +673,7 @@ def run(args):
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--no-sandbox", "--font-render-hinting=none"])
 
-        patches = [(re.compile(one["url"]), one["set"]) for one in spec.get("responses", [])]
-
-        def with_key(route):
-            url = route.request.url
-            if not (key and url.startswith(base)):
-                route.continue_()
-                return
-            headers = dict(route.request.headers, authorization="Key " + key)
-            sets = [s for pattern, s in patches if pattern.search(url.split("?", 1)[0])]
-            if not sets:
-                route.continue_(headers=headers)
-                return
-            answer = route.fetch(headers=headers)
-            body = answer.json()
-            for one in sets:
-                for change in one:
-                    *walk, last = change["path"]
-                    target = body
-                    for step in walk:
-                        target = target[step]
-                    target[last] = change["value"]
-            route.fulfill(response=answer, json=body)
+        with_key = keyed_route(key, base, spec.get("responses", []))
 
         # The app first: its fonts are the ones both pages are drawn with.
         app = browser.new_page(viewport={"width": width, "height": spec.get("height", 1000)})
@@ -652,7 +713,15 @@ def run(args):
         app.evaluate("document.fonts.ready")
         app.wait_for_timeout(spec.get("settle", 800))
 
-        mock_items = mock.evaluate(COLLECT, {"roots": mock_roots, "props": STYLE_PROPS, "textProps": list(TEXT_PROPS), "sync": None})
+        mock_items = mock.evaluate(
+            COLLECT,
+            {
+                "roots": mock_roots,
+                "props": STYLE_PROPS,
+                "textProps": list(TEXT_PROPS),
+                "sync": None,
+            },
+        )
         # Live data is not design: the app's data leaves are given the mock's
         # words before anything is measured, so layout is compared on equal text.
         sync = {}
@@ -661,7 +730,15 @@ def run(args):
                 # Keyed by the root's index as a string: Playwright passes
                 # only string keys into the page.
                 sync.setdefault(str(item["root"]), {})[item["key"]] = item["texts"]
-        app_items = app.evaluate(COLLECT, {"roots": app_roots, "props": STYLE_PROPS, "textProps": list(TEXT_PROPS), "sync": sync})
+        app_items = app.evaluate(
+            COLLECT,
+            {
+                "roots": app_roots,
+                "props": STYLE_PROPS,
+                "textProps": list(TEXT_PROPS),
+                "sync": sync,
+            },
+        )
         canvas = []
         if any(root.get("absolute") for root in spec["roots"]):
             # Below whatever the spec masks at the top (the app's own bar).
@@ -671,20 +748,7 @@ def run(args):
         shares = pixel_checks(browser, mock, app, spec, mock_items, app_items, out)
         browser.close()
 
-    failures, notes = compare(spec, mock_items, app_items, spec.get("tolerance", 1))
-    for want, got in canvas:
-        if want["color"] != got["color"]:
-            failures.append(
-                ("@canvas", "colour at %d,%d" % (want["x"], want["y"]), want["color"], got["color"])
-            )
-    allowed = spec.get("pixel_threshold", 0.002)
-    for label, share in shares:
-        if share > allowed:
-            failures.append((label, "pixels", "≤ {:.2%}".format(allowed), "{:.2%} differ".format(share)))
-    share = max([one for _, one in shares] or [0.0])
-    failures, excused = excuse(spec.get("conflicts", []), failures)
-    if errors:
-        failures.append(("@page", "script errors", "none", "; ".join(errors)[:300]))
+    failures, notes, share, excused = verdict(spec, mock_items, app_items, canvas, shares, errors)
 
     title = spec.get("name", Path(args.spec).stem)
     line = "Mock `{}` against `{}` at {}×{}.".format(spec["mock"], path, width, height)
@@ -693,7 +757,11 @@ def run(args):
     # the fraction starts.
     app_by = {(i["root"], i["key"]): i for i in app_items if not i.get("missing")}
     rects = [
-        {"key": i["key"], "mock": i["rect"], "app": app_by[(i["root"], i["key"])]["rect"]}
+        {
+            "key": i["key"],
+            "mock": i["rect"],
+            "app": app_by[(i["root"], i["key"])]["rect"],
+        }
         for i in mock_items
         if not i.get("missing") and (i["root"], i["key"]) in app_by
     ]
@@ -756,13 +824,25 @@ def pixel_checks(browser, mock, app, spec, mock_items, app_items, out):
             for i in items:
                 if i["root"] == ri and (ri, i.get("key")) in masked:
                     r = i["rect"]
-                    masks.append({"x": r["x"] - at["x"], "y": r["y"] - at["y"], "w": r["w"], "h": r["h"]})
+                    masks.append(
+                        {
+                            "x": r["x"] - at["x"],
+                            "y": r["y"] - at["y"],
+                            "w": r["w"],
+                            "h": r["h"],
+                        }
+                    )
         mock_png = mock.locator(root["mock"]).first.screenshot(path=str(out / "mock-{}.png".format(ri)))
         app_png = app.locator(root["app"]).first.screenshot(path=str(out / "app-{}.png".format(ri)))
         # Best of the offsets within the box checks' own tolerance; a whole
         # page is compared where it lies (a page a pixel low is a failure).
         shift = int(spec.get("tolerance", 1))
-        shares.append(("@root{}".format(ri), diff(mock_png, app_png, masks, "diff-{}.png".format(ri), shift)))
+        shares.append(
+            (
+                "@root{}".format(ri),
+                diff(mock_png, app_png, masks, "diff-{}.png".format(ri), shift),
+            )
+        )
     return shares
 
 
