@@ -175,6 +175,30 @@ is unchanged. Python cells that never used `spark` need nothing.
 
 ### Notebooks: compute, Scala cells, text cells
 
+- **The notebook page, redesigned.** One top bar (name, Edit and Report,
+  Schedule, Share, Publish, Run all, the compute chip); Outline and Data in
+  the sidebar, Data listing what each cell hands on, the notebook's data
+  source and its tables, and file snippets for a cluster; a divider between
+  cells to add one; each cell's state in its head (running, failed at a
+  line, out of date, stopped); and a Report view that shows only the text,
+  charts and tables the author chose. Each part is checked against its mock
+  by `scripts/ui-eval`.
+- **A Spark Connect data source has its own page**: connection, a Test
+  connection that says what it checked (the server, matching Spark versions,
+  a `SELECT 1`, Scala), where files come from (S3, Ceph, HDFS, Hive tables,
+  read with the cluster's own credentials), and which groups may use it,
+  changed in place.
+- **A Python cell on a cluster hands on its DataFrame by name.** A cell
+  named `daily` that ends `daily = events.groupBy("day").count()` brings
+  `daily` back for later cells, as one ending on the expression does, and
+  says it is a Spark DataFrame brought back from the cluster.
+- **A failed Python cell shows the line it failed on** and the traceback
+  from the cell down, not only the last line. Run all no longer repeats a
+  cell's failure in a toast: the cell says it, and says where Run all
+  stopped.
+- Scala cells no longer say the executor has no Scala for five minutes after
+  one slow health check: an executor that did not answer says so and is
+  asked again within seconds.
 - **Each notebook chooses where its code runs**: Local Python, or a Spark
   cluster. A cluster is a **Spark Connect data source** (address, token, TLS,
   Spark settings, idle time), added by an administrator; its groups with full

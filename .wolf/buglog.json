@@ -2788,6 +2788,1211 @@
         "lock",
         "silent-failure"
       ]
+    },
+    {
+      "id": "bug-164",
+      "error_message": "Stacked bar tooltip bolded the series above the hovered one (cursor on red svc_redash, green svc_finance row bold)",
+      "file": "viz-lib/src/visualizations/chart/echarts/followCursor.ts",
+      "root_cause": "drawnY read a bar's getItemLayout().y, which is the bar's BASE (upward bars have negative height), so the segment above won the nearest-end test; and ECharts reuses tooltip HTML while the axis value is unchanged (_updateContentNotChangedOnAxis), so the bold row went stale moving within a column; the plot highlight was computed separately from raw unstacked values.",
+      "fix": "drawnAt measures bars as rectangles (containment first, across the band for grouped bars, along x on their side), the formatter stores a redraw via ECharts' async callback(ticket, html), the cursor's mousemove re-asks and redraws, and onPointer lights focus.last. 47c7e96a8.",
+      "tags": [
+        "chart",
+        "tooltip",
+        "stacked-bar",
+        "echarts"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "timestamp": "2026-11-28T12:00:00.000Z",
+      "last_seen": "2026-11-28T12:00:00.000Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in costs.py",
+      "file": "sqldesk/costs.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "id": "bug-165",
+      "timestamp": "2026-11-28T11:16:04.048Z",
+      "last_seen": "2026-11-28T11:16:04.048Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of __init__.py",
+      "file": "sqldesk/mcp/__init__.py",
+      "root_cause": "8 lines replaced/restructured",
+      "fix": "Rewrote 28\u219237 lines (8 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "id": "bug-166",
+      "timestamp": "2026-11-28T11:16:04.551Z",
+      "last_seen": "2026-11-28T11:16:04.551Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "id": "bug-167",
+      "error_message": "MCP query confirmed by token refused forever: '0 of 4 slots on ds:1 are in use, and mcp work may take no more'",
+      "file": "sqldesk/tasks/queries/execution.py",
+      "root_cause": "Pool weight from the estimate (ceil(150MB/50MB)=4) was capped at the whole pool, but MCP may only ever hold 25% (1 slot); a query heavier than its feature's room can never acquire.",
+      "fix": "Cap weight at pools.most_for(feature, limit) = room_for(feature, {}, limit). Test in test_query_cost.",
+      "tags": [
+        "pools",
+        "mcp",
+        "cost",
+        "weight"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "timestamp": "2026-11-28T12:30:00.000Z",
+      "last_seen": "2026-11-28T12:30:00.000Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "id": "bug-168",
+      "error_message": "helm upgrade --reuse-values: executing executor.yaml at <.Values.notebooks.spark.scala.heap>: nil pointer evaluating interface {}.heap",
+      "file": "charts/sqldesk/templates/executor.yaml",
+      "root_cause": "--reuse-values keeps the previous release's computed values, which predate the new notebooks.spark.scala key, so a path through it is nil. Plain `helm template` with the new values.yaml never shows it.",
+      "fix": "Read new nested chart keys with `dig \"scala\" \"heap\" \"512m\" .Values.notebooks.spark`, never a bare path. Test with --set <parent>.<new key>=null.",
+      "tags": [
+        "helm",
+        "chart",
+        "upgrade",
+        "reuse-values",
+        "scala"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "timestamp": "2026-11-28T16:39:42.729634+00:00",
+      "last_seen": "2026-11-28T16:39:42.729634+00:00",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "id": "bug-169",
+      "error_message": "Scala cell sending an earlier cell of ~8,000+ rows: JVM 'Method too large' (frame_code put one string literal per row in one Seq)",
+      "file": "sqldesk/notebooks/scala_code.py",
+      "root_cause": "A Seq(...) literal compiles to one method; the JVM caps a method at 64 KB of bytecode (~8,000 elements). One literal for everything would hit the 65,535-byte string constant cap instead. Affected Livy too.",
+      "fix": "frame_code joins the JSON lines and cuts them into literals of PIECE_CHARACTERS (10,000) chars, rebuilt with .mkString.split(\"\\n\") in Scala. Live-checked with 9,000 rows on Spark Connect.",
+      "tags": [
+        "scala",
+        "spark",
+        "notebooks",
+        "livy",
+        "connect"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "timestamp": "2026-11-28T16:39:42.729634+00:00",
+      "last_seen": "2026-11-28T16:39:42.729634+00:00",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "id": "bug-170",
+      "error_message": "spark-shell --remote piped: 'sh: 1: cannot open /dev/tty'; before that NoSuchFileException /nonexistent/.ammonite",
+      "file": "executor/scala/SqldeskScala.scala",
+      "root_cause": "Spark 4's Connect shell is Ammonite, which needs a TTY and a writable user.home (the spark user's home is /nonexistent).",
+      "fix": "Do not drive spark-shell. The executor runs SqldeskScala (scala.tools.nsc IMain + org.apache.spark.sql.connect.SparkSession.builder by name, on a classpath with the connect client jar first), with -Duser.home=/tmp and --add-opens java.nio for Arrow.",
+      "tags": [
+        "scala",
+        "spark",
+        "connect",
+        "executor"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "timestamp": "2026-11-28T16:39:42.729634+00:00",
+      "last_seen": "2026-11-28T16:39:42.729634+00:00",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "id": "bug-171",
+      "error_message": "Data source Query slots = 0 (or SQLDESK_QUERY_POOLS name=0) removed the pool's limit, though the form says '0 stops new work, like Pause' and the guide calls it the kill switch",
+      "file": "sqldesk/pools.py",
+      "root_cause": "NO_LIMIT = 0 was used both for 'nothing configured' (SQLDESK_QUERY_SLOTS_DEFAULT=0, must stay unlimited) and for an explicit 0 an admin typed; budget() returned 0 for both and the executor skipped the pool. No test covered an explicit 0. Found while writing the query pools blog post.",
+      "fix": "pools.STOPPED (-1): budget() maps an explicit 0 on a named pool or a source's own query_slots to STOPPED; acquire/take refuse at once with pools.stopped(pool); overview reports stopped + limit 0 and PoolUsage shows 'Stopped: no new work'. QUERY_SLOTS_DEFAULT=0 stays NO_LIMIT. Tests in test_pools.py, tasks/test_query_pools.py, tasks/test_notebook_cells.py.",
+      "tags": [
+        "pools",
+        "kill-switch",
+        "settings",
+        "ui"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "timestamp": "2026-11-29T10:55:27.420554+00:00",
+      "last_seen": "2026-11-29T10:55:27.420554+00:00",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "id": "bug-172",
+      "error_message": "Notebook SQL cells counted as 'interactive' in query pools and dropped out of the count after 2 minutes while still running",
+      "file": "sqldesk/tasks/notebooks.py",
+      "root_cause": "_guarded called pools.acquire with no feature (DEFAULT_FEATURE 'interactive'), never renewed the lease (TTL 120 s), and refused at once with no short wait. The 'notebook' share in pools.SHARES was never used.",
+      "fix": "pools.take (short wait, stopped/unlimited handling) and pools.keep (renewal thread) shared by QueryExecutor and notebook cells; cells acquire with pools.NOTEBOOK and renew while running. Unlimited pools now record nothing for cells, as for queries -- tests that relied on the old lease give their source a budget (a_limited_source).",
+      "tags": [
+        "pools",
+        "notebooks",
+        "lease",
+        "renewal"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "timestamp": "2026-11-29T10:55:27.420554+00:00",
+      "last_seen": "2026-11-29T10:55:27.420554+00:00",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "CSS fix: value",
+      "file": "client/app/pages/admin/Audit.jsx",
+      "root_cause": "value: topSource ? <span className=\"audit-stat__name\">{topSource.name \u2192 topSource ? (",
+      "fix": "Changed value: topSource ? <span className=\"audit-stat__name\">{topSource.name \u2192 topSource ? (",
+      "tags": [
+        "auto-detected",
+        "style-fix",
+        "jsx"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-aaf050f561bdd473d",
+      "id": "bug-173",
+      "timestamp": "2026-11-29T11:41:58.443Z",
+      "last_seen": "2026-11-29T11:41:58.443Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "CSS fix: bars",
+      "file": "client/app/pages/admin/Audit.jsx",
+      "root_cause": "bars: the first, the last, and evenly between. */ \u2192 the first, the last, and evenly between --",
+      "fix": "Changed bars: the first, the last, and evenly between. */ \u2192 the first, the last, and evenly between --",
+      "tags": [
+        "auto-detected",
+        "style-fix",
+        "jsx"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-aaf050f561bdd473d",
+      "id": "bug-174",
+      "timestamp": "2026-11-29T11:43:33.640Z",
+      "last_seen": "2026-11-29T11:43:33.640Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of UserAccess.jsx",
+      "file": "client/app/pages/users/components/UserAccess.jsx",
+      "root_cause": "2 lines replaced/restructured",
+      "fix": "Rewrote 4\u21928 lines (2 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "jsx"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-aaf050f561bdd473d",
+      "id": "bug-175",
+      "timestamp": "2026-11-29T11:48:50.580Z",
+      "last_seen": "2026-11-29T11:48:50.580Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Data source page: Name, Description and the 'Offer Estimate cost' checkbox sat in a narrow last column instead of spanning the row",
+      "file": "client/app/pages/data-sources/edit-data-source.less",
+      "root_cause": "Less 3 does the arithmetic in `grid-column: 1 / -1` and emits `grid-column: -1`, which places the item in the last column. Same rule in admin/system-status.less. An old overview.less comment blamed auto-fit; it was the division.",
+      "fix": "Escape it: grid-column: ~\"1 / -1\". Guarded by client/app/assets/less/grid-division.test.js, which fails on any unescaped slash in a grid placement.",
+      "tags": [
+        "less",
+        "css-grid",
+        "layout",
+        "redesign"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "id": "bug-176",
+      "timestamp": "2026-11-29T18:57:35.294516+00:00",
+      "last_seen": "2026-11-29T18:57:35.294516+00:00",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of general.py",
+      "file": "sqldesk/tasks/general.py",
+      "root_cause": "3 lines replaced/restructured",
+      "fix": "Rewrote 6\u21927 lines (3 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-177",
+      "timestamp": "2026-12-02T14:41:28.104Z",
+      "last_seen": "2026-12-02T14:41:28.104Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of ui_eval.py",
+      "file": "scripts/ui-eval/ui_eval.py",
+      "root_cause": "4 lines replaced/restructured",
+      "fix": "Rewrote 5\u219214 lines (4 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "id": "bug-178",
+      "timestamp": "2026-12-02T14:41:59.040Z",
+      "last_seen": "2026-12-02T14:41:59.040Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in _connect()",
+      "file": "executor/runner.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-179",
+      "timestamp": "2026-12-02T14:44:01.135Z",
+      "last_seen": "2026-12-02T14:44:01.135Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in _reap()",
+      "file": "executor/service.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-180",
+      "timestamp": "2026-12-02T14:44:46.167Z",
+      "last_seen": "2026-12-02T14:44:46.167Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in _session_spark()",
+      "file": "executor/service.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-181",
+      "timestamp": "2026-12-02T14:45:11.511Z",
+      "last_seen": "2026-12-02T14:45:11.511Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of service.py",
+      "file": "executor/service.py",
+      "root_cause": "8 lines replaced/restructured",
+      "fix": "Rewrote 23\u219238 lines (8 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-182",
+      "timestamp": "2026-12-02T14:45:26.063Z",
+      "last_seen": "2026-12-02T14:45:26.063Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Wrong return value",
+      "file": "executor/scala_session.py",
+      "root_cause": "Was returning: spark.configured() and os.path.exists(JAR)",
+      "fix": "Now returns: os.path.exists(JAR)",
+      "tags": [
+        "auto-detected",
+        "return-value",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-183",
+      "timestamp": "2026-12-02T14:45:39.321Z",
+      "last_seen": "2026-12-02T14:45:39.321Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of scala_session.py",
+      "file": "executor/scala_session.py",
+      "root_cause": "2 lines replaced/restructured",
+      "fix": "Rewrote 13\u219223 lines (2 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-184",
+      "timestamp": "2026-12-02T14:45:51.231Z",
+      "last_seen": "2026-12-02T14:45:51.231Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of test_executor_spark.py",
+      "file": "tests/test_executor_spark.py",
+      "root_cause": "5 lines replaced/restructured",
+      "fix": "Rewrote 5\u2192233 lines (5 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-185",
+      "timestamp": "2026-12-02T14:47:02.615Z",
+      "last_seen": "2026-12-02T14:47:02.615Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Incorrect value in code",
+      "file": "sqldesk/query_runner/spark_connect.py",
+      "root_cause": "Had \"That Spark Connect address has no host in it.\"",
+      "fix": "Changed to \"That Spark Connect address has no host in it, e.g",
+      "tags": [
+        "auto-detected",
+        "wrong-value",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-186",
+      "timestamp": "2026-12-02T14:56:04.056Z",
+      "last_seen": "2026-12-02T14:56:04.056Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Wrong reference: None should be GONE_NAME",
+      "file": "sqldesk/notebooks/compute.py",
+      "root_cause": "Used \"None\" instead of \"GONE_NAME\"",
+      "fix": "Changed None \u2192 GONE_NAME",
+      "tags": [
+        "auto-detected",
+        "wrong-reference",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-187",
+      "timestamp": "2026-12-02T15:04:42.979Z",
+      "last_seen": "2026-12-02T15:04:42.979Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in _start()",
+      "file": "sqldesk/notebooks/interpreter.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-188",
+      "timestamp": "2026-12-02T15:06:43.098Z",
+      "last_seen": "2026-12-02T15:06:43.098Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of interpreter.py",
+      "file": "sqldesk/notebooks/interpreter.py",
+      "root_cause": "4 lines replaced/restructured",
+      "fix": "Rewrote 15\u219222 lines (4 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-189",
+      "timestamp": "2026-12-02T15:07:00.992Z",
+      "last_seen": "2026-12-02T15:07:00.992Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of interpreter.py",
+      "file": "sqldesk/notebooks/interpreter.py",
+      "root_cause": "3 lines replaced/restructured",
+      "fix": "Rewrote 8\u219219 lines (3 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-190",
+      "timestamp": "2026-12-02T15:07:01.523Z",
+      "last_seen": "2026-12-02T15:07:01.523Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Wrong return value",
+      "file": "sqldesk/notebooks/interpreter.py",
+      "root_cause": "Was returning: {\"spark\": bool(said.get(\"spark\")), \"scala\": bool(s",
+      "fix": "Now returns: {\"spark\": bool(said.get(\"spark\")), \"scala\": bool(s",
+      "tags": [
+        "auto-detected",
+        "return-value",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-191",
+      "timestamp": "2026-12-02T15:07:02.070Z",
+      "last_seen": "2026-12-02T15:07:02.070Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in executor_idle_seconds()",
+      "file": "sqldesk/notebooks/interpreter.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-192",
+      "timestamp": "2026-12-02T15:07:02.632Z",
+      "last_seen": "2026-12-02T15:07:02.632Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of scala_connect.py",
+      "file": "sqldesk/notebooks/scala_connect.py",
+      "root_cause": "4 lines replaced/restructured",
+      "fix": "Rewrote 16\u219222 lines (4 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-193",
+      "timestamp": "2026-12-02T15:07:25.636Z",
+      "last_seen": "2026-12-02T15:07:25.636Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of scala_connect.py",
+      "file": "sqldesk/notebooks/scala_connect.py",
+      "root_cause": "9 lines replaced/restructured",
+      "fix": "Rewrote 25\u219241 lines (9 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-194",
+      "timestamp": "2026-12-02T15:07:26.172Z",
+      "last_seen": "2026-12-02T15:07:26.172Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in _cluster()",
+      "file": "sqldesk/notebooks/run.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-195",
+      "timestamp": "2026-12-02T15:08:23.093Z",
+      "last_seen": "2026-12-02T15:08:23.093Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of __init__.py",
+      "file": "sqldesk/settings/__init__.py",
+      "root_cause": "12 lines replaced/restructured",
+      "fix": "Rewrote 14\u219210 lines (12 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-196",
+      "timestamp": "2026-12-02T15:09:29.921Z",
+      "last_seen": "2026-12-02T15:09:29.921Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Wrong reference: try should be began",
+      "file": "sqldesk/tasks/notebooks.py",
+      "root_cause": "Used \"try\" instead of \"began\"",
+      "fix": "Changed try \u2192 began",
+      "tags": [
+        "auto-detected",
+        "wrong-reference",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-197",
+      "timestamp": "2026-12-02T15:09:40.309Z",
+      "last_seen": "2026-12-02T15:09:40.309Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in _abandon()",
+      "file": "sqldesk/tasks/notebooks.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-198",
+      "timestamp": "2026-12-02T15:09:41.290Z",
+      "last_seen": "2026-12-02T15:09:41.290Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of sessions.py",
+      "file": "sqldesk/notebooks/sessions.py",
+      "root_cause": "2 lines replaced/restructured",
+      "fix": "Rewrote 4\u21925 lines (2 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-199",
+      "timestamp": "2026-12-02T15:09:48.957Z",
+      "last_seen": "2026-12-02T15:09:48.957Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of notebooks.py",
+      "file": "sqldesk/handlers/notebooks.py",
+      "root_cause": "19 lines replaced/restructured",
+      "fix": "Rewrote 26\u219245 lines (19 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-200",
+      "timestamp": "2026-12-02T15:10:09.479Z",
+      "last_seen": "2026-12-02T15:10:09.479Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of notebooks.py",
+      "file": "sqldesk/handlers/notebooks.py",
+      "root_cause": "6 lines replaced/restructured",
+      "fix": "Rewrote 8\u21923 lines (6 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-201",
+      "timestamp": "2026-12-02T15:10:35.337Z",
+      "last_seen": "2026-12-02T15:10:35.337Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Incorrect value in code",
+      "file": "sqldesk/handlers/notebooks.py",
+      "root_cause": "Had \"interpreter\"",
+      "fix": "Changed to \"compute\"",
+      "tags": [
+        "auto-detected",
+        "wrong-value",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-202",
+      "timestamp": "2026-12-02T15:10:37.673Z",
+      "last_seen": "2026-12-02T15:10:37.673Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of notebooks.py",
+      "file": "sqldesk/handlers/notebooks.py",
+      "root_cause": "7 lines replaced/restructured",
+      "fix": "Rewrote 15\u219220 lines (7 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-203",
+      "timestamp": "2026-12-02T15:10:38.246Z",
+      "last_seen": "2026-12-02T15:10:38.246Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of __init__.py",
+      "file": "sqldesk/models/__init__.py",
+      "root_cause": "2 lines replaced/restructured",
+      "fix": "Rewrote 4\u21926 lines (2 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-204",
+      "timestamp": "2026-12-02T15:10:48.782Z",
+      "last_seen": "2026-12-02T15:10:48.782Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Incorrect value in code",
+      "file": "tests/notebooks/test_scala_cells.py",
+      "root_cause": "Had \"A Livy that records the code it is given and answ",
+      "fix": "Changed to \"A Scala session that records the code it is given",
+      "tags": [
+        "auto-detected",
+        "wrong-value",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-205",
+      "timestamp": "2026-12-02T15:12:19.833Z",
+      "last_seen": "2026-12-02T15:12:19.833Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of test_scala_cells.py",
+      "file": "tests/notebooks/test_scala_cells.py",
+      "root_cause": "5 lines replaced/restructured",
+      "fix": "Rewrote 10\u219224 lines (5 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-206",
+      "timestamp": "2026-12-02T15:12:20.464Z",
+      "last_seen": "2026-12-02T15:12:20.464Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of test_scala_cells.py",
+      "file": "tests/notebooks/test_scala_cells.py",
+      "root_cause": "12 lines replaced/restructured",
+      "fix": "Rewrote 21\u219259 lines (12 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-207",
+      "timestamp": "2026-12-02T15:12:44.254Z",
+      "last_seen": "2026-12-02T15:12:44.254Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of __init__.py",
+      "file": "sqldesk/models/__init__.py",
+      "root_cause": "2 lines replaced/restructured",
+      "fix": "Rewrote 10\u219215 lines (2 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-208",
+      "timestamp": "2026-12-02T23:41:42.117Z",
+      "last_seen": "2026-12-02T23:41:42.117Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Wrong return value",
+      "file": "sqldesk/notebooks/run.py",
+      "root_cause": "Was returning: [other for other in cells if other.position < cell",
+      "fix": "Now returns: [",
+      "tags": [
+        "auto-detected",
+        "return-value",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-209",
+      "timestamp": "2026-12-02T23:41:52.423Z",
+      "last_seen": "2026-12-02T23:41:52.423Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Missing error handling in _next_position()",
+      "file": "sqldesk/handlers/notebooks.py",
+      "root_cause": "Code path had no error handling \u2014 exceptions would propagate uncaught",
+      "fix": "Added try/catch block",
+      "tags": [
+        "auto-detected",
+        "error-handling",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-210",
+      "timestamp": "2026-12-02T23:42:49.801Z",
+      "last_seen": "2026-12-02T23:42:49.801Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Wrong operator: == should be !=",
+      "file": "sqldesk/notebooks/compute.py",
+      "root_cause": "Used \"==\" instead of \"!=\"",
+      "fix": "Changed operator == \u2192 !=",
+      "tags": [
+        "auto-detected",
+        "operator-fix",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-211",
+      "timestamp": "2026-12-02T23:46:10.578Z",
+      "last_seen": "2026-12-02T23:46:10.578Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Incorrect value in code",
+      "file": "migrations/versions/8d2c4e6a1b93_notebook_text_cells.py",
+      "root_cause": "Had `fromTitle`",
+      "fix": "Changed to `options.fromTitle`",
+      "tags": [
+        "auto-detected",
+        "wrong-value",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-212",
+      "timestamp": "2026-12-02T23:46:53.034Z",
+      "last_seen": "2026-12-02T23:46:53.034Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of test_notebook_text_cells.py",
+      "file": "tests/handlers/test_notebook_text_cells.py",
+      "root_cause": "4 lines replaced/restructured",
+      "fix": "Rewrote 8\u219212 lines (4 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-213",
+      "timestamp": "2026-12-02T23:50:12.642Z",
+      "last_seen": "2026-12-02T23:50:12.642Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Significant refactor of test_notebooks.py",
+      "file": "tests/handlers/test_notebooks.py",
+      "root_cause": "2 lines replaced/restructured",
+      "fix": "Rewrote 6\u219216 lines (2 removed)",
+      "tags": [
+        "auto-detected",
+        "refactor",
+        "py"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk/.claude/worktrees/agent-abc7e504ed5dae151",
+      "id": "bug-214",
+      "timestamp": "2026-12-03T00:03:58.159Z",
+      "last_seen": "2026-12-03T00:03:58.159Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Cell with code hidden draws two rules under its head",
+      "file": "client/app/pages/notebooks/notebook.less",
+      "root_cause": "the printed/out-bar/notice block's own border-top sits right under .nb-cell-head's border once the code block is hidden",
+      "fix": ".nb-cell-head + .nb-printed/.nb-out-bar/.nb-notice { border-top: 0 }; caught by ui-eval cellstates-failed (by_week)",
+      "tags": [
+        "notebooks",
+        "less",
+        "ui-eval"
+      ],
+      "status": "fixed",
+      "id": "bug-215",
+      "timestamp": "2026-12-03T00:18:30.000Z",
+      "last_seen": "2026-12-03T00:18:30.000Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "error_message": "Cell menu's Download item misaligned: link pulled to the item's edges",
+      "file": "client/app/pages/notebooks/notebook.less",
+      "root_cause": "antd 4 .ant-dropdown-menu-item > a has negative margins and its own padding, doubling the item padding",
+      "fix": ".nb-menu .ant-dropdown-menu-item > a { margin:0; padding:0; display:flex; gap:10px; color:inherit }; ui-eval cellstates-menu passes",
+      "tags": [
+        "notebooks",
+        "antd",
+        "ui-eval"
+      ],
+      "status": "fixed",
+      "id": "bug-216",
+      "timestamp": "2026-12-03T00:18:30.000Z",
+      "last_seen": "2026-12-03T00:18:30.000Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-02T19:30:00.000Z",
+      "last_seen": "2026-12-02T19:30:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [],
+      "id": "bug-217",
+      "error_message": "A shared notebook never showed any output: GET /api/notebooks/<id>/cells/<cid>/result?api_key=<token> answered 403 for a public-link reader, while GET /api/notebooks/public/<token> answered 200",
+      "file": "sqldesk/handlers/notebooks.py",
+      "root_cause": "CellResultResource has require_feature(USE_NOTEBOOKS), a group check; a reader on a public link is an ApiUser in no group, so features.can is False. The public notebook endpoint had no such gate, the per-cell result endpoint did, and the page fetched results from the signed-in one. The suite patches features.can to True, which hid it.",
+      "fix": "GET /api/notebooks/public/<token>/cells/<cell_id>/result (PublicCellResultResource), gated exactly like the public notebook (_shared_notebook: features.offered, disable_public_urls, the key's object a Notebook, not draft or archived). 404 for a text cell, a cell with no result, or leaveOutOfReport/hideOutput. No data source group check (the author published it, as a public dashboard does); no CSV. Tests unpatch features.can (TestAPublicReaderSeesTheResults). With public URLs disabled an anonymous reader gets 404 (the token signs nobody in), not 400.",
+      "tags": [
+        "notebooks",
+        "public-link",
+        "feature-gate",
+        "test-mock-hid-it"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-02T19:30:00.000Z",
+      "last_seen": "2026-12-02T19:30:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [],
+      "id": "bug-218",
+      "error_message": "DELETE /api/notebooks/<id>/cells/<cell_id> -> 500, psycopg2 ForeignKeyViolation notebook_runs_cell_id_fkey, for any cell that had ever run (Remove cell in the menu)",
+      "file": "sqldesk/handlers/notebooks.py",
+      "root_cause": "notebook_runs.cell_id is NOT NULL with a plain FK and no cascade (migration 073f8bb38e7a); CellResource.delete did session.delete(cell) alone. The same constraint demo remove and reseed already work around.",
+      "fix": "CellResource.delete deletes the cell's own NotebookRun rows first, in the same transaction. Other cells' runs keep the name in inputs, so a cell below reports a missing input. Test: test_a_cell_that_has_run_can_be_deleted.",
+      "tags": [
+        "notebooks",
+        "foreign-key",
+        "500",
+        "since-0.8.0"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T15:45:00.000Z",
+      "last_seen": "2026-12-03T15:45:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [],
+      "id": "bug-219",
+      "error_message": "A failed Python cell showed only the exception line (KeyError: 'regoin'): no '\u00b7 line 2', no traceback link, as CellStates draws",
+      "file": "executor/runner.py",
+      "root_cause": "run_cell formatted errors with traceback.format_exception_only, so the line inside the cell was never sent to the server.",
+      "fix": "_from_the_cell(error) formats the traceback from the cell's own frame down (chain=False); the frames above, the runner's, are dropped. Needs the executor image rebuilt (scala-dev5).",
+      "tags": [
+        "notebooks",
+        "executor",
+        "traceback",
+        "since-0.8.0"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T15:45:00.000Z",
+      "last_seen": "2026-12-03T15:45:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [],
+      "id": "bug-220",
+      "error_message": "Scala cell refused with 'the executor has none' (no Scala) for five minutes after one slow /ping, though the executor had Scala",
+      "file": "sqldesk/notebooks/interpreter.py",
+      "root_cause": "capabilities() cached a ping that timed out as {scala: False, spark: False} for CLUSTER_TTL (300 s). A node stalled by kindnet's NetworkPolicy wedge made one ping time out; every Scala cell after it said there was no Scala.",
+      "fix": "An unanswered ping is remembered as unanswered for UNANSWERED_TTL (15 s); scala.why_not() returns UNANSWERED ('did not answer') instead of NO_SCALA; the handler and run.py both use why_not(). Tests in test_scala_connect.py.",
+      "tags": [
+        "notebooks",
+        "scala",
+        "cache",
+        "spark-connect"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T15:45:00.000Z",
+      "last_seen": "2026-12-03T15:45:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [],
+      "id": "bug-221",
+      "error_message": "A Python cell on Spark ending in an assignment (daily = events.groupBy(...)) produced text, and later cells could not read daily",
+      "file": "executor/runner.py",
+      "root_cause": "The runner handed on only the last expression's value; an assignment has none, so the cell's frame was never brought back.",
+      "fix": "run_cell takes the cell's name: with no frame or picture from the last expression, a Spark or pandas frame bound to the cell's name is handed on (the mocks' rule). The answer says spark_frame; run.py records options.fromSpark, and the cell says 'A Spark DataFrame, brought back from the cluster'.",
+      "tags": [
+        "notebooks",
+        "spark",
+        "executor",
+        "hand-off"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T15:45:00.000Z",
+      "last_seen": "2026-12-03T15:45:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [],
+      "id": "bug-222",
+      "error_message": "ui-eval: a masked input's top and bottom edge rows counted as differing pixels (0.72% on SparkSource)",
+      "file": "scripts/ui-eval/ui_eval.py",
+      "root_cause": "Masks were fractional rects filled with antialiasing, and stayed put while the best offset (within tolerance) moved the app's picture a pixel, exposing one edge row on each side.",
+      "fix": "Masks snap out to whole pixels, and a pixel masked in either picture is skipped at every offset tried.",
+      "tags": [
+        "ui-eval",
+        "tooling"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T15:45:00.000Z",
+      "last_seen": "2026-12-03T15:45:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [],
+      "id": "bug-223",
+      "error_message": "SparkSource '+ Add a group' and the compute radios kept the wrong line-height / margin despite the rule being written",
+      "file": "client/app/pages/data-sources/edit-data-source.less",
+      "root_cause": "`font: inherit` after `line-height: normal` resets line-height (the shorthand includes it); a global `input[type=radio] { margin: 4px 0 0 }` beat `.nb-choice input` (same specificity, later).",
+      "fix": "line-height after the font shorthand; `.nb-choice input[type=\"radio\"]` for the 3px margin.",
+      "tags": [
+        "css",
+        "less",
+        "ui-eval"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T16:40:00.000Z",
+      "last_seen": "2026-12-03T16:40:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [
+        "bug-107",
+        "bug-221"
+      ],
+      "id": "bug-224",
+      "error_message": "[Errno 2] No such file or directory: '.../uploads/1/notebooks/notebook-17/<id>.parquet' -- a Python cell on a Spark cluster, the notebook's first cell",
+      "file": "sqldesk/notebooks/run.py",
+      "root_cause": "_on_the_interpreter fetched the executor's Parquet into store.directory before anything had opened the store, and the directory is made only when the store's connection opens. A Local Python notebook always has a SQL cell above (so the directory exists); a cluster notebook's first cell does not.",
+      "fix": "Store.incoming(filename) makes the notebook's directory and returns the path; run.py fetches into it. Test: test_the_first_cell_of_a_notebook_on_a_cluster_hands_on_its_frame. Found by the live check on 5090 (notebook 17), not by the suite.",
+      "tags": [
+        "notebooks",
+        "spark",
+        "store",
+        "filesystem"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T21:15:00.000Z",
+      "last_seen": "2026-12-03T21:15:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [
+        "bug-224",
+        "bug-221"
+      ],
+      "id": "bug-225",
+      "error_message": "psycopg2.errors.NotNullViolation: null value in column \"data_source_id\" of relation \"query_results\" -- a SQL cell with no data source reading a Python cell that ran on a Spark cluster",
+      "file": "sqldesk/notebooks/run.py",
+      "root_cause": "run_sql_cell filed its result under origin_data_source(cell, cells) only. A chain that starts at a code cell on a cluster (daily = spark.table(...)) has no data source anywhere up it, so the walk answered None. Python and Scala cells already fell back to the cluster; the SQL path did not.",
+      "fix": "run_sql_cell files under origin_data_source(cell, cells) or _cluster(cell)[0]. Test: test_sql_over_a_cluster_cells_frame_is_kept_under_the_cluster. Found by the live check on 5090 (notebook 17, cell busiest), not by the suite.",
+      "tags": [
+        "notebooks",
+        "spark",
+        "permissions",
+        "query_results"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T21:15:00.000Z",
+      "last_seen": "2026-12-03T21:15:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [
+        "bug-225"
+      ],
+      "id": "bug-226",
+      "error_message": "InvalidRequestError: This Session's transaction has been rolled back due to a previous exception during flush -- in tasks/notebooks._guarded; the cell then showed running for ever",
+      "file": "sqldesk/tasks/notebooks.py",
+      "root_cause": "_guarded's except block logged with cell.id before calling rollback(). After a failed flush the session refuses every attribute load until rolled back, so reading cell.id raised again, _abandon never ran, and the run _begun had committed stayed RUNNING.",
+      "fix": "Read cell_id = cell.id before the try; in the except, roll back first, then log and _abandon(cell_id, ...). Test: test_a_run_lost_to_a_failed_write_is_failed_not_left_running.",
+      "tags": [
+        "notebooks",
+        "sqlalchemy",
+        "rq",
+        "error-handling"
+      ]
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T21:30:00.000Z",
+      "last_seen": "2026-12-03T21:30:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [
+        "bug-222"
+      ],
+      "id": "bug-227",
+      "error_message": "playwright Page.evaluate: SyntaxError: Invalid regular expression: missing / -- every ui-eval spec",
+      "file": "scripts/ui-eval/ui_eval.py",
+      "root_cause": "The whitespace collapse for swapped-in mock texts wrote /[ \\t\\n\\r\\f]+/ inside COLLECT, a plain Python triple-quoted string, so \\n reached the page as a real newline inside the regex literal.",
+      "fix": "Double the backslashes (\\\\t\\\\n\\\\r\\\\f) so JS receives the escapes.",
+      "tags": [
+        "ui-eval",
+        "javascript",
+        "python-string",
+        "escaping"
+      ]
+    },
+    {
+      "error_message": "Missing await",
+      "file": "client/app/pages/notebooks/Notebook.test.js",
+      "root_cause": "Async call without await \u2014 returned Promise instead of value",
+      "fix": "Added await to async call",
+      "tags": [
+        "auto-detected",
+        "async-fix",
+        "js"
+      ],
+      "status": "candidate",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "id": "bug-228",
+      "timestamp": "2026-12-03T21:32:54.766Z",
+      "last_seen": "2026-12-03T21:32:54.766Z",
+      "occurrences": 1,
+      "related_bugs": []
+    },
+    {
+      "status": "fixed",
+      "timestamp": "2026-12-03T22:00:00.000Z",
+      "last_seen": "2026-12-03T22:00:00.000Z",
+      "occurrences": 1,
+      "related_bugs": [
+        "bug-219"
+      ],
+      "id": "bug-228",
+      "error_message": "Run all stopping at a failed Python cell raised a toast holding the whole traceback, covering the failed cell (cellstates-failed eval: 87% of the error block's pixels differ)",
+      "file": "client/app/pages/notebooks/Notebook.jsx",
+      "root_cause": "runAll's catch always called notification.error(reason.message), and the job's message is '<cell> failed: <error>'. Once errors kept the traceback from the cell down (bug-219), the toast grew to four lines at the bottom of the viewport, on top of the cell that already shows the headline, the hint and 'Run all stopped here'. The mock draws no toast.",
+      "fix": "markStopped returns whether a cell failed; runAll (and Run up to here) toast only when no cell shows the failure (job lost, refused, or the refetch failed). Tests in Notebook.test.js: 'leaves a failure to the cell that failed...' and 'says so when the run was lost...'.",
+      "tags": [
+        "notebooks",
+        "frontend",
+        "notification",
+        "ui-eval"
+      ]
     }
   ],
   "applied_observations": {
@@ -2883,7 +4088,51 @@
     "47d7525c-e625-46ff-91ad-70203f931bf8": true,
     "73dfcadf-97b3-431c-94c2-814636fc195c": true,
     "ba37f03d-4af0-4386-8e62-1990e1cfe9f4": true,
-    "4810f5f2-c36d-43ff-8cce-15dc3fab1cb5": true
+    "4810f5f2-c36d-43ff-8cce-15dc3fab1cb5": true,
+    "10d2c00f-0af6-4025-9133-825e97bfa56a": true,
+    "5dc40306-86f1-4cda-bd08-10a6796c1f50": true,
+    "0584e5d5-a465-4eda-b8b0-faf54ad8da8d": true,
+    "eaae056a-1cfc-4c6e-88df-44f10f3cff8a": true,
+    "89837b72-82a8-4638-a754-0b6a90d976ea": true,
+    "d0de9ee8-402e-4b75-9c8e-0c9d42850eaa": true,
+    "c93aaac8-002e-41d7-8c4b-6b1a5dc63141": true,
+    "58dd9de7-705c-4730-968d-209905586fea": true,
+    "5645d193-f5e7-4de2-9e06-f345de493ca0": true,
+    "6f2218a7-4762-47a1-bd9a-e65716b2a9d0": true,
+    "bdac1330-68c1-46dd-bf5f-28900329c110": true,
+    "061379a5-0854-4d50-8065-d6304715aa08": true,
+    "cecbb894-4375-4244-b8ae-c1eaa3bfa666": true,
+    "21a29192-8507-42c4-aa95-01baffab8d8d": true,
+    "758da0e7-399b-46e7-ac68-c28f05532f0a": true,
+    "971bf042-2a0c-42df-bb48-0072fc573b65": true,
+    "dc891945-f411-473e-be55-acb00ea4c4f4": true,
+    "3a2daca8-89e6-4586-9573-d94014a12575": true,
+    "685184f8-907d-4725-bcce-82446c45ea7d": true,
+    "31c2044d-83e2-42cd-bc7a-3d274929183e": true,
+    "8fc308eb-2544-4175-90e4-e44506fbcf73": true,
+    "e0287b8d-5723-41bd-b09d-be7003050937": true,
+    "eaaeca59-fafe-46b0-b0ad-cbcfd0f95300": true,
+    "a45b66ae-4aae-4678-b8a5-76f00b7b16f8": true,
+    "2224dd27-2065-46db-b64b-d66e66b39136": true,
+    "99f47d3c-81d2-4348-94a5-18e3309642b4": true,
+    "6cdd013e-f702-46e0-a713-7eb3d40b9112": true,
+    "d8436d9c-3be3-4720-a7d5-f43331e40ffa": true,
+    "7b176447-4ed8-4817-8a27-584a84684f9a": true,
+    "a5aa61c8-931c-4d4e-a2ab-9a7dfd3750f5": true,
+    "4a9bda37-0157-48d5-9943-08555d878d9e": true,
+    "53ff1c34-0434-4ae5-9d2f-a71d48966694": true,
+    "5271cdf8-bd8e-40e7-a2c7-1b1887cc048d": true,
+    "1ae6e20e-820a-4215-976f-0e584e5e9eed": true,
+    "91781360-eeb9-4c40-b942-ca33af1c6fb5": true,
+    "cef94e1e-ee9e-44b9-8bbd-c7aa6ec1ecd1": true,
+    "91b8d393-846b-45cf-a30f-cd92ee7773f7": true,
+    "7f09e390-1369-4b8c-bc38-a2d6d7c5b950": true,
+    "d0d2dadc-89f3-4bf6-8e31-255edd0c21e3": true,
+    "dcc8d43c-7619-4f48-96df-d7e57be6c020": true,
+    "56b51509-4d09-4b18-a484-2cf240c959df": true,
+    "44131ecf-c5bb-48a3-bb17-014fcdfb8aeb": true,
+    "75f1f224-16d1-4088-b087-c93e5edb4790": true,
+    "dec09c76-4528-4b13-a126-d796d07e3f12": true
   },
-  "next_id": 161
+  "next_id": 229
 }
