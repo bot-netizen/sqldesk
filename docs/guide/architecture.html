@@ -414,12 +414,14 @@ nothing back.</p>
     between cells. Its data arrives from earlier cells as Parquet, so it needs no route anywhere.</dd>
   <dt>A Scala session</dt>
   <dd>In the Scala image only: a JVM per notebook running the Scala compiler&rsquo;s own interpreter, with
-    <code>spark</code> a Spark Connect session on your cluster. The Scala compiles here. The cluster receives
-    the plans its DataFrames make, and the classes of any lambda or UDF, and runs them. This is the one
-    case where the container needs a route out: to the Connect server, and nowhere else.</dd>
-  <dt>Or Livy</dt>
-  <dd>For a cluster with Livy and no Connect server, the workers send Scala to Livy themselves, and the
-    interpreter is not involved.</dd>
+    <code>spark</code> a Spark Connect session on the notebook&rsquo;s cluster. The Scala compiles here. The
+    cluster receives the plans its DataFrames make, and the classes of any lambda or UDF, and runs them.</dd>
+  <dt>Which cluster</dt>
+  <dd>The notebook&rsquo;s compute: Local Python, or a Spark Connect data source its groups may use. The
+    server sends that cluster&rsquo;s address, token, TLS and Spark settings when it starts the session, so
+    the executor holds no cluster of its own, and two notebooks can be on two clusters at once. A session
+    on a cluster, Python or Scala, is the one case where the container needs a route out: to that Connect
+    server, and nowhere else.</dd>
 </dl>
 <p>Stop is a signal: to a Python child it is an interrupt, and to a Scala session it is a cancel of
 everything that session is running on the cluster. Either way the notebook&rsquo;s values survive. A cell

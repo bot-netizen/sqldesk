@@ -57,7 +57,9 @@ RUN pip install --no-cache-dir \
     fi \
  && rm -rf /root/.cache/pip
 
-COPY executor/service.py executor/runner.py executor/spark.py /app/
+# scala_session.py too, though this image has no Scala: the service imports it
+# to answer "can Scala run here?", and without it the service does not start.
+COPY executor/service.py executor/runner.py executor/spark.py executor/scala_session.py /app/
 
 # A process that runs somebody else's code is the last thing that should be
 # root. The child it spawns inherits this user, and `RLIMIT_NPROC` of 0 in the

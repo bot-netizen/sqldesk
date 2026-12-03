@@ -386,7 +386,9 @@ def _readable_sources(user, org, need=view_only):
     return [
         source
         for source in models.DataSource.query.filter(models.DataSource.org == org).order_by(models.DataSource.name)
-        if has_access(source, user, need)
+        # A Spark cluster is a notebook's compute: nothing to query, so
+        # nothing to offer an agent.
+        if has_access(source, user, need) and not source.compute_only
     ]
 
 

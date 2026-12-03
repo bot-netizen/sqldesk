@@ -505,6 +505,7 @@ default_query_runners = [
     "sqldesk.query_runner.d1",
     "sqldesk.query_runner.duckdb",
     "sqldesk.query_runner.kafka_stream",
+    "sqldesk.query_runner.spark_connect",
 ]
 
 enabled_query_runners = array_from_string(
@@ -685,20 +686,16 @@ METRICS_TOKEN = os.environ.get("SQLDESK_METRICS_TOKEN", "")
 #: container to run and most installs want SQL cells only.
 NOTEBOOK_EXECUTOR_URL = os.environ.get("SQLDESK_NOTEBOOK_EXECUTOR_URL", "")
 
-#: Scala cells: a Spark cluster's Livy, e.g. `http://livy:8998`. Empty means
-#: Scala cells are offered as "needs a Spark cluster" and do not run. Scala
-#: only ever runs on the cluster -- there is no JVM in SQLDesk's image.
-NOTEBOOK_LIVY_URL = os.environ.get("SQLDESK_NOTEBOOK_LIVY_URL", "")
-#: `user:password`, for a Livy behind basic authentication.
-NOTEBOOK_LIVY_AUTH = os.environ.get("SQLDESK_NOTEBOOK_LIVY_AUTH", "")
-#: Seconds a Scala cell may run before it is cancelled on the cluster.
-NOTEBOOK_LIVY_TIMEOUT = int(os.environ.get("SQLDESK_NOTEBOOK_LIVY_TIMEOUT", "600"))
-#: Seconds to wait for a Spark session to start -- tens of seconds, usually.
-NOTEBOOK_LIVY_START_TIMEOUT = int(os.environ.get("SQLDESK_NOTEBOOK_LIVY_START_TIMEOUT", "180"))
+#: Scala cells run on the executor's Scala image, on the Spark Connect data
+#: source that is the notebook's compute -- there is no JVM in SQLDesk's image.
+#:
 #: Rows of an earlier cell sent to the cluster, and of a result brought back.
 #: Both travel as Scala source and printed text, so this is not a warehouse
-#: transfer -- aggregate on the cluster for anything bigger.
-NOTEBOOK_LIVY_ROWS = int(os.environ.get("SQLDESK_NOTEBOOK_LIVY_ROWS", "10000"))
+#: transfer -- aggregate on the cluster for anything bigger. The old
+#: SQLDESK_NOTEBOOK_LIVY_ROWS is still read, from when Livy ran Scala cells.
+NOTEBOOK_SCALA_ROWS = int(
+    os.environ.get("SQLDESK_NOTEBOOK_SCALA_ROWS", os.environ.get("SQLDESK_NOTEBOOK_LIVY_ROWS", "10000"))
+)
 
 #: What the executor checks requests against. Not a credential of anybody's --
 #: it only says "this is the SQLDesk that interpreter serves", so that a

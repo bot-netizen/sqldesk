@@ -409,6 +409,13 @@ class DataSource(BelongsToOrgMixin, db.Model):
         return bool(runner is not None and getattr(runner, "streams_only", False))
 
     @property
+    def compute_only(self):
+        """Whether this is notebook compute (a Spark cluster) rather than somewhere queries run."""
+        from sqldesk.query_runner import query_runners
+
+        return bool(getattr(query_runners.get(self.type), "compute_only", False))
+
+    @property
     def uses_ssh_tunnel(self):
         return self.options and "ssh_tunnel" in self.options
 
@@ -2315,16 +2322,23 @@ class NotebookCell(TimestampMixin, db.Model):
 
     SQL = "sql"
     PYTHON = "python"
-    #: On a Spark cluster -- through the executor's Scala interpreter on Spark
-    #: Connect, or Livy -- never in SQLDesk's own image.
+    #: On the notebook's Spark cluster, through the executor's Scala
+    #: interpreter on Spark Connect -- never in SQLDesk's own image.
     SCALA = "scala"
-    KINDS = (SQL, PYTHON, SCALA)
+    #: Markdown between the steps. It never runs, has no name -- nothing can
+    #: read it -- and is never stale; Run all goes past it.
+    TEXT = "text"
+    KINDS = (SQL, PYTHON, SCALA, TEXT)
+    #: The kinds that run on the notebook's compute and its session.
+    CODE_KINDS = (PYTHON, SCALA)
 
     id = primary_key("NotebookCell")
     notebook_id = Column(key_type("Notebook"), db.ForeignKey("notebooks.id"), index=True)
     notebook = db.relationship(Notebook, back_populates="cells")
     #: Unique within its notebook, and how every other cell refers to it.
-    name = Column(db.String(255))
+    #: Null for a text cell, and only for one: Postgres lets any number of
+    #: nulls past the unique constraint.
+    name = Column(db.String(255), nullable=True)
     #: What a person calls this step, shown in the contents and on the cell.
     #: Separate from `name` on purpose: `name` is an identifier other cells
     #: are written against and renaming it breaks them, where a title is
@@ -2358,6 +2372,10 @@ class NotebookCell(TimestampMixin, db.Model):
     def reaches_a_data_source(self):
         """Only a SQL cell does. Decided 2026-10-04 and enforced, not assumed."""
         return self.kind == self.SQL
+
+    @property
+    def is_text(self):
+        return self.kind == self.TEXT
 
 
 class NotebookRun(TimestampMixin, db.Model):

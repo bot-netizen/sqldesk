@@ -317,7 +317,7 @@ footer a{color:var(--muted)}
         <ul class="points">
           <li>What a query used, under its result: CPU time and data read on Trino, bytes scanned on BigQuery and Athena, priced at a rate an administrator sets on the data source. Agents see the same line from MCP.</li>
           <li>What a query will cost, before it runs: the engine&rsquo;s own estimate, offered in the editor only on data sources where an administrator turns it on. Over a data source&rsquo;s line, MCP asks the person before running.</li>
-          <li>Scala cells in notebooks, on Spark Connect through the executor, with Livy for clusters that have no Connect server.</li>
+          <li>Notebooks choose their compute: Local Python, or a Spark cluster added as a Spark Connect data source that its groups may use. Scala cells run on Spark Connect; text cells hold the prose between the steps.</li>
           <li>Query pools weighed by cost and shown live on the data source page and Admin &rarr; Query Pools; the bar chart tooltip bolds the bar under the cursor.</li>
         </ul>
       </div>

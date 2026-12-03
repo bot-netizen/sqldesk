@@ -47,6 +47,10 @@ import spark
 INPUT = "input"
 RUN = "run"
 PING = "ping"
+#: Open the session's Spark Connect session now, and answer with the
+#: cluster's version. Sent once, as the session starts, when the notebook's
+#: compute is a cluster.
+CONNECT = "connect"
 
 #: The name the result of the last expression is reported under, and the name
 #: a cell's own dataframe output is looked for in. Jupyter reports the value of
@@ -330,6 +334,17 @@ def load_input(namespace, name, path):
     return name
 
 
+def _connect(namespace, settings):
+    """Open `spark` and say the cluster's version, or why it would not open."""
+    handle = namespace.get("spark")
+    if handle is None:
+        return {"ok": False, "error": "This session has no cluster to connect to."}
+    try:
+        return {"ok": True, "spark_version": handle.connect()}
+    except BaseException as e:
+        return {"ok": False, "error": spark.said_by(e, spark.address(settings.get("remote")), settings.get("token"))}
+
+
 def serve(pipe, options):
     """
     The child's whole life: set the ceilings, then answer the parent.
@@ -350,11 +365,12 @@ def serve(pipe, options):
     import builtins
 
     namespace = {"__name__": "__notebook__", "__builtins__": builtins}
-    # `spark` only when this executor has a cluster, and even then only as a
-    # handle: the session opens the first time a cell reaches through it, so a
-    # notebook nobody has run Spark in has opened nothing.
-    if spark.configured():
-        namespace["spark"] = spark.Handle()
+    # `spark` only when the notebook's compute is a cluster: on Local Python a
+    # cell that mentions it gets a NameError naming it, which is clearer than
+    # a handle that fails on every attribute. The parent opens it with CONNECT
+    # as the session starts.
+    if options.get("spark"):
+        namespace["spark"] = spark.handle_for(options["spark"])
 
     while True:
         try:
@@ -365,6 +381,8 @@ def serve(pipe, options):
         try:
             if kind == PING:
                 pipe.send({"ok": True})
+            elif kind == CONNECT:
+                pipe.send(_connect(namespace, options.get("spark") or {}))
             elif kind == INPUT:
                 _, name, path = message
                 load_input(namespace, name, path)

@@ -29,7 +29,14 @@ from datetime import datetime
 
 from sqldesk import models, settings
 from sqldesk.models import db
-from sqldesk.notebooks import interpreter, scala, scala_code
+from sqldesk.notebooks import (
+    compute,
+    interpreter,
+    scala,
+    scala_code,
+    scala_connect,
+    sessions,
+)
 from sqldesk.notebooks.store import Store, quoted
 from sqldesk.utils import gen_query_hash, json_dumps, utcnow
 
@@ -63,9 +70,21 @@ def references(sql, names):
     return found
 
 
+#: Said when somebody asks a text cell to run.
+TEXT_DOES_NOT_RUN = "A text cell is Markdown for the reader. It does not run."
+
+
 def earlier(cell, cells):
-    """The cells above this one. A cell reads what precedes it, never what follows."""
-    return [other for other in cells if other.position < cell.position and other.id != cell.id]
+    """
+    The cells above this one that it could read. A cell reads what precedes
+    it, never what follows -- and never a text cell, which has no name and
+    holds nothing.
+    """
+    return [
+        other
+        for other in cells
+        if other.position < cell.position and other.id != cell.id and other.kind != models.NotebookCell.TEXT
+    ]
 
 
 def reads(cell, cells):
@@ -74,8 +93,11 @@ def reads(cell, cells):
 
     SQL names a relation after FROM or JOIN; Python just uses the variable. The
     two are different enough that one regex for both would either miss half the
-    SQL or call every variable a reference.
+    SQL or call every variable a reference. A text cell reads nothing: its
+    Markdown may well say "orders", and that is prose.
     """
+    if cell.kind == models.NotebookCell.TEXT:
+        return []
     above = earlier(cell, cells)
     names = [one.name for one in above]
     if cell.kind in (models.NotebookCell.PYTHON, models.NotebookCell.SCALA):
@@ -100,6 +122,8 @@ BOTH_SOURCES = "both_sources"
 NOTHING_TO_READ = "nothing_to_read"
 UNRUN_INPUT = "unrun_input"
 TEXT_INPUT = "text_input"
+#: The notebook's compute is a cluster that has since been deleted.
+NO_COMPUTE = "no_compute"
 
 
 def why_it_cannot_run(cell, cells=None):
@@ -117,6 +141,9 @@ def why_it_cannot_run(cell, cells=None):
 def what_stops_it(cell, cells=None):
     """`(name, sentence)`, or None. The name is for the page; the sentence is
     for the person."""
+    if cell.kind == models.NotebookCell.TEXT:
+        # Nothing to say: there is no Run on it to explain.
+        return None
     cells = cells if cells is not None else (cell.notebook.cells if cell.notebook else [])
     above = earlier(cell, cells)
 
@@ -164,18 +191,38 @@ def what_stops_it(cell, cells=None):
     return None
 
 
+def _cluster(cell):
+    """`(data source or None, refusal or None)`: the notebook's compute, for a code cell."""
+    notebook = cell.notebook
+    if notebook is None:
+        return None, None
+    try:
+        return compute.source_of(notebook), None
+    except compute.Unusable as e:
+        return None, (NO_COMPUTE, str(e))
+
+
 def _what_stops_a_scala_cell(cell, above):
     if not scala.available():
+        return (NO_CLUSTER, scala.NO_SCALA)
+    cluster, refusal = _cluster(cell)
+    if refusal:
+        return refusal
+    if cluster is None:
+        return (NO_CLUSTER, scala_connect.NEEDS_A_CLUSTER)
+    version = compute.spark_version(cluster.id)
+    if (compute.major(version) or 4) < 4:
         return (
             NO_CLUSTER,
-            "Scala cells run on a Spark cluster, and this install has none configured. An administrator can "
-            "run the executor's Scala image with a Spark Connect server, or set the cluster's Livy address "
-            "(notebooks.spark in the chart).",
+            "Scala cells need Spark 4 or later, and {} runs Spark {}. Python cells can use it.".format(
+                cluster.name, version
+            ),
         )
     if not (cell.source or "").strip():
         return (EMPTY, "This cell has no code in it yet.")
-    # Unlike Python here, it may read the cluster's own tables, so it needs no
-    # cell above it -- but a cell it names must have a table to send.
+    # Unlike Python on Local Python, it may read the cluster's own tables, so
+    # it needs no cell above it -- but a cell it names must have a table to
+    # send.
     return _what_stops_its_inputs(cell, above)
 
 
@@ -186,14 +233,52 @@ def _what_stops_a_python_cell(cell, above):
             "Python cells need an interpreter, and this install has none configured. "
             "An administrator can turn on the executor, or a SQL cell can do this work.",
         )
+    cluster, refusal = _cluster(cell)
+    if refusal:
+        return refusal
     if not (cell.source or "").strip():
         return (EMPTY, "This cell has no code in it yet.")
-    if not above:
+    if not above and cluster is None:
+        # On a cluster it can: `spark.table(...)` reads the cluster's own.
         return (
             CANNOT_QUERY,
             "A Python cell computes; it cannot query. Put a SQL cell above it to fetch the data.",
         )
     return _what_stops_its_inputs(cell, above)
+
+
+def _may_run_here(cell, user):
+    """
+    The notebook's cluster, if this person may run code on it: the data
+    source's groups decide, as for a query. Raises CannotRun otherwise.
+    """
+    try:
+        if user is None:
+            return compute.source_of(cell.notebook)
+        return compute.require_usable(cell.notebook, user)
+    except compute.Unusable as e:
+        raise CannotRun(str(e))
+
+
+def _begun(record):
+    """
+    Committed as soon as it starts, so the page -- anybody's, not only the
+    person who pressed Run -- can say the cell is running (`last_run`).
+    Every way out after this leaves it ok or failed: `_refused` here, and the
+    job's own clean-up (`tasks.notebooks._guarded`) for anything unexpected.
+    """
+    db.session.add(record)
+    db.session.commit()
+
+
+def _refused(record, sentence, started):
+    """A run that began and then could not go on: failed, with the sentence the cell shows."""
+    record.state = models.NotebookRun.FAILED
+    record.error = sentence
+    record.finished_at = utcnow()
+    record.runtime = time.monotonic() - started
+    db.session.add(record)
+    db.session.commit()
 
 
 def _what_stops_its_inputs(cell, above):
@@ -290,8 +375,7 @@ def run_sql_cell(cell, user, run_query=None):
         inputs=read,
         started_at=utcnow(),
     )
-    db.session.add(run)
-    db.session.flush()
+    _begun(run)
 
     store = Store(notebook.store_path())
     started = time.monotonic()
@@ -300,7 +384,8 @@ def run_sql_cell(cell, user, run_query=None):
             columns, rows, total = _from_a_data_source(cell, user, store, run_query)
         else:
             columns, rows, total = _from_earlier_cells(cell, store)
-    except CannotRun:
+    except CannotRun as e:
+        _refused(run, str(e), started)
         raise
     except Exception as e:
         logger.warning("notebook cell %s failed: %s", cell.id, e)
@@ -344,6 +429,7 @@ def run_python_cell(cell, user, interpreter_for=None):
     problem = why_it_cannot_run(cell, cells)
     if problem:
         raise CannotRun(problem)
+    cluster = _may_run_here(cell, user)
 
     read = reads(cell, cells)
     record = models.NotebookRun(
@@ -354,14 +440,14 @@ def run_python_cell(cell, user, interpreter_for=None):
         inputs=read,
         started_at=utcnow(),
     )
-    db.session.add(record)
-    db.session.flush()
+    _begun(record)
 
     store = Store(notebook.store_path())
     started = time.monotonic()
     try:
         talker = interpreter_for() if interpreter_for else interpreter.Interpreter()
         session_id = talker.session_for(notebook)
+        sessions.running(notebook, cell)
         try:
             columns, rows, total, produced, printed = _on_the_interpreter(cell, store, talker, session_id, read)
         except interpreter.Gone:
@@ -372,8 +458,12 @@ def run_python_cell(cell, user, interpreter_for=None):
             logger.info("notebook %s lost its session; opening another", notebook.id)
             talker.detach(notebook)
             session_id = talker.session_for(notebook)
+            sessions.running(notebook, cell)
             columns, rows, total, produced, printed = _on_the_interpreter(cell, store, talker, session_id, read)
+        finally:
+            sessions.touch(notebook)
     except interpreter.NoInterpreter as e:
+        _refused(record, str(e), started)
         raise CannotRun(str(e))
     except Exception as e:
         logger.warning("notebook cell %s failed on the interpreter: %s", cell.id, e)
@@ -388,7 +478,10 @@ def run_python_cell(cell, user, interpreter_for=None):
         store.close()
 
     record.runtime = time.monotonic() - started
-    _record(cell, columns, rows, record.runtime, origin_data_source(cell, cells), produced)
+    # A cell on a cluster that read only the cluster's own tables has no
+    # lineage here: its result is the cluster's data, so it is kept under the
+    # cluster's data source, and its groups decide who may see it.
+    _record(cell, columns, rows, record.runtime, origin_data_source(cell, cells) or cluster, produced)
     cell.last_run_at = utcnow()
     record.state = models.NotebookRun.OK
     record.rows = total
@@ -401,8 +494,8 @@ def run_python_cell(cell, user, interpreter_for=None):
 
 def run_scala_cell(cell, user, talker_for=None):
     """
-    Run one Scala cell on the Spark cluster and land the answer -- through the
-    executor's Scala interpreter on Spark Connect, or Livy (`scala.talker`).
+    Run one Scala cell on the notebook's Spark cluster and land the answer,
+    through the executor's Scala interpreter on Spark Connect (`scala.talker`).
 
     The same shape as a Python cell, at a different boundary: the earlier cells
     it names go over as DataFrames built from their rows, the code runs on the
@@ -416,9 +509,10 @@ def run_scala_cell(cell, user, talker_for=None):
     problem = why_it_cannot_run(cell, cells)
     if problem:
         raise CannotRun(problem)
+    cluster = _may_run_here(cell, user)
     # Before anything runs: a result with nowhere to be kept is a cluster's
     # work thrown away.
-    filed_under = _filed_under(cell, cells, user)
+    filed_under = _filed_under(cell, cells, user, cluster)
 
     read = reads(cell, cells)
     record = models.NotebookRun(
@@ -429,14 +523,14 @@ def run_scala_cell(cell, user, talker_for=None):
         inputs=read,
         started_at=utcnow(),
     )
-    db.session.add(record)
-    db.session.flush()
+    _begun(record)
 
     store = Store(notebook.store_path())
     started = time.monotonic()
     try:
         talker = talker_for() if talker_for else scala.talker()
         session_id = talker.session_for(notebook)
+        sessions.running(notebook, cell)
         try:
             columns, rows, total, produced, printed = _on_the_cluster(cell, store, talker, session_id, read)
         except scala_code.Gone:
@@ -446,8 +540,12 @@ def run_scala_cell(cell, user, talker_for=None):
             logger.info("notebook %s lost its Spark session; starting another", notebook.id)
             talker.detach(notebook)
             session_id = talker.session_for(notebook)
+            sessions.running(notebook, cell)
             columns, rows, total, produced, printed = _on_the_cluster(cell, store, talker, session_id, read)
+        finally:
+            sessions.touch(notebook)
     except scala_code.NoCluster as e:
+        _refused(record, str(e), started)
         raise CannotRun(str(e))
     except Exception as e:
         logger.warning("notebook cell %s failed on the cluster: %s", cell.id, e)
@@ -473,20 +571,23 @@ def run_scala_cell(cell, user, talker_for=None):
     return record
 
 
-def _filed_under(cell, cells, user):
+def _filed_under(cell, cells, user, cluster=None):
     """
     The data source a Scala cell's result is kept under.
 
     Its lineage where it has one, as for any cell. But a Scala cell may read
     only the cluster's own tables, so a notebook of nothing else has no data
     source at all -- and `query_results.data_source_id` is NOT NULL, with
-    permission on a result read through it. So: any data source in the
-    notebook, then the first this person may use. Over-attributing, which is
-    the safe direction: it can only narrow who may see the result.
+    permission on a result read through it. So: the cluster it ran on, whose
+    data it is; then any data source in the notebook, then the first this
+    person may use. Over-attributing, which is the safe direction: it can only
+    narrow who may see the result.
     """
     found = origin_data_source(cell, cells)
     if found is not None:
         return found
+    if cluster is not None:
+        return cluster
     for one in cells:
         if one.data_source_id:
             return one.data_source
@@ -502,7 +603,7 @@ def _on_the_cluster(cell, store, talker, session_id, read):
     Send what the cell reads, run it, bring a DataFrame back. Safe to repeat,
     which is what a lost session needs.
     """
-    limit = settings.NOTEBOOK_LIVY_ROWS
+    limit = settings.NOTEBOOK_SCALA_ROWS
     for name in read:
         if store.row_count(name) > limit:
             raise RuntimeError(

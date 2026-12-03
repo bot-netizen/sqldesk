@@ -58,12 +58,17 @@ jobs:
           # whole point is the policy: an interpreter with no egress.
           helm template sqldesk charts/sqldesk \
             --set notebooks.enabled=true --set networkPolicy.enabled=true > /dev/null
-          # And with Spark, where "no egress" becomes one rule and the two
-          # settings have to be written together.
+          # And with a path to a Spark Connect cluster, where "no egress"
+          # becomes one rule.
           helm template sqldesk charts/sqldesk \
             --set notebooks.enabled=true --set networkPolicy.enabled=true \
-            --set notebooks.spark.remote=sc://spark-connect:15002 \
             --set 'notebooks.spark.egress[0].ports[0].port=15002' > /dev/null
+          # A release from before 0.8, upgraded with --reuse-values: the old
+          # Spark keys are still in its values and must not break the render.
+          helm template sqldesk charts/sqldesk \
+            --set notebooks.enabled=true \
+            --set notebooks.spark.remote=sc://spark-connect:15002 \
+            --set notebooks.spark.livy.url=http://livy:8998 > /dev/null
       - name: Does it parse as Kubernetes objects?
         run: |
           helm template sqldesk charts/sqldesk | python3 -c "

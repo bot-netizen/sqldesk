@@ -331,6 +331,12 @@ class BaseQueryRunner:
     #: Streams have their own place; see `handlers/streams.py`.
     streams_only = False
 
+    #: Whether this is somewhere a notebook's code runs rather than somewhere a
+    #: query goes -- a Spark cluster (`spark_connect`). Nothing that runs
+    #: queries offers it: the editor, SQL cells, MCP and query pools all leave
+    #: it out, and a notebook picks it as its compute instead.
+    compute_only = False
+
     #: The language a query against this kind of source is written in. See
     #: `LANGUAGE_SQL`; a runner whose queries are not SQL overrides it.
     query_language = LANGUAGE_SQL

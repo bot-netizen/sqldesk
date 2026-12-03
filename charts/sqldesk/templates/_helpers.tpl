@@ -158,17 +158,6 @@ scheduler are the same image doing different jobs, and a variable that
 reached only one of them is the kind of difference nobody finds quickly.
 */}}
 {{- define "sqldesk.env" -}}
-{{- with (dig "spark" "livy" "url" "" (default dict .Values.notebooks)) }}
-- name: SQLDESK_NOTEBOOK_LIVY_URL
-  value: {{ . | quote }}
-{{- end }}
-{{- with (dig "spark" "livy" "existingSecret" "" (default dict .Values.notebooks)) }}
-- name: SQLDESK_NOTEBOOK_LIVY_AUTH
-  valueFrom:
-    secretKeyRef:
-      name: {{ . }}
-      key: auth
-{{- end }}
 - name: SQLDESK_QUERY_RESULT_MAX_MB
   value: {{ include "sqldesk.resultMaxMB" . | quote }}
 - name: SQLDESK_DATABASE_URL

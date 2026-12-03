@@ -5,8 +5,19 @@
 Built on `release/0.8` after 0.8.7 and not yet released or tagged. What a
 query costs, before it runs and after: the engine's own estimate when an
 administrator offers it, and what the engine says the query used, priced
-where an administrator set a price. Scala cells in notebooks, on Spark
-Connect. Query pools set up in the app and shown live. No migrations.
+where an administrator set a price. Notebooks choose their compute, a
+Spark cluster being a Spark Connect data source; Scala cells run there.
+Query pools set up in the app and shown live. One migration, for text cells
+in notebooks.
+
+**Upgrading with Spark.** `notebooks.spark.remote` (`EXECUTOR_SPARK_REMOTE`)
+is no longer read: a cluster is a data source now, not a setting of the
+executor. Before upgrading, note the `sc://` address you set. Afterwards, add
+a **Spark Connect** data source with that address (and its token and TLS, if
+it had them), give the groups that used Spark full access to it, and choose it
+as the compute of each notebook that used `spark`. Until then those notebooks
+run on Local Python, where `spark` is not defined. `notebooks.spark.egress`
+is unchanged. Python cells that never used `spark` need nothing.
 
 ### What a query used, after it runs
 
@@ -162,18 +173,37 @@ Connect. Query pools set up in the app and shown live. No migrations.
   gone. That switch made a subscription with no destination, which has sent
   nothing since email became a destination like any other.
 
-### Notebooks: Scala cells
+### Notebooks: compute, Scala cells, text cells
 
+- **Each notebook chooses where its code runs**: Local Python, or a Spark
+  cluster. A cluster is a **Spark Connect data source** (address, token, TLS,
+  Spark settings, idle time), added by an administrator; its groups with full
+  access may run code on it, and everybody sees it in the list, marked when
+  they cannot. It is never queried like a warehouse. Switching stops the
+  notebook's session. `notebooks.spark.remote` is gone; see the upgrade note
+  above.
+- **The session says what it is doing**: starting (and how long it usually
+  takes), ready, running which cell, stopped and why (idle, by hand,
+  switched), or failed, at the start or after it was running. Reading it
+  costs a page load one Redis read, never a call to the executor.
 - **Scala on Spark Connect, through the executor.** Build the executor from
-  `Dockerfile.executor-scala` at your Connect server's Spark version (4.0 or
-  later) and set `notebooks.spark.remote`. Each notebook gets a Scala
-  interpreter in the executor, with `spark` connected to the cluster and
+  `Dockerfile.executor-scala` at your clusters' Spark version (4.0 or later).
+  In a notebook on a Spark Connect cluster, each notebook gets a Scala
+  interpreter in the executor, with `spark` connected to that cluster and
   `functions._` and `spark.implicits._` imported. The Scala compiles in the
   executor and the cluster receives the plans, plus the classes of any lambda
-  or `udf`, so `map` and UDFs work.
-- **Livy as the fallback**, for clusters with Livy and no Connect server
-  (Spark 3, EMR, YARN): `notebooks.spark.livy.url`. With both set, Connect is
-  used.
+  or `udf`, so `map` and UDFs work. Livy is not supported.
+- **Text cells**: Markdown between the steps. They have no name, never run,
+  and Run all goes past them. Each existing cell title becomes a `### Title`
+  text cell above its cell (the migration); the title itself is kept.
+- **Every cell says how it last ran** (state, time, rows, who), read for the
+  whole notebook in one query. Adding a cell between two others moves the
+  cells below it in one statement.
+- **Fixed: a shared notebook never showed any output.** A reader on a public
+  link was refused each cell's result; it now has its own endpoint, which
+  leaves out what the author left out of the report.
+- **Fixed: Remove cell failed on any cell that had ever run** (a 500 since
+  0.8.0). Its runs go with it.
 - Earlier cells a Scala cell names arrive as DataFrames, up to 10,000 rows. A
   DataFrame the cell ends on becomes its table, for later SQL, Python or Scala
   cells.
@@ -182,10 +212,10 @@ Connect. Query pools set up in the app and shown live. No migrations.
   seconds.
 - Each notebook's interpreter is a JVM of `notebooks.spark.scala.heap`
   (512 MB) and counts against `notebooks.maxSessions`.
-- New settings: `SQLDESK_NOTEBOOK_LIVY_URL`, `_AUTH`, `_TIMEOUT` (600),
-  `_START_TIMEOUT` (180) and `_ROWS` (10,000, the rows an earlier cell sends
-  either way). In the Scala executor: `EXECUTOR_SCALA_HEAP`,
-  `EXECUTOR_SCALA_START_SECONDS` (120) and
+- New settings: `SQLDESK_NOTEBOOK_SCALA_ROWS` (10,000, the rows an earlier
+  cell sends to a Scala cell and a Scala cell brings back;
+  `SQLDESK_NOTEBOOK_LIVY_ROWS` is still read). In the Scala executor:
+  `EXECUTOR_SCALA_HEAP`, `EXECUTOR_SCALA_START_SECONDS` (120) and
   `EXECUTOR_SCALA_STOP_GRACE_SECONDS` (15).
 
 ### A stream demo
@@ -233,7 +263,7 @@ Connect. Query pools set up in the app and shown live. No migrations.
   `tpch`, is shown as "Read 6,001,215 rows", not "Read 0 bytes".
 - **Scala cells could not receive more than about 8,000 rows** from an
   earlier cell. One string per row went past the JVM's 64 KB limit on a
-  method; the rows now go across in pieces. This affected Livy too.
+  method; the rows now go across in pieces.
 - **Upgrading with `helm upgrade --reuse-values`** failed on the new
   `notebooks.spark.scala.heap` value, which the chart now reads safely.
 - "about 1 rows" is now "about 1 row", and a currency code is spaced

@@ -71,12 +71,6 @@ spec:
                   name: {{ include "sqldesk.secretName" . }}
                   key: executor-token
                   optional: true
-            {{- with .Values.notebooks.spark.remote }}
-            # A Spark Connect server, if cells are to reach a cluster. Setting
-            # this needs the egress rule below widened to match.
-            - name: EXECUTOR_SPARK_REMOTE
-              value: {{ . | quote }}
-            {{- end }}
             - name: EXECUTOR_MAX_SESSIONS
               value: {{ .Values.notebooks.maxSessions | quote }}
             - name: EXECUTOR_IDLE_SECONDS

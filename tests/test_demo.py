@@ -189,6 +189,10 @@ class TestTheDemoData(TestCase):
         self.assertEqual(first, second)
 
 
+#: Every step, plus a text cell holding the heading above each titled one.
+SEEDED_CELLS = len(content.NOTEBOOK_CELLS) + sum(1 for one in content.NOTEBOOK_CELLS if one[1])
+
+
 class TestSeeding(BaseTestCase):
     def setUp(self):
         super().setUp()
@@ -204,7 +208,7 @@ class TestSeeding(BaseTestCase):
         self.assertEqual(len(content.QUERIES), len(made["queries"]))
         self.assertEqual(len(content.VISUALIZATIONS), len(made["visualizations"]))
         self.assertEqual(len(content.DASHBOARD_WIDGETS), made["dashboard"].widgets.count())
-        self.assertEqual(len(content.NOTEBOOK_CELLS), len(made["notebook"].cells))
+        self.assertEqual(SEEDED_CELLS, len(made["notebook"].cells))
 
     def test_seeding_twice_leaves_one_of_everything(self):
         # The first thing anybody does with a demo is seed it again after
@@ -223,7 +227,7 @@ class TestSeeding(BaseTestCase):
         # Counted in the database rather than off the relationship, which
         # still holds the rows that were just deleted.
         self.assertEqual(
-            len(content.NOTEBOOK_CELLS),
+            SEEDED_CELLS,
             models.NotebookCell.query.filter(models.NotebookCell.notebook_id == again["notebook"].id).count(),
         )
 
@@ -242,10 +246,17 @@ class TestSeeding(BaseTestCase):
         kinds = [cell.kind for cell in cells]
         self.assertIn("python", kinds)
         self.assertIn("sql", kinds)
-        # The first cell is the only one with a data source: everything after
+        # The prose between the steps: each title as a heading above its step.
+        self.assertIn("text", kinds)
+        steps = [cell for cell in cells if cell.kind != "text"]
+        for heading, step in zip(cells, cells[1:]):
+            if heading.kind == "text":
+                self.assertIsNone(heading.name)
+                self.assertEqual("### " + step.title, heading.source)
+        # The first step is the only one with a data source: everything after
         # it reads the cells above, which is the point being demonstrated.
-        self.assertIsNotNone(cells[0].data_source_id)
-        self.assertTrue(all(cell.data_source_id is None for cell in cells[1:]))
+        self.assertIsNotNone(steps[0].data_source_id)
+        self.assertTrue(all(cell.data_source_id is None for cell in cells if cell is not steps[0]))
 
     def test_remove_takes_away_what_seed_made(self):
         demo.seed(self.factory.org, self.factory.user)

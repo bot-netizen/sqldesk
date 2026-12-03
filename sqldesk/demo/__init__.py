@@ -247,7 +247,23 @@ def _notebook(org, user, source):
             db.session.delete(cell)
         db.session.flush()
 
-    for position, (name, title, kind, uses_source, sql) in enumerate(content.NOTEBOOK_CELLS):
+    position = 0
+    for name, title, kind, uses_source, sql in content.NOTEBOOK_CELLS:
+        if title:
+            # The page shows prose between the steps, not titles on them: a
+            # step's title is a heading in a text cell above it, as the
+            # migration that brought text cells made of every existing one.
+            db.session.add(
+                models.NotebookCell(
+                    notebook=notebook,
+                    name=None,
+                    kind=models.NotebookCell.TEXT,
+                    source="### " + title,
+                    position=position,
+                    options={},
+                )
+            )
+            position += 1
         db.session.add(
             models.NotebookCell(
                 notebook=notebook,
@@ -259,6 +275,7 @@ def _notebook(org, user, source):
                 data_source=source if uses_source else None,
             )
         )
+        position += 1
     return notebook
 
 

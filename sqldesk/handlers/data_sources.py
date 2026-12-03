@@ -69,13 +69,42 @@ def _start_with_the_installs_pool(data_source, org):
     from sqldesk import pools
     from sqldesk.query_runner import query_runners
 
-    if getattr(query_runners.get(data_source.type), "streams_only", False):
+    runner = query_runners.get(data_source.type)
+    # A stream answers from its own window and a Spark cluster runs a
+    # notebook's code: neither queues queries, so neither has a pool to size.
+    if getattr(runner, "streams_only", False) or getattr(runner, "compute_only", False):
         return
     if not org.get_setting("query_pools_for_new_sources"):
         return
     # On, with no size of its own: it follows the default on Settings ->
     # General, so changing that later changes every pool that follows it.
     data_source.set_limits({pools.ENABLED_OPTION: True})
+
+
+def _options_problem(type_name, options):
+    """
+    The data source's own sentence about its settings, for the kinds that have
+    one -- a 400 the form can show, where the schema check alone gives a bare
+    400 that says nothing.
+    """
+    check = getattr(query_runners.get(type_name), "options_problem", None)
+    problem = check(options) if check else None
+    if problem:
+        abort(400, message=problem)
+
+
+def _used_by_notebooks(data_source):
+    """How many notebooks run their code on this cluster, for its page."""
+    return (
+        models.db.session.query(models.db.func.count(models.Notebook.id))
+        .filter(
+            models.Notebook.org_id == data_source.org_id,
+            models.Notebook.is_archived.is_(False),
+            models.Notebook.options["compute"].astext == str(data_source.id),
+        )
+        .scalar()
+        or 0
+    )
 
 
 def _switch(key, value):
@@ -169,6 +198,8 @@ class DataSourceResource(BaseResource):
 
         # add view_only info, required for frontend permissions
         ds["view_only"] = all(project(data_source.groups, self.current_user.group_ids).values())
+        if data_source.compute_only:
+            ds["used_by_notebooks"] = _used_by_notebooks(data_source)
         self.record_event({"action": "view", "object_id": data_source_id, "object_type": "datasource"})
         return ds
 
@@ -189,6 +220,7 @@ class DataSourceResource(BaseResource):
             data_source.options.update(filter_none(req["options"]))
         except ValidationError:
             abort(400)
+        _options_problem(req["type"], data_source.options.to_dict())
         data_source.set_limits({key: value for key, value in kept.items() if value is not None})
         if "limits" in req:
             data_source.set_limits(_checked_limits(req["limits"], data_source))
@@ -269,6 +301,9 @@ class DataSourceListResource(BaseResource):
                 d["view_only"] = all(project(ds.groups, self.current_user.group_ids).values())
                 # The editor leaves these out of its picker; Streams uses them.
                 d["streams_only"] = ds.streams_only
+                # And these: a Spark cluster is a notebook's compute, so the
+                # editor and SQL cells leave it out and the compute menu lists it.
+                d["compute_only"] = ds.compute_only
                 response[ds.id] = d
             except AttributeError:
                 logging.exception("Error with DataSource#to_dict (data source id: %d)", ds.id)
@@ -295,6 +330,7 @@ class DataSourceListResource(BaseResource):
         config = ConfigurationContainer(filter_none(req["options"]), schema)
         if not config.is_valid():
             abort(400)
+        _options_problem(req["type"], config.to_dict())
 
         try:
             datasource = models.DataSource.create_with_group(
@@ -396,6 +432,18 @@ class DataSourceTestResource(BaseResource):
 
         if isinstance(job.result, Exception):
             response = {"message": str(job.result), "ok": False}
+        elif isinstance(job.result, dict):
+            # A test that reports what it checked, one line each -- a Spark
+            # cluster, where "connected" and "usable" are different answers.
+            response = {
+                "ok": bool(job.result.get("ok")),
+                "message": job.result.get("message") or "",
+                "checks": list(job.result.get("checks") or []),
+            }
+            if job.result.get("spark_version"):
+                from sqldesk.notebooks import compute
+
+                compute.remember_spark_version(data_source.id, job.result["spark_version"])
         else:
             response = {"message": "success", "ok": True}
 

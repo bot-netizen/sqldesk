@@ -132,6 +132,9 @@ change.</p>
 relation in SQL, as a dataframe in Python &mdash; so inserting, deleting and reordering leave every
 reference pointing at what it meant. A name is letters, digits and underscores, not starting with a digit,
 because it has to be legal as a table name and as a variable at the same time.</p>
+<p>A <strong>text cell</strong> is Markdown for the reader, between the steps. It has no name, because
+nothing reads it; it never runs, and Run all goes past it. Upgrading to the release that brought text
+cells turned each cell&rsquo;s title into a <code>### Title</code> text cell directly above it.</p>
 
 <h3 id="names">The name, the title, and how you find them</h3>
 <p>Each cell has a <strong>title</strong>, which is for reading, and a <strong>name</strong>, which is
@@ -196,25 +199,18 @@ own tables (<code>spark.table("sales")</code>), so it needs no cell above it.</p
   <li>One Scala session per notebook, started by the first Scala run, and its values kept between cells.
     <strong>Stop</strong> cancels what the cell is running on the cluster and keeps the session.</li>
 </ul>
-<p>There are two ways to give an install Scala. An administrator chooses one:</p>
-<ul>
-  <li><strong>Spark Connect</strong>, for Spark 4 and later. Run the notebook executor from the Scala image,
-    built at your Connect server&rsquo;s Spark version:
-    <code>docker build -f Dockerfile.executor-scala --build-arg SPARK_VERSION=4.0.1 .</code>. Then set
-    <code>notebooks.image</code> to it and <code>notebooks.spark.remote</code> to the server
-    (<code>sc://spark-connect:15002</code>). Each notebook gets a Scala interpreter in the executor, holding a
-    Connect session. The Scala compiles there, and the cluster receives the plans its DataFrames make,
-    plus the classes of any lambda or <code>udf</code>. A session starts in a few seconds. Each one is a JVM
-    of <code>notebooks.spark.scala.heap</code> (512&nbsp;MB) and counts against
-    <code>notebooks.maxSessions</code>, so size the executor&rsquo;s memory limit to match. A cell busy in
-    plain Scala rather than in Spark does not hear a stop, and its interpreter is ended after 15 seconds.</li>
-  <li><strong>Livy</strong>, for a cluster that has Livy and no Connect server (Spark 3, EMR, YARN). Set
-    the cluster&rsquo;s Livy address in <code>notebooks.spark.livy.url</code>
-    (<code>SQLDESK_NOTEBOOK_LIVY_URL</code>), and <code>existingSecret</code> for a Livy behind basic
-    authentication. A session takes as long as Livy takes to start one, which is often tens of seconds.</li>
-</ul>
-<p>With both set, Scala cells run on Connect. With neither set, the Scala option is still offered and says
-it needs a Spark cluster.</p>
+<p>Scala runs on <strong>Spark Connect</strong> only, Spark 4 and later, and only in a notebook whose
+<a href="#compute">compute</a> is a Spark Connect cluster. An administrator runs the notebook executor
+from the Scala image, built at the clusters&rsquo; Spark version:
+<code>docker build -f Dockerfile.executor-scala --build-arg SPARK_VERSION=4.0.1 .</code>, and sets
+<code>notebooks.image</code> to it. Each notebook then gets a Scala interpreter in the executor, holding a
+Connect session on its cluster. The Scala compiles there, and the cluster receives the plans its
+DataFrames make, plus the classes of any lambda or <code>udf</code>. A session starts in a few seconds.
+Each one is a JVM of <code>notebooks.spark.scala.heap</code> (512&nbsp;MB) and counts against
+<code>notebooks.maxSessions</code>, so size the executor&rsquo;s memory limit to match. A cell busy in
+plain Scala rather than in Spark does not hear a stop, and its interpreter is ended after 15 seconds.</p>
+<p>On Local Python, or where the executor has no Scala, the Scala option is still offered and says what it
+needs. (Livy is not supported: a cluster without a Connect server cannot run Scala cells.)</p>
 
 <h3 id="charts-in-cells">Charts a cell draws itself</h3>
 <p>End a Python cell on a figure and it is drawn. <code>matplotlib</code>, <code>seaborn</code> and
@@ -330,9 +326,10 @@ second is the real ceiling on what one cell can spend.</p>
 same service, Python cells included, with a JDK and Spark&rsquo;s jars added (about 700 MB more):</p>
 <pre><code>docker build -f Dockerfile.executor-scala \
   --build-arg SPARK_VERSION=4.0.1 -t sqldesk-executor:scala .</code></pre>
-<p>Build it at your Spark Connect server&rsquo;s version and set <code>EXECUTOR_SPARK_REMOTE</code> to the
-server. The rest is in <a href="#scala-cells">A Scala cell</a>. The executor images are not published, so
-build whichever one you run.</p>
+<p>Build it at your clusters&rsquo; Spark version. Which cluster a notebook runs on is the
+notebook&rsquo;s <a href="#compute">compute</a>, not a setting of the executor. The rest is in
+<a href="#scala-cells">A Scala cell</a>. The executor images are not published, so build whichever one you
+run.</p>
 <table>
   <tr><th>In the Scala image</th><th>What it does</th></tr>
   <tr><td><code>EXECUTOR_SCALA_HEAP</code></td><td>Each notebook&rsquo;s JVM heap, 512m by default; the chart sets it from <code>notebooks.spark.scala.heap</code>. Size the container&rsquo;s memory for <code>EXECUTOR_MAX_SESSIONS</code> of them, plus the Python sessions.</td></tr>
@@ -342,16 +339,27 @@ build whichever one you run.</p>
 <p>Who may use notebooks at all is a <strong>permission an administrator grants per group</strong>, under
 Groups, like the other features.</p>
 
+<h3 id="compute">Where a notebook&rsquo;s code runs</h3>
+<p>Each notebook chooses its <strong>compute</strong> at the top of the page: <em>Local Python</em>, the
+executor&rsquo;s own container, or a Spark cluster. A cluster is a <strong>Spark Connect data
+source</strong>, added by an administrator under Settings &rarr; Data Sources with its
+<code>sc://</code> address, token, TLS and Spark settings. It is never queried like a warehouse &mdash; a
+SQL cell cannot pick it &mdash; and its groups decide who may run code on it: full access, not view only.
+Everybody sees every cluster in the list; one your groups cannot use says who can help. Switching compute
+stops the notebook&rsquo;s session.</p>
+
 <h3 id="spark">Python on a Spark cluster</h3>
-<p>Build the interpreter with a Spark Connect client and point it at your cluster:</p>
+<p>Build the interpreter with a Spark Connect client:</p>
 <pre><code>docker compose build \
   --build-arg WITH_SPARK=true \
   --build-arg SPARK_VERSION=3.5.3 executor</code></pre>
-<p>with <code>EXECUTOR_SPARK_REMOTE=sc://your-gateway:15002</code>. The version has to
-<strong>match the cluster</strong>: Spark Connect&rsquo;s client and server are versioned together, and a
-mismatch shows up as a protocol error on the first call rather than at build time.</p>
-<p>Python cells then have <code>spark</code>, which opens a session on the cluster the first time a cell
-reaches through it &mdash; opening a notebook, and running cells that never mention it, open nothing.</p>
+<p>The version has to <strong>match the cluster</strong>: Spark Connect&rsquo;s client and server are
+versioned together, and a mismatch shows up as a protocol error on the first call rather than at build
+time.</p>
+<p>In a notebook whose compute is a cluster, Python cells have <code>spark</code>, a session on that
+cluster opened when the notebook&rsquo;s session starts &mdash; so a wrong address or token fails there,
+where the page can say so, rather than on somebody&rsquo;s first cell. Two notebooks can be on two
+clusters at once.</p>
 <p>A Spark DataFrame returned by a cell is <strong>collected</strong> to become that cell&rsquo;s handoff,
 which is the one moment the cluster&rsquo;s answer has to fit in one container. It is bounded, and a result
 over the bound is refused with a sentence rather than quietly cut down &mdash; a notebook that showed you

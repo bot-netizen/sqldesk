@@ -13,6 +13,11 @@ Only in the image built from Dockerfile.executor-scala, which is Spark's own
 image: the Scala, the Connect client and the cluster's protocol are then one
 version, chosen once, by the tag it is built from.
 
+**The cluster is the notebook's.** Each session is started with the address,
+token and TLS of the Spark Connect data source the notebook chose as its
+compute -- in `SPARK_REMOTE`, the one place the driver reads it -- and that
+data source's Spark settings are set on it before the first cell.
+
 **What is not limited here, and why.** A Python session's child gets
 address-space, CPU and process ceilings (runner.limits). A JVM gets none of
 them: it reserves address space it never touches, its compiler and collector
@@ -25,16 +30,18 @@ has ceilings of its own.
 import base64
 import contextlib
 import glob
+import json
 import logging
 import os
 import queue
+import re
 import signal
 import subprocess
 import tempfile
 import threading
 import time
 
-import spark
+import spark as spark_module
 
 logger = logging.getLogger(__name__)
 
@@ -78,8 +85,20 @@ def classpath():
 
 
 def configured():
-    """Scala cells here need the driver and a cluster to drive."""
-    return spark.configured() and os.path.exists(JAR)
+    """
+    Whether this image can run Scala: the driver is here. Which cluster it
+    drives is the notebook's, given to each session as it starts.
+    """
+    return os.path.exists(JAR)
+
+
+#: What the interpreter echoes for `spark.version`: `val res0: String = 4.0.1`.
+VERSION = re.compile(r"=\s*\"?(\d+\.\d+[^\s\"]*)")
+
+
+def scala_string(text):
+    """`text` as a Scala string literal -- JSON's escaping is Scala's for it."""
+    return json.dumps(text, ensure_ascii=False)
 
 
 def command():
@@ -121,16 +140,26 @@ class ScalaSession:
     rather than throwing the notebook away.
     """
 
-    def __init__(self, argv=None, env=None, start_seconds=None):
+    def __init__(self, spark=None, argv=None, env=None, start_seconds=None):
+        """
+        `spark` is the notebook's cluster, as SQLDesk sends it (see
+        executor/spark.py): the JVM connects to it as it starts, and the data
+        source's Spark settings are set on the session before it is handed
+        over.
+        """
         self.id = __import__("uuid").uuid4().hex
         self.lock = threading.Lock()
         self.touched = time.monotonic()
         self.running = False
         self.dead_reason = None
+        self.idle_seconds = None
+        self.spark_version = None
         self._lines = queue.Queue()
         self._stderr = []
+        settings = spark or {}
         environment = dict(os.environ if env is None else env)
-        environment.setdefault("SPARK_REMOTE", spark.REMOTE)
+        if settings.get("remote"):
+            environment["SPARK_REMOTE"] = spark_module.connection_string(settings)
         # The token is this service's, not the cell's. A cell runs in this JVM
         # and can read its environment.
         environment.pop("EXECUTOR_TOKEN", None)
@@ -153,6 +182,24 @@ class ScalaSession:
         if first != READY:
             self.die("the Scala interpreter did not start")
             raise RuntimeError(self._why_it_did_not_start(first))
+        self._settle(settings)
+
+    def _settle(self, settings):
+        """
+        The data source's Spark settings, then the version, before any cell.
+
+        Through the interpreter itself: the JVM already speaks a protocol, and
+        a setting the cluster refuses is then refused here, by name, before
+        somebody's first cell rather than during it.
+        """
+        for key, value in (settings.get("conf") or {}).items():
+            said = self.run("spark.conf.set({}, {})".format(scala_string(key), scala_string(value)), START_SECONDS)
+            if not said["ok"]:
+                self.die("a Spark setting was refused")
+                raise RuntimeError("The cluster refused the Spark setting {}: {}".format(key, said.get("error")))
+        said = self.run("spark.version", START_SECONDS)
+        found = VERSION.search(said.get("printed") or "") if said["ok"] else None
+        self.spark_version = found.group(1) if found else None
 
     # -- plumbing ------------------------------------------------------------
 
@@ -189,7 +236,7 @@ class ScalaSession:
     # -- cells ---------------------------------------------------------------
 
     def run(self, code, timeout):
-        """Run one cell. Returns `{ok, printed, error}`, as Livy's talker does."""
+        """Run one cell. Returns `{ok, printed, error}`."""
         self.touched = time.monotonic()
         if not self.alive:
             return {"ok": False, "error": self.dead_reason or "the Scala interpreter stopped", "printed": ""}

@@ -114,57 +114,61 @@ class TestTheList(NotebookApiTestCase):
 
 
 class TestOpeningOne(NotebookApiTestCase):
-    def test_opening_it_attaches_no_interpreter(self):
+    def test_opening_it_attaches_nothing_and_asks_the_executor_nothing(self):
         """
         Design §4.4. A Spark session takes 30-60 seconds to come up; if opening
-        a notebook paid that, none of this would feel like a BI tool.
+        a notebook paid that, none of this would feel like a BI tool. And
+        bug-119: the session is read from Redis, the executor's abilities from
+        its remembered ping.
         """
+        from sqldesk.notebooks import interpreter
+
         notebook = self.a_notebook()
         self.a_cell(notebook, kind=models.NotebookCell.PYTHON, source="1 + 1")
 
         with mock.patch("sqldesk.settings.NOTEBOOK_EXECUTOR_URL", "http://executor:5000"):
-            with mock.patch("sqldesk.notebooks.interpreter.Interpreter.session_for") as session_for:
-                # `reaches_a_cluster` is the executor's ping; stubbed so this
-                # test is about attaching nothing and not about the network.
-                with mock.patch("sqldesk.notebooks.interpreter.Interpreter.reaches_a_cluster", return_value=False):
-                    session_for.return_value = None
-                    answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
+            interpreter._remember_cluster({"spark": False, "scala": False, "idle_seconds": 900})
+            with mock.patch.object(interpreter.Interpreter, "_call", side_effect=AssertionError("asked")):
+                answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
 
         self.assertEqual(200, answer.status_code)
+        self.assertNotIn("interpreter", answer.json, "replaced by session")
         self.assertEqual(
-            {"configured": True, "attached": False, "cluster": False, "scala": False}, answer.json["interpreter"]
+            {"data_source_id": None, "kind": "local", "name": "Local Python", "spark_version": None},
+            answer.json["compute"],
         )
-        session_for.assert_called_once()
-        self.assertEqual(False, session_for.call_args.kwargs.get("create"), "opening it created a session")
+        session = answer.json["session"]
+        self.assertEqual("none", session["state"])
+        self.assertEqual(15, session["idle_stop_minutes"])
+        self.assertFalse(session["scala"])
 
-    def test_without_an_executor_the_page_is_told_there_is_none(self):
+    def test_without_an_executor_local_python_is_offered_but_not_usable(self):
         notebook = self.a_notebook()
 
         with mock.patch("sqldesk.settings.NOTEBOOK_EXECUTOR_URL", ""):
             answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
 
         self.assertEqual(
-            {"configured": False, "attached": False, "cluster": False, "scala": False}, answer.json["interpreter"]
+            [
+                {
+                    "data_source_id": None,
+                    "kind": "local",
+                    "name": "Local Python",
+                    "usable": False,
+                    "usual_start_seconds": None,
+                }
+            ],
+            answer.json["compute_choices"],
         )
+        self.assertEqual("none", answer.json["session"]["state"])
 
-    def test_the_page_is_told_whether_scala_cells_can_run(self):
-        # Configured apart from the Python interpreter: Scala runs on the
-        # cluster through Livy, with no executor involved.
+    def test_a_scala_cell_needs_the_executors_scala_image(self):
         notebook = self.a_notebook()
-
-        with mock.patch("sqldesk.settings.NOTEBOOK_EXECUTOR_URL", ""):
-            with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", "http://livy:8998"):
-                answer = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
-
-        self.assertTrue(answer.json["interpreter"]["scala"])
-
-    def test_a_scala_cell_needs_the_cluster_configured(self):
-        notebook = self.a_notebook()
-        with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", ""):
+        with mock.patch("sqldesk.notebooks.scala.available", return_value=False):
             refused = self.make_request(
                 "post", "/api/notebooks/{}/cells".format(notebook.id), data={"kind": "scala"}, user=self.factory.user
             )
-        with mock.patch("sqldesk.settings.NOTEBOOK_LIVY_URL", "http://livy:8998"):
+        with mock.patch("sqldesk.notebooks.scala.available", return_value=True):
             made = self.make_request(
                 "post", "/api/notebooks/{}/cells".format(notebook.id), data={"kind": "scala"}, user=self.factory.user
             )
@@ -336,6 +340,41 @@ class TestCells(NotebookApiTestCase):
             self.assertEqual([], reader.names())
         finally:
             reader.close()
+
+    def test_a_cell_that_has_run_can_be_deleted(self):
+        """
+        `notebook_runs.cell_id` is a plain foreign key, so Remove cell on any
+        cell that had ever run was a 500 (a ForeignKeyViolation) from 0.8.0.
+        Its own runs go with it; a later cell's run keeps the name it read.
+        """
+        notebook = self.a_notebook()
+        orders = self.a_cell(notebook, name="orders", data_source=self.factory.data_source, ran=True)
+        below = self.a_cell(notebook, name="summary", source="SELECT count(*) FROM orders", position=1, ran=True)
+        db.session.add_all(
+            [
+                models.NotebookRun(notebook=notebook, cell=orders, user=self.factory.user, state="ok"),
+                models.NotebookRun(notebook=notebook, cell=orders, user=self.factory.user, state="failed"),
+                models.NotebookRun(notebook=notebook, cell=below, state="ok", inputs=["orders"]),
+            ]
+        )
+        db.session.commit()
+        orders_id = orders.id
+
+        with mock.patch("sqldesk.handlers.notebooks._drop_from_the_store"):
+            answer = self.make_request(
+                "delete", "/api/notebooks/{}/cells/{}".format(notebook.id, orders_id), user=self.factory.user
+            )
+
+        self.assertEqual(200, answer.status_code)
+        self.assertEqual(0, models.NotebookRun.query.filter(models.NotebookRun.cell_id == orders_id).count())
+        kept = models.NotebookRun.query.filter(models.NotebookRun.cell_id == below.id).one()
+        self.assertEqual(["orders"], kept.inputs)
+        # A fresh request's view: this session does not expire on commit, so
+        # the notebook it loaded still lists the deleted cell.
+        db.session.expire_all()
+        opened = self.make_request("get", "/api/notebooks/{}".format(notebook.id), user=self.factory.user)
+        self.assertEqual(["summary"], [one["name"] for one in opened.json["cells"]])
+        self.assertEqual(["orders"], opened.json["cells"][0]["missing_inputs"])
 
     def test_a_cell_of_another_notebook_is_a_404(self):
         mine = self.a_notebook(name="Mine")
@@ -1262,8 +1301,8 @@ class TestSharingANotebook(NotebookApiTestCase):
 
     def test_a_reader_is_told_nothing_about_the_interpreter(self):
         """
-        There is no Run here, so the refusal sentences and the interpreter
-        state are noise at best and a hint about the install at worst.
+        There is no Run here, so the refusal sentences, the compute and the
+        session are noise at best and a hint about the install at worst.
         """
         notebook = self.published()
         self.a_cell(notebook, name="orders", ran=True)
@@ -1271,7 +1310,8 @@ class TestSharingANotebook(NotebookApiTestCase):
 
         answer = self.make_request("get", "/api/notebooks/public/{}".format(token), user=False)
 
-        self.assertNotIn("interpreter", answer.json)
+        for private in ("interpreter", "compute", "compute_choices", "session"):
+            self.assertNotIn(private, answer.json)
         self.assertNotIn("cannot_run", answer.json["cells"][0])
 
     def test_revoking_it_stops_the_link_working(self):
@@ -1348,6 +1388,121 @@ class TestSharingANotebook(NotebookApiTestCase):
             answer = self.make_request("get", "/api/notebooks/public/{}".format(token), user=False)
 
         self.assertEqual(404, answer.status_code)
+
+
+class TestAPublicReaderSeesTheResults(NotebookApiTestCase):
+    """
+    A cell's result on a public link, read by a real reader: an `ApiUser` in
+    no group, so `features.can` is unpatched to False for every request here.
+
+    The signed-in result endpoint has a `require_feature`, which a reader on a
+    link never passes -- so a shared notebook drew every cell and no output.
+    """
+
+    def setUp(self):
+        super().setUp()
+        nobody = mock.patch("sqldesk.features.can", return_value=False)
+        nobody.start()
+        self.addCleanup(nobody.stop)
+
+    def shared(self, **options):
+        notebook = self.a_notebook()
+        notebook.is_draft = False
+        cell = self.a_cell(notebook, name="orders", data_source=self.factory.data_source, ran=True)
+        cell.options = dict(cell.options or {}, **options)
+        cell.latest_result = models.QueryResult.store_result(
+            self.factory.org.id,
+            self.factory.data_source,
+            "hash",
+            "SELECT 1",
+            {"columns": [{"name": "id"}], "rows": [{"id": 7}]},
+            0.25,
+            db.func.now(),
+        )
+        db.session.add(
+            models.NotebookRun(notebook=notebook, cell=cell, state=models.NotebookRun.OK, rows=4200, printed="hi")
+        )
+        token = models.ApiKey.create_for_object(notebook, self.factory.user)
+        db.session.add_all([notebook, cell, token])
+        db.session.commit()
+        return notebook, cell, token.api_key
+
+    def read(self, token, cell):
+        return self.make_request("get", "/api/notebooks/public/{}/cells/{}/result".format(token, cell.id), user=False)
+
+    def test_it_is_served(self):
+        _, cell, token = self.shared()
+
+        answer = self.read(token, cell)
+
+        self.assertEqual(200, answer.status_code)
+        self.assertEqual(
+            {"id", "data", "row_count", "runtime", "retrieved_at", "handed_on", "printed"}, set(answer.json)
+        )
+        self.assertEqual([{"id": 7}], answer.json["data"]["rows"])
+        self.assertEqual(4200, answer.json["handed_on"])
+        self.assertEqual("hi", answer.json["printed"])
+
+    def test_what_its_author_left_out_is_a_404(self):
+        for left_out in ("leaveOutOfReport", "hideOutput"):
+            with self.subTest(option=left_out):
+                _, cell, token = self.shared(**{left_out: True})
+
+                self.assertEqual(404, self.read(token, cell).status_code)
+
+    def test_a_text_cell_or_one_with_no_result_is_a_404(self):
+        notebook, _, token = self.shared()
+        text = models.NotebookCell(notebook=notebook, kind=models.NotebookCell.TEXT, source="## Why", position=1)
+        unrun = self.a_cell(notebook, name="later", position=2)
+        db.session.add(text)
+        db.session.commit()
+
+        self.assertEqual(404, self.read(token, text).status_code)
+        self.assertEqual(404, self.read(token, unrun).status_code)
+
+    def test_a_cell_of_another_notebook_is_a_404(self):
+        _, _, token = self.shared()
+        _, theirs, _ = self.shared()
+
+        self.assertEqual(404, self.read(token, theirs).status_code)
+
+    def test_a_notebook_turned_back_into_a_draft_is_a_404(self):
+        notebook, cell, token = self.shared()
+        notebook.is_draft = True
+        db.session.add(notebook)
+        db.session.commit()
+
+        self.assertEqual(404, self.read(token, cell).status_code)
+
+    def test_an_archived_one_is_a_404(self):
+        notebook, cell, token = self.shared()
+        notebook.is_archived = True
+        db.session.add(notebook)
+        db.session.commit()
+
+        self.assertEqual(404, self.read(token, cell).status_code)
+
+    def test_it_is_not_served_where_public_urls_are_disabled(self):
+        """
+        A reader on the link gets a 404: with public URLs off, the token no
+        longer signs anybody in (`get_user_from_api_key`), and an API call
+        nobody is signed in for is a 404 -- the same as the notebook itself.
+        Somebody signed in who follows the link is told why, with a 400.
+        """
+        _, cell, token = self.shared()
+        self.factory.org.set_setting("disable_public_urls", True)
+        db.session.commit()
+
+        self.assertEqual(404, self.read(token, cell).status_code)
+        signed_in = self.make_request(
+            "get", "/api/notebooks/public/{}/cells/{}/result".format(token, cell.id), user=self.factory.user
+        )
+        self.assertEqual(400, signed_in.status_code)
+
+    def test_an_unknown_token_is_a_404(self):
+        _, cell, _ = self.shared()
+
+        self.assertEqual(404, self.read("not-a-token", cell).status_code)
 
 
 class TestWhatACellCanRead(NotebookApiTestCase):
