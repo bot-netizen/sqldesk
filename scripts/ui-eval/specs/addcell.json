@@ -4,11 +4,29 @@
   "path": "/notebooks/{notebook_id}",
   "width": 1440,
   "ready": "[data-test=NotebookCells]",
-  "roots": [{"mock": "[data-test=AddCellMenu]", "app": "[data-test=AddCellMenu]"}],
+  "roots": [
+    {
+      "mock": "[data-test=AddCellMenu]",
+      "app": "[data-test=AddCellMenu]"
+    },
+    {
+      "mock": "[data-test=InsertCellButton]",
+      "app": "[data-test=InsertCell]:has(+ [data-cell=by_region]) [data-test=InsertCellButton]"
+    }
+  ],
   "actions": [
-    {"hover": "[data-test=InsertCell]:has(+ [data-cell=by_region])", "wait": 300},
-    {"click": "[data-test=InsertCell]:has(+ [data-cell=by_region]) [data-test=InsertCellButton]", "wait": 400},
-    {"hover": "[data-test=AddCellOption-sql]", "wait": 300}
+    {
+      "hover": "[data-test=InsertCell]:has(+ [data-cell=by_region])",
+      "wait": 300
+    },
+    {
+      "click": "[data-test=InsertCell]:has(+ [data-cell=by_region]) [data-test=InsertCellButton]",
+      "wait": 400
+    },
+    {
+      "hover": "[data-test=AddCellOption-sql]",
+      "wait": 300
+    }
   ],
   "tolerance": 1,
   "pixel_threshold": 0.002

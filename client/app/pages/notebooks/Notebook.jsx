@@ -53,6 +53,7 @@ function NotebookPage({ notebookId }) {
   const [session, setSession] = useState(null);
   const [stopped, setStopped] = useState(null);
   const [justAdded, setJustAdded] = useState(null);
+  const [placed, setPlaced] = useState(null);
   // What an export captures: the cells, not the page around them.
   const cellsRef = useRef(null);
   // Each cell's editor, so a table clicked in the sidebar lands in the one
@@ -94,6 +95,15 @@ function NotebookPage({ notebookId }) {
   // The cell the outline marks and A / B add around: the one last touched,
   // and before that the first that runs.
   const selected = current || (code[0] && code[0].id) || null;
+
+  /*
+    Where the "+ Add cell" divider stays out (Main.dc.html draws it under
+    orders): under the cell last run or added, and before either, the first
+    that runs. Not the selected cell: selecting happens on mouse down, and a
+    divider that moved then would shift the page under the pointer, so the
+    click would land on something else.
+  */
+  const dividerAfter = (placed && cells.some((cell) => cell.id === placed) && placed) || (code[0] && code[0].id);
 
   /*
     The session, polled only while it is changing (starting, or a cell is
@@ -156,6 +166,7 @@ function NotebookPage({ notebookId }) {
         .then((added) => {
           setJustAdded(added.id);
           setCurrent(added.id);
+          setPlaced(added.id);
           return load().then(() => added);
         })
         .then((added) => scrollToCell(added.id))
@@ -386,8 +397,7 @@ function NotebookPage({ notebookId }) {
     <InsertCell
       key={`insert-${index}`}
       open={insertAt === index}
-      // Under the selected cell it stays out, where B would add.
-      here={cells[index - 1].id === selected}
+      here={cells[index - 1].id === dividerAfter}
       onOpen={() => setInsertAt(index)}
       onClose={() => setInsertAt((was) => (was === index ? null : was))}
       label={`Add a cell between ${cells[index - 1].name || "the text"} and ${cells[index].name || "the text"}`}
@@ -491,7 +501,12 @@ function NotebookPage({ notebookId }) {
                           "position"
                         )}
                         running={running}
-                        onRunningChanged={(busy) => setRunning(busy ? cell.id : null)}
+                        onRunningChanged={(busy) => {
+                          setRunning(busy ? cell.id : null);
+                          if (busy) {
+                            setPlaced(cell.id);
+                          }
+                        }}
                         onRunUpTo={runUpTo}
                         current={selected}
                         onSelect={setCurrent}

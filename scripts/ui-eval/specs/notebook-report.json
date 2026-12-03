@@ -1,0 +1,16 @@
+{
+  "name": "A notebook as a report (Report)",
+  "mock": "../../../plan/mocks/notebooks/Report.dc.html",
+  "path": "/notebooks/{report_id}",
+  "width": 1440,
+  "ready": "[data-test=NotebookCells]",
+  "roots": [{"mock": "[data-test=NotebookReport]", "app": "[data-test=NotebookReport]", "absolute": true}],
+  "actions": [
+    {"click": "[data-test=ViewReport]", "wait": 300},
+    {"wait_for": "[data-test=ReportChartBody] [_echarts_instance_] canvas", "timeout": 60000},
+    {"wait_for": "[data-test=ReportTableRows] table", "timeout": 60000, "wait": 800}
+  ],
+  "masks": [{"x": 0, "y": 0, "w": 1440, "h": 57}],
+  "tolerance": 1,
+  "pixel_threshold": 0.002
+}

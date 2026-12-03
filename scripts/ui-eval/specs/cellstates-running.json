@@ -4,8 +4,52 @@
   "path": "/notebooks/{running_id}",
   "width": 1440,
   "ready": "[data-test=NotebookCells]",
-  "roots": [{"mock": "section[aria-label='Running cell']", "app": "[data-cell=orders]"}],
-  "actions": [{"click": "[data-cell=orders] [data-test=RunCell]", "wait": 300}, {"move": [1430, 990], "wait": 1200}],
+  "app_style": "[data-test=NotebookCells] { max-width: 936px !important; }",
+  "roots": [
+    {
+      "mock": "section[aria-label='Running cell']",
+      "app": "[data-cell=orders]"
+    },
+    {
+      "mock": "section[aria-label='Running cell'] [data-test=StopCell]",
+      "app": "[data-cell=orders] [data-test=StopCell]"
+    }
+  ],
+  "actions": [
+    {
+      "click": "[data-cell=orders] [data-test=RunCell]",
+      "wait": 300
+    },
+    {
+      "move": [
+        1430,
+        990
+      ],
+      "wait": 1200
+    }
+  ],
+  "conflicts": [
+    {
+      "key": "0:CellHandle#0",
+      "check": ".*",
+      "why": "Main.dc.html draws a cell's name as a rename button: padding 3px 6px, a border that shows on hover, radius 5. CellStates draws plain text"
+    },
+    {
+      "key": "0:CellKind#0",
+      "check": "offset x in CellHead#0",
+      "why": "after the name, which is 14px wider as Main.dc.html's rename button"
+    },
+    {
+      "key": "0:CellKind#0",
+      "check": "textTransform",
+      "why": "Main.dc.html capitalises the kind with text-transform, CellStates types it in capitals: the same letters"
+    },
+    {
+      "key": "@root0",
+      "check": "pixels",
+      "why": "the whole cell's picture differs where its frame does (width, the name's button); its parts are checked one by one above, and Stop is compared pixel for pixel"
+    }
+  ],
   "tolerance": 1,
   "pixel_threshold": 0.002
 }

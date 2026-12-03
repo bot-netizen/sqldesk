@@ -1,0 +1,20 @@
+{
+  "name": "The sidebar's Data tab (SidebarData)",
+  "mock": "../../../plan/mocks/notebooks/SidebarData.dc.html",
+  "path": "/notebooks/{sidebar_id}",
+  "width": 1440,
+  "ready": "[data-test=NotebookCells]",
+  "app_style": "[data-test=NotebookSidebar] { max-width: 328px !important; flex-basis: 328px !important; }",
+  "roots": [
+    {"mock": "[data-test=SidebarTabs]", "app": "[data-test=SidebarTabs]"},
+    {"mock": "[data-test=SidebarData]", "app": "[data-test=SidebarData]"}
+  ],
+  "actions": [
+    {"click": "[data-test=SidebarDataTab]", "wait": 300},
+    {"wait_for": "[data-test=SidebarSchema] [data-test=SidebarTable]", "timeout": 30000},
+    {"click": "[data-test=SidebarHandoff]", "wait": 300},
+    {"move": [1430, 990], "wait": 300}
+  ],
+  "tolerance": 1,
+  "pixel_threshold": 0.002
+}

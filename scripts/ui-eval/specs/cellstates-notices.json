@@ -1,0 +1,61 @@
+{
+  "name": "Out of date, and not run waiting on a cell above (CellStates)",
+  "mock": "../../../plan/mocks/notebooks/CellStates.dc.html",
+  "path": "/notebooks/{notebook_id}",
+  "width": 1440,
+  "ready": "[data-test=NotebookCells]",
+  "app_style": "[data-test=NotebookCells] { max-width: 936px !important; }",
+  "roots": [
+    {
+      "mock": "section[aria-label='Out of date cell'] [data-test=CellMeta]",
+      "app": "[data-cell=weekly] [data-test=CellMeta]"
+    },
+    {
+      "mock": "section[aria-label='Out of date cell'] [data-test=CellNotice]",
+      "app": "[data-cell=weekly] [data-test=CellNotice]"
+    },
+    {
+      "mock": "section[aria-label='Waiting cell'] [data-test=CellMeta]",
+      "app": "[data-cell=top_regions] [data-test=CellMeta]"
+    },
+    {
+      "mock": "section[aria-label='Waiting cell'] [data-test=CellNotice]",
+      "app": "[data-cell=top_regions] [data-test=CellNotice]"
+    }
+  ],
+  "actions": [
+    {
+      "wait_for": "[data-cell=weekly] [data-test=CellTable]",
+      "timeout": 60000
+    }
+  ],
+  "conflicts": [
+    {
+      "key": "[13]:@root#0",
+      "check": "borderTop(Width|Color|Style)",
+      "why": "Main.dc.html draws the cell's code above the notice and a rule between them; CellStates leaves the code out, so the notice sits straight under the head"
+    },
+    {
+      "key": "[13]:CellNoticeText#0",
+      "check": "width",
+      "why": "Main.dc.html sets a notice in 12px, CellStates in 12.5 (the same weekly and top_regions notices, in the same states)"
+    },
+    {
+      "key": "[13]:CellNoticeAction#0",
+      "check": "width|offset x in @root#0|padding(Left|Right)",
+      "why": "Main.dc.html pads a notice's button 0 12px, CellStates 0 10px"
+    },
+    {
+      "key": "@root0",
+      "check": "pixels",
+      "why": "Main.dc.html draws weekly's out-of-date dot at 7px, CellStates at 8"
+    },
+    {
+      "key": "@root[13]",
+      "check": "pixels",
+      "why": "12px text and a 12px-padded button (Main.dc.html) against 12.5 and 10 (CellStates), and Main's rule above"
+    }
+  ],
+  "tolerance": 1,
+  "pixel_threshold": 0.002
+}

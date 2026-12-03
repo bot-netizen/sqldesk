@@ -12,7 +12,7 @@ import { currentUser } from "@/services/auth";
 import EditableTitle from "./EditableTitle";
 import ShareNotebookButton from "./ShareNotebookButton";
 import { ChevronDownIcon, ClockIcon, DotsIcon, PlayIcon, SpinnerIcon, StopIcon } from "./icons";
-import { isText, since, seconds, stopwatch } from "./cellStatus";
+import { isText, since, sinceShort, seconds, stopwatch } from "./cellStatus";
 import popupInPage from "./popup";
 
 /*
@@ -358,7 +358,7 @@ export function ComputeChip({ notebook, session, canEdit, onCompute, onStopSessi
     <Popover
       overlayClassName="nb-popover"
       trigger="click"
-      placement="bottomRight"
+      placement="bottomLeft"
       visible={open}
       onVisibleChange={setOpen}
       getPopupContainer={popupInPage}
@@ -404,13 +404,26 @@ function choiceNote(choice) {
     return "On SQLDesk, with pandas and DuckDB. Starts in a few seconds.";
   }
   const usual = choice.usual_start_seconds ? ` Starting takes about ${Math.round(choice.usual_start_seconds)} s.` : "";
-  return `A Spark Connect data source. Python gets spark; Scala cells work.${usual}`;
+  return (
+    <>
+      A Spark Connect data source. Python gets <code>spark</code>; Scala cells work.{usual}
+    </>
+  );
+}
+
+/* "Running for 12 min.": how long the session has been up. */
+export function runningFor(startedAt, now = Date.now()) {
+  const short = sinceShort(startedAt, now);
+  if (short === null) {
+    return null;
+  }
+  return short === "now" ? "Running for under a minute." : `Running for ${short}.`;
 }
 
 export function ComputePopover({ notebook, compute, session, canEdit, onChoose, onStopSession }) {
   const choices = notebook.compute_choices || [{ ...compute, usable: true }];
   const alive = ["starting", "ready", "running"].includes(session.state);
-  const runningFor = session.started_at ? since(session.started_at) : null;
+  const upFor = session.started_at ? runningFor(session.started_at) : null;
   const idle = session.idle_stop_minutes;
 
   return (
@@ -442,8 +455,12 @@ export function ComputePopover({ notebook, compute, session, canEdit, onChoose, 
               <span className="nb-choice-text">
                 <span className="nb-choice-title">
                   {choice.name}
+                  {/* The space is the name's, in its weight, as the mock sets it. */}
                   {choice.spark_version && (
-                    <span className="nb-choice-version">{` · Spark ${choice.spark_version}`}</span>
+                    <>
+                      {" "}
+                      <span className="nb-choice-version">{`· Spark ${choice.spark_version}`}</span>
+                    </>
                   )}
                 </span>
                 <span className="nb-compute-note">{choiceNote(choice)}</span>
@@ -461,9 +478,9 @@ export function ComputePopover({ notebook, compute, session, canEdit, onChoose, 
       )}
       {alive && (
         <div className="nb-compute-foot">
-          <span className="nb-compute-note">
+          <span className="nb-compute-note" data-test="ComputeFootNote">
             {[
-              runningFor ? `Started ${runningFor}.` : null,
+              upFor,
               idle ? `Stops after ${idle} min with nothing run, and its variables go with it.` : null,
               session.state === "running" && session.running_seconds
                 ? `${session.running_cell || "A cell"} has been running ${seconds(session.running_seconds)}.`

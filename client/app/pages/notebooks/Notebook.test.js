@@ -2,7 +2,8 @@ import React from "react";
 import { mount } from "enzyme";
 import { act } from "react-dom/test-utils";
 import NotebookPage, { countOf, scrollToCell } from "./Notebook";
-import { computeOf, describeSchedule, describeSession, sessionOf, summarise } from "./NotebookBar";
+import { computeOf, describeSchedule, describeSession, runningFor, sessionOf, summarise } from "./NotebookBar";
+import { typeWord } from "./NotebookSidebar";
 
 // A factory inside the mock would be an out-of-scope reference, which jest
 // refuses: each test supplies what `get` should answer with.
@@ -357,5 +358,31 @@ describe("how big a notebook is", () => {
 describe("jumping to a cell", () => {
   it("does nothing for a cell that is not on the page", () => {
     expect(() => scrollToCell(12345)).not.toThrow();
+  });
+});
+
+describe("runningFor", () => {
+  const now = Date.parse("2026-12-03T12:00:00Z");
+
+  it("says how long the session has been up, as Compute.dc.html does", () => {
+    expect(runningFor("2026-12-03T11:48:00Z", now)).toBe("Running for 12 min.");
+  });
+
+  it("says under a minute for one just started", () => {
+    expect(runningFor("2026-12-03T11:59:30Z", now)).toBe("Running for under a minute.");
+  });
+
+  it("says nothing without a start", () => {
+    expect(runningFor(null, now)).toBe(null);
+  });
+});
+
+describe("typeWord", () => {
+  it("uses SidebarData's words for a column's type", () => {
+    expect(["integer", "float", "string", "datetime"].map(typeWord)).toEqual(["int", "decimal", "text", "timestamp"]);
+  });
+
+  it("leaves a type it has no word for as it is", () => {
+    expect(typeWord("boolean")).toBe("boolean");
   });
 });

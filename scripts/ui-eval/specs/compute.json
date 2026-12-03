@@ -1,0 +1,71 @@
+{
+  "name": "The compute chip, open, and its popover (Compute)",
+  "mock": "../../../plan/mocks/notebooks/Compute.dc.html",
+  "path": "/notebooks/{compute_id}",
+  "width": 1440,
+  "ready": "[data-test=ComputeChip]",
+  "responses": [
+    {
+      "url": "/api/notebooks/\\d+$",
+      "why": "an admin can use every cluster, and a cluster's usual start time is what its last sessions took: the mock's ETL cluster is one the viewer's groups cannot use, and the Analytics cluster usually starts in about 40 s",
+      "set": [
+        {
+          "path": [
+            "compute_choices",
+            1,
+            "usual_start_seconds"
+          ],
+          "value": 40
+        },
+        {
+          "path": [
+            "compute_choices",
+            2,
+            "usable"
+          ],
+          "value": false
+        }
+      ]
+    }
+  ],
+  "roots": [
+    {
+      "mock": "[data-test=ComputeChip]",
+      "app": "[data-test=ComputeChip]"
+    },
+    {
+      "mock": "[data-test=ComputePopover]",
+      "app": "[data-test=ComputePopover]"
+    }
+  ],
+  "actions": [
+    {
+      "click": "[data-test=ComputeChip]",
+      "wait": 300
+    },
+    {
+      "wait_for": "[data-test=ComputePopover]"
+    },
+    {
+      "move": [
+        1430,
+        990
+      ],
+      "wait": 600
+    }
+  ],
+  "tolerance": 1,
+  "pixel_threshold": 0.002,
+  "conflicts": [
+    {
+      "key": "0:@root#0",
+      "check": "width",
+      "why": "Main.dc.html draws the chip with a chevron after its state, to say it opens; Compute.dc.html draws the same chip without one. Main wins: the chevron is 12px and its 6px gap wider"
+    },
+    {
+      "key": "@root0",
+      "check": "pixels",
+      "why": "the chevron Main.dc.html adds at the chip's right end; the dot, name and state are checked one by one above"
+    }
+  ]
+}

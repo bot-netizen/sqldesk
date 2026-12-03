@@ -342,10 +342,12 @@ body.notebook-layout #application-root .application-layout-content {
 
 /* The compute popover (plan/mocks/notebooks/Compute.dc.html). */
 .nb-popover {
+  // The dialog draws its own card; antd's wrapper only places it.
   .ant-popover-inner {
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-    box-shadow: 0 12px 32px rgba(28, 27, 26, 0.14);
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .ant-popover-inner-content {
@@ -357,9 +359,15 @@ body.notebook-layout #application-root .application-layout-content {
   }
 }
 
+// Compute.dc.html's column, border and all.
 .nb-compute {
-  width: 460px;
+  box-sizing: border-box;
+  width: 474px;
   max-width: calc(100vw - 32px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(28, 27, 26, 0.14);
   padding: 14px 10px 10px;
   display: flex;
   flex-direction: column;
@@ -386,6 +394,14 @@ body.notebook-layout #application-root .application-layout-content {
   font-size: 12.5px;
   color: var(--color-text-muted);
   line-height: 18px;
+
+  code {
+    font-family: @font-mono;
+    font-size: inherit;
+    color: inherit;
+    background: none;
+    padding: 0;
+  }
 }
 
 .nb-compute-choices {
@@ -428,7 +444,8 @@ body.notebook-layout #application-root .application-layout-content {
     }
   }
 
-  input {
+  // Over the global input[type="radio"] margin (4px 0 0).
+  input[type="radio"] {
     margin: 3px 0 0;
     accent-color: var(--color-action);
     width: 16px;
@@ -584,18 +601,21 @@ body.notebook-layout #application-root .application-layout-content {
   line-height: 18px;
 }
 
-/* The Data tab (plan/mocks/notebooks/SidebarData.dc.html). */
+/* The Data tab (plan/mocks/notebooks/SidebarData.dc.html). 14px below the
+   tabs, as SidebarData draws it; the Outline sits 10px below, as Main does. */
 .nb-data {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  margin-top: 4px;
 }
 
+// 36 with its border, as SidebarData draws it (34 inside).
 .nb-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 36px;
   border: 1px solid @n-400;
   border-radius: 7px;
   padding: 0 10px;
@@ -865,7 +885,8 @@ body.notebook-layout #application-root .application-layout-content {
 
 .nb-cell-progress {
   height: 2px;
-  background: var(--color-border);
+  // The track as an image, as the mock paints it; the bar runs over it.
+  background: linear-gradient(90deg, @n-300, @n-300);
   overflow: hidden;
   position: relative;
 
@@ -1022,6 +1043,13 @@ body.notebook-layout #application-root .application-layout-content {
 
   &.is-failed {
     color: var(--color-critical);
+
+    // 8px, as CellStates draws a failed cell's; Main draws ran and out of
+    // date at 7 and has no failed cell.
+    .nb-dot {
+      width: 8px;
+      height: 8px;
+    }
   }
 }
 
@@ -1330,6 +1358,16 @@ table.nb-res {
   word-break: break-word;
 }
 
+// Where Run all stopped: 12.5px, as CellStates draws it.
+.nb-foot.nb-stopped-here {
+  font-size: 12.5px;
+}
+
+.nb-failed-hint {
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
 .nb-failed-trace {
   font-family: @font-mono;
   font-size: 12px;
@@ -1447,10 +1485,11 @@ table.nb-res {
 }
 
 /* The add menu (plan/mocks/notebooks/AddCell.dc.html). */
+// Open, it is filled and borderless, as AddCell.dc.html draws it.
 .nb-insert.is-open .nb-btn {
   color: var(--color-action-on);
   background: var(--color-action);
-  border-color: var(--color-action);
+  border: 0;
 }
 
 .nb-add-menu {
@@ -1635,6 +1674,11 @@ table.nb-res {
   }
 }
 
+// The cell menu is 300px, as CellStates draws it.
+.nb-menu.nb-cell-menu-list.ant-dropdown-menu {
+  width: 300px;
+}
+
 .nb-check {
   width: 16px;
   color: var(--color-action);
@@ -1671,6 +1715,7 @@ table.nb-res {
   h1 {
     margin: 0;
     font-size: 28px;
+    line-height: normal;
     font-weight: 700;
     color: var(--color-text);
   }
@@ -1698,6 +1743,7 @@ table.nb-res {
   h3,
   h4 {
     margin: 6px 0 0;
+    line-height: normal;
     color: var(--color-text);
     font-weight: 700;
   }
@@ -1735,6 +1781,7 @@ table.nb-res {
   h3 {
     margin: 0;
     font-size: 15px;
+    line-height: normal;
     font-weight: 700;
     color: var(--color-text);
   }
@@ -1742,13 +1789,15 @@ table.nb-res {
 
 .nb-report-chart {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 
   .visualization-fills-its-box();
 }
 
 .nb-fig-table {
   padding: 8px 0 4px;
-  gap: 0;
 
   table.nb-res {
     font-size: 13px;
@@ -1779,6 +1828,10 @@ table.nb-res {
 
   .nb-foot-push {
     margin-left: auto;
+  }
+
+  a {
+    text-decoration: underline;
   }
 }
 

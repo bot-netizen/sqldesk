@@ -42,8 +42,8 @@ export function DotsIcon() {
   );
 }
 
-export function ChevronDownIcon({ size = 12 }) {
-  const stroke = size === 12 ? "#6f6b66" : "currentColor";
+export function ChevronDownIcon({ size = 12, color = null }) {
+  const stroke = color || (size === 12 ? "#6f6b66" : "currentColor");
   return (
     <svg width={size} height={size} viewBox="0 0 12 12" fill="none" aria-hidden="true">
       <path

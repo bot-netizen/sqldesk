@@ -190,6 +190,17 @@ export const SNIPPETS = [
   },
 ];
 
+/*
+  A column's type in the words SidebarData uses. A handoff keeps SQLDesk's
+  types, and "float" is any number with a fraction in it -- a decimal, to
+  somebody reading a table of money.
+*/
+const TYPE_WORDS = { integer: "int", float: "decimal", string: "text", datetime: "timestamp" };
+
+export function typeWord(type) {
+  return TYPE_WORDS[type] || type;
+}
+
 function splitName(full) {
   const at = full.lastIndexOf(".");
   return at > 0 ? [full.slice(0, at), full.slice(at + 1)] : ["", full];
@@ -234,7 +245,7 @@ export function SidebarData({ cells, handoffs, dataSources, compute, onInsertNam
 
   return (
     <div className="nb-data" data-test="SidebarData">
-      <label className="nb-search">
+      <label className="nb-search" data-test="SidebarSearchBox">
         <SearchIcon />
         <input
           aria-label="Search tables and columns"
@@ -245,8 +256,10 @@ export function SidebarData({ cells, handoffs, dataSources, compute, onInsertNam
         />
       </label>
 
-      <div className="nb-data-group">
-        <p className="nb-sec">From cells above</p>
+      <div className="nb-data-group" data-test="SidebarHandoffs">
+        <p className="nb-sec" data-test="SidebarSection">
+          From cells above
+        </p>
         {fromCells.length === 0 && (
           <span className="nb-data-hint">
             {wanted ? "No cell output matches." : "Run a cell that ends in a table and later cells can read it here."}
@@ -266,23 +279,30 @@ export function SidebarData({ cells, handoffs, dataSources, compute, onInsertNam
                 onClick={() => toggle(`cell:${one.name}`)}
                 data-test="SidebarHandoff"
               >
-                {expanded ? <ChevronDownIcon size={10} /> : <ChevronRightIcon />}
-                <span className="nb-tbl-name">{one.name}</span>
+                {expanded ? <ChevronDownIcon size={10} color="#6f6b66" /> : <ChevronRightIcon />}
+                <span className="nb-tbl-name" data-test="SidebarName">
+                  {one.name}
+                </span>
                 {stale ? (
-                  <span className="nb-tbl-n" style={{ color: "var(--color-warning)" }}>
+                  <span className="nb-tbl-n" style={{ color: "var(--color-warning)" }} data-test="SidebarCount">
                     out of date
                   </span>
                 ) : (
-                  rows !== null && rows !== undefined && <span className="nb-tbl-n">{rowsLabel(rows)}</span>
+                  rows !== null &&
+                  rows !== undefined && (
+                    <span className="nb-tbl-n" data-test="SidebarCount">
+                      {rowsLabel(rows)}
+                    </span>
+                  )
                 )}
               </button>
               {expanded &&
                 (one.columns || [])
                   .filter((column) => matches(one.name) || matches(column.name))
                   .map((column) => (
-                    <div className="nb-col" key={column.name}>
+                    <div className="nb-col" key={column.name} data-test="SidebarColumn">
                       <span>{column.name}</span>
-                      <span>{column.type}</span>
+                      <span>{typeWord(column.type)}</span>
                     </div>
                   ))}
             </React.Fragment>
@@ -304,9 +324,11 @@ export function SidebarData({ cells, handoffs, dataSources, compute, onInsertNam
       ))}
 
       {compute && compute.kind === "spark" && (
-        <div className="nb-data-group nb-data-group-files">
-          <p className="nb-sec">Read files on the cluster</p>
-          <span className="nb-data-note">
+        <div className="nb-data-group nb-data-group-files" data-test="SidebarFiles">
+          <p className="nb-sec" data-test="SidebarSection">
+            Read files on the cluster
+          </p>
+          <span className="nb-data-note" data-test="SidebarFilesNote">
             {`This notebook runs on ${compute.name}. Each of these adds a Python cell you finish yourself.`}
           </span>
           {SNIPPETS.map((snippet) => (
@@ -360,7 +382,9 @@ function SourceSchema({ source, schema, matches, wanted, open, toggle, onInsertN
   let shown = 0;
   return (
     <div className="nb-data-group" data-test="SidebarSchema">
-      <p className="nb-sec">{source.name}</p>
+      <p className="nb-sec" data-test="SidebarSection">
+        {source.name}
+      </p>
       {schema && schema.loading && <span className="nb-data-hint">Loading the schema…</span>}
       {schema && schema.failed && <span className="nb-data-hint">The schema could not be read.</span>}
       {names.map((group) => {
@@ -369,10 +393,18 @@ function SourceSchema({ source, schema, matches, wanted, open, toggle, onInsertN
         return (
           <React.Fragment key={group || "-"}>
             {group && (
-              <button type="button" className="nb-tbl" aria-expanded={!!expanded} onClick={() => toggle(key)}>
-                {expanded ? <ChevronDownIcon size={10} /> : <ChevronRightIcon />}
-                <span className="nb-tbl-name">{group}</span>
-                <span className="nb-tbl-n">{`${groups[group].length} tables`}</span>
+              <button
+                type="button"
+                className="nb-tbl"
+                aria-expanded={!!expanded}
+                onClick={() => toggle(key)}
+                data-test="SidebarSchemaGroup"
+              >
+                {expanded ? <ChevronDownIcon size={10} color="#6f6b66" /> : <ChevronRightIcon />}
+                <span className="nb-tbl-name" data-test="SidebarName">
+                  {group}
+                </span>
+                <span className="nb-tbl-n" data-test="SidebarCount">{`${groups[group].length} tables`}</span>
               </button>
             )}
             {expanded &&
@@ -390,14 +422,20 @@ function SourceSchema({ source, schema, matches, wanted, open, toggle, onInsertN
                     onClick={() => onInsertName(table.name)}
                     data-test="SidebarTable"
                   >
-                    <span className="nb-tbl-name">{splitName(table.name)[1]}</span>
+                    <span className="nb-tbl-name" data-test="SidebarName">
+                      {splitName(table.name)[1]}
+                    </span>
                   </button>
                 );
               })}
           </React.Fragment>
         );
       })}
-      {tables.length > 0 && <span className="nb-data-hint">Click a table to put its name in the editor.</span>}
+      {tables.length > 0 && (
+        <span className="nb-data-hint" data-test="SidebarHint">
+          Click a table to put its name in the editor.
+        </span>
+      )}
     </div>
   );
 }

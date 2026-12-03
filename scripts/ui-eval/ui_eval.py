@@ -13,13 +13,27 @@ compares them three ways:
    marked ancestor, the same text (leaves only) and the same computed type,
    colour, border, radius, padding and gap.
 3. The two screenshots, with masked regions blanked, must not differ by more
-   than a sliver of pixels. A root marked `absolute` is a whole page and is
+   than a sliver of pixels (a fragment at the best alignment within the
+   box tolerance, a whole page as it lies). A pixel differs when a channel is off by more
+   than 24, which a near-white canvas can be wrong by and still pass, so a
+   page also has:
+4. For a root marked `absolute`, the colour painted at the page's edges
+   (each corner below the top bar, and halfway down each side) must be the
+   mock's exactly. A root marked `absolute` is a whole page and is
    compared as the whole screen; any other root is a fragment (one cell of a
    mock's artboards) and is compared as a screenshot of that element alone.
 
 A spec's `actions` put the app in the state the mock draws before anything
 is measured: click, hover, press, scroll, move the pointer, or wait_for a
 selector to appear.
+
+A state the signed-in user cannot reach on the test instance (a cluster
+their groups cannot use, for an admin who can use them all) comes from
+`responses`: each names a URL pattern and the JSON values to set in what the
+server answered, with why. The page is otherwise the real one:
+
+  "responses": [{"url": "/api/notebooks/\\d+$", "why": "an admin can use every cluster",
+                 "set": [{"path": ["compute_choices", 2, "usable"], "value": false}]}]
 
 The mock can soften a check where the content is data, not design. Tokens
 combine ("data mask"):
@@ -32,6 +46,24 @@ combine ("data mask"):
                     are blanked in the diff and its descendants are not
                     paired. Its own box and styles are still checked.
   data-eval="nopos" its position is not part of the design (a popover)
+
+A mock drawn on an artboard narrower than the page (a sheet of states at
+936px, say) is compared at the artboard's width: the spec's `app_style` is
+CSS added to the app page before anything is measured, and narrows the
+column the parts sit in -- never the parts themselves.
+
+Two mocks can disagree: one draws a part of the page in passing, another
+draws it as the subject. A spec names those checks in `conflicts`, each with
+the mock that wins and why:
+
+  "conflicts": [{"key": "CellHandle#\\d+", "check": ".*",
+                 "why": "Main.dc.html draws the name as a rename button"}]
+
+`key` and `check` are regular expressions over a failure's element and
+check (a root's pixel check is `@rootN` / `pixels`). A failure they match is
+listed in the report under its reason and not counted. Nothing else is
+excused, and an entry that matched nothing is itself reported, so a stale
+excuse cannot hide a later change.
 
 An element with opacity 0 counts as not shown (hover-only controls). The
 viewport is as tall as the mock, so nothing is compared below a fold.
@@ -61,6 +93,7 @@ TEXT_PROPS = (
     "lineHeight",
     "letterSpacing",
     "textTransform",
+    "textDecorationLine",
     "textAlign",
     "color",
 )
@@ -73,6 +106,7 @@ STYLE_PROPS = [
     "lineHeight",
     "letterSpacing",
     "textTransform",
+    "textDecorationLine",
     "textAlign",
     "color",
     "backgroundColor",
@@ -105,7 +139,7 @@ STYLE_PROPS = [
 SIDES = ("Top", "Right", "Bottom", "Left")
 
 COLLECT = """
-({roots, props, sync}) => {
+({roots, props, textProps, sync}) => {
   const out = [];
   const synced = [];
   const has = (el, value) => ((el.getAttribute && el.getAttribute('data-eval')) || '').split(/\\s+/).includes(value);
@@ -179,11 +213,37 @@ COLLECT = """
         maskSelf: has(el, 'mask'),
         nopos: flag(el, root, 'nopos'),
         texts: leaf && flag(el, root, 'data') ? textNodes(el).map((t) => t.nodeValue) : null,
+        // How the words a leaf holds in unmarked children are set: those are
+        // what shows, not the leaf's own (unseen) type.
+        inner: leaf && !ownText ? textNodes(el).map((t) => {
+          const ts = getComputedStyle(t.parentElement);
+          return Object.fromEntries(textProps.map((p) => [p, ts[p]]));
+        }) : null,
         synced: synced.includes(key),
       });
     }
   });
   return out;
+}
+"""
+
+CANVAS = """
+(top) => {
+  // What is painted at each point: the first background that is not
+  // transparent, from the element there up to the root.
+  const w = window.innerWidth, h = window.innerHeight;
+  const points = [[4, top + 4], [w - 4, top + 4], [4, h / 2], [w - 4, h / 2], [4, h - 4], [w - 4, h - 4]];
+  return points.map(([x, y]) => {
+    let el = document.elementFromPoint(x, y);
+    while (el) {
+      const bg = getComputedStyle(el).backgroundColor;
+      if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+        return {x, y, color: bg};
+      }
+      el = el.parentElement;
+    }
+    return {x, y, color: 'rgb(255, 255, 255)'};
+  });
 }
 """
 
@@ -205,7 +265,7 @@ FONT_FACES = """
 """
 
 PIXEL_DIFF = """
-async ({a, b, masks, threshold}) => {
+async ({a, b, masks, threshold, shift}) => {
   const load = (src) => new Promise((ok, no) => {
     const img = new Image(); img.onload = () => ok(img); img.onerror = no; img.src = src;
   });
@@ -215,27 +275,69 @@ async ({a, b, masks, threshold}) => {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const x = c.getContext('2d'); x.drawImage(img, 0, 0);
     x.fillStyle = '#ff00ff';
-    for (const m of masks) x.fillRect(m.x, m.y, m.w, m.h);
+    // Out to whole pixels: a masked element's half-covered edge row is its
+    // own drawing, not the page's.
+    for (const m of masks) {
+      const x0 = Math.floor(m.x), y0 = Math.floor(m.y);
+      x.fillRect(x0, y0, Math.ceil(m.x + m.w) - x0, Math.ceil(m.y + m.h) - y0);
+    }
     return x.getImageData(0, 0, w, h);
   };
   const da = draw(ia), db = draw(ib);
+  // Where the masks lie, so that a pixel masked on either side is skipped
+  // at any offset (the masks do not move with the app's picture).
+  const hidden = new Uint8Array(w * h);
+  for (const m of masks) {
+    for (let y = Math.max(0, Math.floor(m.y)); y < Math.min(h, Math.ceil(m.y + m.h)); y++) {
+      for (let x = Math.max(0, Math.floor(m.x)); x < Math.min(w, Math.ceil(m.x + m.w)); x++) hidden[y * w + x] = 1;
+    }
+  }
+  // Compared at each offset of the app's picture within `shift` pixels, and
+  // the best kept: a fragment half a pixel lower is rasterised a whole pixel
+  // lower, and its position is the box checks' business, within the same 1px.
+  const at = (dx, dy, paint) => {
+    let differing = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const bx = x + dx, by = y + dy;
+        let d = 255;
+        if (bx >= 0 && by >= 0 && bx < w && by < h) {
+          const j = (by * w + bx) * 4;
+          d = Math.max(Math.abs(da.data[i] - db.data[j]), Math.abs(da.data[i+1] - db.data[j+1]),
+                       Math.abs(da.data[i+2] - db.data[j+2]));
+        }
+        // A pixel the shift pushed off the edge is not a difference.
+        const off = d === 255 && (bx < 0 || by < 0 || bx >= w || by >= h);
+        const masked = hidden[y * w + x] || (!off && hidden[by * w + bx]);
+        const differs = !off && !masked && d > threshold;
+        if (differs) differing++;
+        if (paint) {
+          if (differs) {
+            paint.data[i] = 230; paint.data[i+1] = 30; paint.data[i+2] = 60; paint.data[i+3] = 255;
+          } else {
+            const g = 255 - (255 - da.data[i+1]) / 4;
+            paint.data[i] = g; paint.data[i+1] = g; paint.data[i+2] = g; paint.data[i+3] = 255;
+          }
+        }
+      }
+    }
+    return differing;
+  };
+  let best = {dx: 0, dy: 0, differing: at(0, 0, null)};
+  for (let dy = -shift; dy <= shift; dy++) {
+    for (let dx = -shift; dx <= shift; dx++) {
+      if (!dx && !dy) continue;
+      const differing = at(dx, dy, null);
+      if (differing < best.differing) best = {dx, dy, differing};
+    }
+  }
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d');
   const out = x.createImageData(w, h);
-  let differing = 0;
-  for (let i = 0; i < da.data.length; i += 4) {
-    const d = Math.max(Math.abs(da.data[i] - db.data[i]), Math.abs(da.data[i+1] - db.data[i+1]),
-                       Math.abs(da.data[i+2] - db.data[i+2]));
-    if (d > threshold) {
-      differing++;
-      out.data[i] = 230; out.data[i+1] = 30; out.data[i+2] = 60; out.data[i+3] = 255;
-    } else {
-      const g = 255 - (255 - da.data[i+1]) / 4;
-      out.data[i] = g; out.data[i+1] = g; out.data[i+2] = g; out.data[i+3] = 255;
-    }
-  }
+  at(best.dx, best.dy, out);
   x.putImageData(out, 0, 0);
-  return {differing, total: w * h, width: w, height: h,
+  return {differing: best.differing, total: w * h, width: w, height: h, offset: [best.dx, best.dy],
           sizes: [[ia.width, ia.height], [ib.width, ib.height]], png: c.toDataURL('image/png')};
 }
 """
@@ -312,12 +414,17 @@ def style_diffs(mock, app):
         if prop.startswith("border") and any(prop.startswith("border" + side) for side in hidden_sides):
             if not prop.endswith("Radius"):
                 continue
-        # A container's type only shows through text it holds itself; what
-        # its marked children show is checked on them.
-        if prop in TEXT_PROPS and not (mock["leaf"] or mock["ownText"]):
+        # An element's type only shows through text it holds itself; what its
+        # marked children show is checked on them, and the words a leaf holds
+        # in unmarked children are checked as they are set, below.
+        if prop in TEXT_PROPS and not mock["ownText"]:
             continue
         if not same_style(prop, ms[prop], aps[prop]):
             found.append((prop, ms[prop], aps[prop]))
+    for index, (mt, at) in enumerate(zip(mock.get("inner") or [], app.get("inner") or [])):
+        for prop in TEXT_PROPS:
+            if not same_style(prop, mt[prop], at[prop]):
+                found.append(("text %d %s" % (index + 1, prop), mt[prop], at[prop]))
     return found
 
 
@@ -370,7 +477,11 @@ def compare(spec, mock_items, app_items, tolerance):
             if key not in a:
                 failures.append((key, "missing", "present", "missing in the app"))
                 continue
-            failures += compare_pair(key, mi, a[key], m, a, root, tolerance)
+            found = compare_pair(key, mi, a[key], m, a, root, tolerance)
+            if len(spec["roots"]) > 1:
+                # Which root, when there are several: each numbers its own.
+                found = [("{}:{}".format(ri, one[0]),) + tuple(one[1:]) for one in found]
+            failures += found
         extra = sorted(set(a) - set(m))
         if extra:
             notes.append("Marked in the app but not in the mock (not checked): " + ", ".join(extra))
@@ -400,14 +511,39 @@ def act(app, steps):
         app.wait_for_timeout(step.get("wait", 300))
 
 
-def report(out, title, line, failures, notes, share, rects=None):
+def excuse(conflicts, failures):
+    """Split off the failures a spec's `conflicts` name, each with its reason."""
+    kept, excused, used = [], [], set()
+    for failure in failures:
+        key_, check = str(failure[0]), str(failure[1])
+        why = None
+        for index, conflict in enumerate(conflicts):
+            if re.fullmatch(conflict["key"], key_) and re.fullmatch(conflict.get("check", ".*"), check):
+                why = conflict["why"]
+                used.add(index)
+                break
+        if why:
+            excused.append((failure, why))
+        else:
+            kept.append(failure)
+    for index, conflict in enumerate(conflicts):
+        if index not in used:
+            kept.append((conflict["key"], "conflict", "excuses something", "matched nothing"))
+    return kept, excused
+
+
+def report(out, title, line, failures, notes, share, rects=None, excused=None):
+    excused = excused or []
     lines = [
         "# ui-eval: " + title,
         "",
         line,
         "",
-        "**{}** · {} failures · {:.2%} of pixels differ".format(
-            "PASS" if not failures else "FAIL", len(failures), share
+        "**{}** · {} failures · {:.2%} of pixels differ{}".format(
+            "PASS" if not failures else "FAIL",
+            len(failures),
+            share,
+            " · {} where the mocks disagree".format(len(excused)) if excused else "",
         ),
         "",
     ]
@@ -415,11 +551,20 @@ def report(out, title, line, failures, notes, share, rects=None):
         lines += ["| element | check | mock | app |", "|---|---|---|---|"]
         for key_, check, want, got in failures:
             lines.append("| `{}` | {} | {} | {} |".format(key_, check, want, got))
+    if excused:
+        lines += ["", "Where this mock disagrees with another (not counted):", ""]
+        lines += ["| element | check | this mock | app | why |", "|---|---|---|---|---|"]
+        for (key_, check, want, got), why in excused:
+            lines.append("| `{}` | {} | {} | {} | {} |".format(key_, check, want, got, why))
     for note in notes:
         lines += ["", note]
     (out / "report.md").write_text("\n".join(lines) + "\n")
     (out / "report.json").write_text(
-        json.dumps({"failures": failures, "notes": notes, "pixels": share, "rects": rects or []}, indent=1, default=str)
+        json.dumps(
+            {"failures": failures, "excused": excused, "notes": notes, "pixels": share, "rects": rects or []},
+            indent=1,
+            default=str,
+        )
     )
     print("\n".join(lines))
 
@@ -442,11 +587,28 @@ def run(args):
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--no-sandbox", "--font-render-hinting=none"])
 
+        patches = [(re.compile(one["url"]), one["set"]) for one in spec.get("responses", [])]
+
         def with_key(route):
-            if key and route.request.url.startswith(base):
-                route.continue_(headers=dict(route.request.headers, authorization="Key " + key))
-            else:
+            url = route.request.url
+            if not (key and url.startswith(base)):
                 route.continue_()
+                return
+            headers = dict(route.request.headers, authorization="Key " + key)
+            sets = [s for pattern, s in patches if pattern.search(url.split("?", 1)[0])]
+            if not sets:
+                route.continue_(headers=headers)
+                return
+            answer = route.fetch(headers=headers)
+            body = answer.json()
+            for one in sets:
+                for change in one:
+                    *walk, last = change["path"]
+                    target = body
+                    for step in walk:
+                        target = target[step]
+                    target[last] = change["value"]
+            route.fulfill(response=answer, json=body)
 
         # The app first: its fonts are the ones both pages are drawn with.
         app = browser.new_page(viewport={"width": width, "height": spec.get("height", 1000)})
@@ -455,6 +617,8 @@ def run(args):
         app.route("**/*", with_key)
         app.goto(base + path, wait_until="networkidle")
         app.wait_for_selector(spec["ready"], timeout=30000)
+        if spec.get("app_style"):
+            app.add_style_tag(content=spec["app_style"])
         faces = app.evaluate(FONT_FACES)
 
         mock = browser.new_page(viewport={"width": width, "height": spec.get("height", 1000)})
@@ -484,7 +648,7 @@ def run(args):
         app.evaluate("document.fonts.ready")
         app.wait_for_timeout(spec.get("settle", 800))
 
-        mock_items = mock.evaluate(COLLECT, {"roots": mock_roots, "props": STYLE_PROPS, "sync": None})
+        mock_items = mock.evaluate(COLLECT, {"roots": mock_roots, "props": STYLE_PROPS, "textProps": list(TEXT_PROPS), "sync": None})
         # Live data is not design: the app's data leaves are given the mock's
         # words before anything is measured, so layout is compared on equal text.
         sync = {}
@@ -493,17 +657,28 @@ def run(args):
                 # Keyed by the root's index as a string: Playwright passes
                 # only string keys into the page.
                 sync.setdefault(str(item["root"]), {})[item["key"]] = item["texts"]
-        app_items = app.evaluate(COLLECT, {"roots": app_roots, "props": STYLE_PROPS, "sync": sync})
+        app_items = app.evaluate(COLLECT, {"roots": app_roots, "props": STYLE_PROPS, "textProps": list(TEXT_PROPS), "sync": sync})
+        canvas = []
+        if any(root.get("absolute") for root in spec["roots"]):
+            # Below whatever the spec masks at the top (the app's own bar).
+            top = max([m["y"] + m["h"] for m in spec.get("masks", []) if m["y"] == 0] or [0])
+            canvas = list(zip(mock.evaluate(CANVAS, top), app.evaluate(CANVAS, top)))
         app.wait_for_timeout(100)
         shares = pixel_checks(browser, mock, app, spec, mock_items, app_items, out)
         browser.close()
 
     failures, notes = compare(spec, mock_items, app_items, spec.get("tolerance", 1))
+    for want, got in canvas:
+        if want["color"] != got["color"]:
+            failures.append(
+                ("@canvas", "colour at %d,%d" % (want["x"], want["y"]), want["color"], got["color"])
+            )
     allowed = spec.get("pixel_threshold", 0.002)
     for label, share in shares:
         if share > allowed:
             failures.append((label, "pixels", "≤ {:.2%}".format(allowed), "{:.2%} differ".format(share)))
     share = max([one for _, one in shares] or [0.0])
+    failures, excused = excuse(spec.get("conflicts", []), failures)
     if errors:
         failures.append(("@page", "script errors", "none", "; ".join(errors)[:300]))
 
@@ -518,7 +693,7 @@ def run(args):
         for i in mock_items
         if not i.get("missing") and (i["root"], i["key"]) in app_by
     ]
-    report(out, title, line, failures, notes, share, rects)
+    report(out, title, line, failures, notes, share, rects, excused)
     return 0 if not failures else 1
 
 
@@ -537,7 +712,7 @@ def pixel_checks(browser, mock, app, spec, mock_items, app_items, out):
     differ = browser.new_page()
     shares = []
 
-    def diff(a_png, b_png, masks, name):
+    def diff(a_png, b_png, masks, name, shift=0):
         found = differ.evaluate(
             PIXEL_DIFF,
             {
@@ -545,6 +720,7 @@ def pixel_checks(browser, mock, app, spec, mock_items, app_items, out):
                 "b": "data:image/png;base64," + base64.b64encode(b_png).decode(),
                 "masks": masks,
                 "threshold": threshold,
+                "shift": shift,
             },
         )
         (out / name).write_bytes(base64.b64decode(found["png"].split(",", 1)[1]))
@@ -579,7 +755,10 @@ def pixel_checks(browser, mock, app, spec, mock_items, app_items, out):
                     masks.append({"x": r["x"] - at["x"], "y": r["y"] - at["y"], "w": r["w"], "h": r["h"]})
         mock_png = mock.locator(root["mock"]).first.screenshot(path=str(out / "mock-{}.png".format(ri)))
         app_png = app.locator(root["app"]).first.screenshot(path=str(out / "app-{}.png".format(ri)))
-        shares.append(("@root{}".format(ri), diff(mock_png, app_png, masks, "diff-{}.png".format(ri))))
+        # Best of the offsets within the box checks' own tolerance; a whole
+        # page is compared where it lies (a page a pixel low is a failure).
+        shift = int(spec.get("tolerance", 1))
+        shares.append(("@root{}".format(ri), diff(mock_png, app_png, masks, "diff-{}.png".format(ri), shift)))
     return shares
 
 

@@ -157,8 +157,8 @@ AddMenu.propTypes = {
 AddMenu.defaultProps = { compute: null, label: "Add a cell", onChangeCompute: null };
 
 /*
-  The "+ Add cell" in a gap. Under the selected cell it is always out and
-  takes its own room, as Main.dc.html draws it: that is where B adds, and
+  The "+ Add cell" in a gap. Under the cell last run or added it is always
+  out and takes its own room, as Main.dc.html draws it under orders: that is
   where somebody who just ran a cell looks next. Every other gap draws it
   over the gap, not in it (see `.nb-insert`), shown under the pointer only,
   so it costs no height and nothing jumps as the pointer crosses the page.

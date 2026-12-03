@@ -4,13 +4,110 @@
   "path": "/notebooks/{states_id}",
   "width": 1440,
   "ready": "[data-test=NotebookCells]",
+  "app_style": "[data-test=NotebookCells] { max-width: 936px !important; }",
   "roots": [
-    {"mock": "section[aria-label='Failed cell']", "app": "[data-cell=by_region]"},
-    {"mock": "section[aria-label='Cell with code hidden']", "app": "[data-cell=by_week]"}
+    {
+      "mock": "section[aria-label='Failed cell']",
+      "app": "[data-cell=by_region]"
+    },
+    {
+      "mock": "section[aria-label='Failed cell'] [data-test=CellMeta]",
+      "app": "[data-cell=by_region] [data-test=CellMeta]"
+    },
+    {
+      "mock": "section[aria-label='Failed cell'] [data-test=CellError]",
+      "app": "[data-cell=by_region] [data-test=CellError]"
+    },
+    {
+      "mock": "section[aria-label='Failed cell'] [data-test=RunAllStopped]",
+      "app": "[data-cell=by_region] [data-test=RunAllStopped]"
+    },
+    {
+      "mock": "section[aria-label='Cell with code hidden']",
+      "app": "[data-cell=by_week]"
+    },
+    {
+      "mock": "section[aria-label='Cell with code hidden'] [data-test=CellPill]",
+      "app": "[data-cell=by_week] [data-test=CellPill]"
+    }
   ],
   "actions": [
-    {"click": "[data-test=RunAll]", "wait": 300},
-    {"wait_for": "[data-test=RunAllStopped]", "timeout": 120000, "wait": 800}
+    {
+      "click": "[data-test=RunAll]",
+      "wait": 300
+    },
+    {
+      "wait_for": "[data-test=RunAllStopped]",
+      "timeout": 120000,
+      "wait": 800
+    }
+  ],
+  "conflicts": [
+    {
+      "key": "[04]:CellHead#0",
+      "check": "padding(Top|Right|Bottom)",
+      "why": "Main.dc.html's head holds Run at the left and the cell menu at the right (padding 6px 8px 6px 12px); CellStates draws neither, so pads 8px 12px. A cell that failed still needs Run and its menu"
+    },
+    {
+      "key": "[04]:CellHandle#0",
+      "check": ".*",
+      "why": "Main.dc.html draws a cell's name as a rename button after Run: padding 3px 6px, a border that shows on hover, radius 5. CellStates draws plain text and no Run"
+    },
+    {
+      "key": "[04]:(CellKind|CellPill)#0",
+      "check": "offset x in CellHead#0",
+      "why": "after Run and the name's button (Main.dc.html), which CellStates does not draw"
+    },
+    {
+      "key": "[04]:(CellMeta)#0",
+      "check": "offset x in CellHead#0",
+      "why": "right-aligned before the cell menu (Main.dc.html), which CellStates does not draw"
+    },
+    {
+      "key": "[04]:CellKind#0",
+      "check": "textTransform",
+      "why": "Main.dc.html capitalises the kind with text-transform, CellStates types it in capitals: the same letters"
+    },
+    {
+      "key": "0:CellCode#0",
+      "check": "height|lineHeight|fontSize",
+      "why": "Main.dc.html sets code in 13px on 20px lines, CellStates in 12.5 on 19; it is the same editor"
+    },
+    {
+      "key": "0:(CellError|RunAllStopped)#0",
+      "check": "offset y in @root#0",
+      "why": "below the code, whose lines are 20px in Main.dc.html and 19 in CellStates"
+    },
+    {
+      "key": "0:@root#0",
+      "check": "height",
+      "why": "the code's 20px lines (Main.dc.html) against CellStates' 19"
+    },
+    {
+      "key": "4:@root#0",
+      "check": "height",
+      "why": "CellStates stands a line, '32 rows \u00b7 Chart shown', in for the cell's output; the page draws the output itself, as Main.dc.html does"
+    },
+    {
+      "key": "4:(@root|CellHead)#0",
+      "check": "width",
+      "why": "CellStates puts this cell in a column beside the cell menu (612px); on the page it is as wide as any other cell"
+    },
+    {
+      "key": "4:CellMeta#0",
+      "check": "width",
+      "why": "Main.dc.html puts a green dot before a cell that ran ('Succeeded in 0.4 s'); CellStates leaves it out of this one"
+    },
+    {
+      "key": "@root1",
+      "check": "pixels",
+      "why": "the head is 45px tall on the page, holding Main.dc.html's 32px Run and menu buttons, and 44 in CellStates; the meta sits half a pixel lower and its dot is anti-aliased differently (the text matches)"
+    },
+    {
+      "key": "@root[04]",
+      "check": "pixels",
+      "why": "a whole cell's picture differs where its frame does (Run, the name's button, the menu, the code's line height, the drawn output); its parts are checked above, and the state's own parts pixel for pixel"
+    }
   ],
   "tolerance": 1,
   "pixel_threshold": 0.002

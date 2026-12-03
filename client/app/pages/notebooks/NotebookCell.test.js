@@ -12,6 +12,8 @@ import NotebookCell, {
   kindLabel,
   queryableSources,
   splitError,
+  explainError,
+  codeLine,
 } from "./NotebookCell";
 import { RUNNING } from "./cellStatus";
 
@@ -415,6 +417,21 @@ describe("the output", () => {
     expect(output.find('[data-test="ShowMoreRows"]').exists()).toBe(false);
   });
 
+  it("says a Spark DataFrame was brought back from the cluster", () => {
+    const output = mount(
+      <CellOutput
+        cell={aCell({ last_run_at: "x", name: "daily", options: { fromSpark: true } })}
+        notebookId={5}
+        produced="table"
+        result={{ data: { columns: COLUMNS, rows: rowsOf(3) } }}
+      />
+    );
+
+    expect(output.find('[data-test="CellRows"]').text()).toBe(
+      "A Spark DataFrame, brought back from the cluster: 3 rows. Later cells read it as daily."
+    );
+  });
+
   it("shows what the cell printed above its table", () => {
     const output = mount(
       <CellOutput
@@ -550,6 +567,25 @@ describe("describing a chart", () => {
   });
 });
 
+describe("a running cell's code, on one line", () => {
+  it("joins whole lines while they fit, then says there is more", () => {
+    const source = [
+      "SELECT o.order_id, c.region, o.placed_at, o.amount",
+      "FROM sales.orders o",
+      "JOIN sales.customers c ON c.id = o.customer_id",
+      "WHERE o.placed_at >= current_date - INTERVAL '8' WEEK",
+    ].join("\n");
+
+    expect(codeLine(source)).toBe("SELECT o.order_id, c.region, o.placed_at, o.amount FROM sales.orders o ...");
+  });
+
+  it("shows a short cell whole, and a first line however long", () => {
+    expect(codeLine("SELECT 1")).toBe("SELECT 1");
+    expect(codeLine(`${"x".repeat(120)}\ny`)).toBe(`${"x".repeat(120)} ...`);
+    expect(codeLine("")).toBe("");
+  });
+});
+
 describe("an error, headline first", () => {
   it("keeps a one-line error as it is", () => {
     expect(splitError("Table not found: orderz")).toEqual({ headline: "Table not found: orderz", trace: null });
@@ -561,6 +597,52 @@ describe("an error, headline first", () => {
 
   it("says something even when the error is empty", () => {
     expect(splitError("").headline).toBe("This cell failed.");
+  });
+
+  it("leads a traceback with its exception and the line of the cell, not with what was printed after", () => {
+    const error = [
+      "Traceback (most recent call last):",
+      '  File "<cell>", line 2, in <module>',
+      '  File "/usr/lib/python3/pandas/core/groupby.py", line 900, in get_grouper',
+      "    raise KeyError(gpr)",
+      "KeyError: 'regoin'",
+      "",
+      "48 week-region rows",
+    ].join("\n");
+
+    expect(splitError(error).headline).toBe("KeyError: 'regoin'  · line 2");
+    expect(splitError(error).trace).toContain("groupby.py");
+  });
+});
+
+describe("explaining a missing column", () => {
+  const orders = {
+    name: "orders",
+    columns: [{ name: "order_id" }, { name: "region" }, { name: "placed_at" }, { name: "amount" }],
+  };
+  const customers = { name: "customers", columns: [{ name: "id" }, { name: "regoin" }] };
+
+  it("names the cell read that lacks it, and that cell's columns", () => {
+    expect(explainError("KeyError: 'regoin'  · line 2", "orders.groupby(['week', 'regoin'])", [orders])).toBe(
+      "orders has no column regoin. Its columns: order_id, region, placed_at, amount."
+    );
+  });
+
+  it("says nothing it cannot be sure of", () => {
+    // Not read by this cell.
+    expect(explainError("KeyError: 'regoin'", "x = 1", [orders])).toBeNull();
+    // Two cells read lack it: which one was meant is a guess.
+    expect(
+      explainError("KeyError: 'nope'", "orders.join(customers)", [orders, { ...customers, columns: [{ name: "id" }] }])
+    ).toBeNull();
+    // Not a missing column at all.
+    expect(explainError("ZeroDivisionError: division by zero", "orders", [orders])).toBeNull();
+  });
+
+  it("finds the one read cell that lacks it when another has it", () => {
+    expect(explainError("KeyError: 'regoin'", "orders.merge(customers)", [orders, customers])).toMatch(
+      /^orders has no column regoin\./
+    );
   });
 });
 

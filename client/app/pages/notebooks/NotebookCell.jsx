@@ -234,7 +234,7 @@ export default function NotebookCell({
   const missing = cell.missing_inputs || [];
 
   const menu = (
-    <Menu className="nb-menu" data-test="CellMenuItems">
+    <Menu className="nb-menu nb-cell-menu-list" data-test="CellMenuItems">
       <Menu.Item key="code" onClick={() => setOption({ hideCode: !hideCode })} data-test="ToggleCode">
         <span className="nb-check">{hideCode ? "✓" : ""}</span>Hide code
       </Menu.Item>
@@ -383,10 +383,10 @@ export default function NotebookCell({
         />
       )}
 
-      {shownState === FAILED && failure && <FailedBlock error={failure} />}
+      {shownState === FAILED && failure && <FailedBlock error={failure} source={source} available={available} />}
       {shownState === FAILED && stoppedRunAll !== null && (
-        <div className="nb-foot nb-notice" data-test="RunAllStopped">
-          <span className="nb-notice-text">
+        <div className="nb-foot nb-notice nb-stopped-here" data-test="RunAllStopped">
+          <span className="nb-notice-text" data-test="RunAllStoppedText">
             {stoppedRunAll === 0
               ? "Run all stopped here."
               : `Run all stopped here. The ${stoppedRunAll === 1 ? "cell" : `${stoppedRunAll} cells`} below did not run.`}
@@ -774,25 +774,68 @@ export function splitError(error) {
   if (!traceback) {
     return { headline: filled[0].trim(), trace: filled.join("\n") };
   }
+  // The exception is the first line after the frames that is not indented;
+  // anything after it is what the cell printed before failing.
+  let at = filled.findIndex((one, index) => index > 0 && !/^\s/.test(one));
+  if (at < 0) {
+    at = filled.length - 1;
+  }
   let line = null;
-  filled.forEach((one) => {
+  filled.slice(0, at).forEach((one) => {
     const found = one.match(/File "<[^>]+>", line (\d+)/);
     if (found) {
       line = Number(found[1]);
     }
   });
-  const last = filled[filled.length - 1].trim();
+  const last = filled[at].trim();
   return { headline: line ? `${last}  · line ${line}` : last, trace: filled.join("\n") };
 }
 
-export function FailedBlock({ error }) {
+/*
+  The sentence under the headline, when the page can say more than the
+  interpreter did: a column that is not there, in the one cell above it
+  reads that lacks it, and what that cell's columns are. Said only when it
+  is certainly true -- one cell read, and that cell lacks the column.
+*/
+const MISSING_COLUMN = [/^KeyError: ['"]([^'"]+)['"]/, /column "([^"]+)" not found/i, /cannot resolve '`?([^`']+)`?'/i];
+
+export function explainError(headline, source, available) {
+  let column = null;
+  MISSING_COLUMN.some((pattern) => {
+    const found = String(headline || "").match(pattern);
+    column = found ? found[1] : null;
+    return !!column;
+  });
+  if (!column) {
+    return null;
+  }
+  const words = new Set(String(source || "").match(/[A-Za-z_][A-Za-z0-9_]*/g) || []);
+  const lacking = (available || []).filter(
+    (one) => words.has(one.name) && !(one.columns || []).some((col) => col.name === column)
+  );
+  if (lacking.length !== 1) {
+    return null;
+  }
+  const names = lacking[0].columns.map((col) => col.name);
+  const listed =
+    names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : names.join(", ");
+  return `${lacking[0].name} has no column ${column}. Its columns: ${listed}.`;
+}
+
+export function FailedBlock({ error, source, available }) {
   const [open, setOpen] = useState(false);
   const { headline, trace } = splitError(error);
+  const hint = explainError(headline, source, available);
   return (
     <div className="nb-failed" data-test="CellError">
       <span className="nb-failed-head" data-test="CellErrorHead">
         {headline}
       </span>
+      {hint && (
+        <span className="nb-failed-hint" data-test="CellErrorHint">
+          {hint}
+        </span>
+      )}
       {trace && open && <pre className="nb-failed-trace">{trace}</pre>}
       {trace && (
         <div className="nb-failed-actions">
@@ -811,7 +854,13 @@ export function FailedBlock({ error }) {
   );
 }
 
-FailedBlock.propTypes = { error: PropTypes.string.isRequired };
+FailedBlock.propTypes = {
+  error: PropTypes.string.isRequired,
+  source: PropTypes.string,
+  available: PropTypes.arrayOf(PropTypes.object),
+};
+
+FailedBlock.defaultProps = { source: "", available: [] };
 
 /*
   Numbers in a cell's table, written the way a query's table writes them:
@@ -911,8 +960,21 @@ export function describeChart(chart) {
   return `${shape} · ${ys.join(", ")} by ${x}${series ? `, split by ${series}` : ""}`;
 }
 
-function rowsSentence(shown, total, name, expanded) {
+/*
+  What the footer says about the rows. A Spark DataFrame says where it came
+  from, as Compute.dc.html has it: "A Spark DataFrame, brought back from the
+  cluster: 30 rows. Later cells read it as daily."
+*/
+export function rowsSentence(shown, total, name, expanded, fromSpark = false) {
   const count = (n) => Number(n).toLocaleString("en-US");
+  if (fromSpark) {
+    const lead = "A Spark DataFrame, brought back from the cluster: ";
+    if (total <= shown) {
+      return `${lead}${rowsLabel(total)}. Later cells read it as `;
+    }
+    const part = expanded ? `showing the first ${count(shown)}` : `showing ${count(shown)}`;
+    return `${lead}${part} of ${count(total)} rows. Later cells read all ${count(total)} as `;
+  }
   if (total <= shown) {
     return `${rowsLabel(total)}. Later cells read ${total === 1 ? "it" : "them"} as `;
   }
@@ -996,7 +1058,7 @@ export function CellOutput({
       {!stale && (
         <div className="nb-foot" data-test="CellFoot">
           <span data-test="CellRows">
-            {rowsSentence(shownRows.length, total, cell.name, expanded)}
+            {rowsSentence(shownRows.length, total, cell.name, expanded, !!options.fromSpark)}
             <code>{cell.name}</code>.
           </span>
           {rows.length > PREVIEW_ROWS && (

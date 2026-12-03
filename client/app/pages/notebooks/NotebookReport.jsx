@@ -21,7 +21,11 @@ import { isText, since, clock } from "./cellStatus";
   its menu. The same view is what a public link opens.
 */
 
-const REPORT_ROWS = 5;
+// What a table shows before "Show all", and a chart's height until dragged
+// in Edit: Report.dc.html's four rows, and its legend, 220px of bars and
+// labels.
+const REPORT_ROWS = 4;
+const REPORT_CHART_HEIGHT = 274;
 
 export default function NotebookReport({
   notebook,
@@ -41,7 +45,7 @@ export default function NotebookReport({
     <div className="nb-report" data-test="NotebookReport" ref={exportRef}>
       <div className="nb-report-head">
         <div className="nb-report-title">
-          <div className="nb-report-crumb">
+          <div className="nb-report-crumb" data-test="ReportCrumb">
             <Link href="notebooks">Notebooks</Link>
           </div>
           <h1 data-test="ReportName">{notebook.name}</h1>
@@ -81,7 +85,7 @@ export default function NotebookReport({
       })}
 
       <div className="nb-report-foot" data-test="ReportFoot">
-        <span>
+        <span data-test="ReportFootText">
           {`${cells.length} ${cells.length === 1 ? "cell" : "cells"}, ${outputs.length} shown here. Code and working cells stay in Edit.`}
         </span>
         {onEdit && (
@@ -208,8 +212,12 @@ function ReportOutput({ cell, notebookId, fetchResult, downloadable }) {
   if (showChart) {
     return (
       <section className="nb-fig" aria-label={chart.name || cell.name} data-test="ReportChart">
-        {chart.name && <h3>{chart.name}</h3>}
-        <div className="nb-report-chart" style={{ height: options.chartHeight || 300 }}>
+        {chart.name && <h3 data-test="ReportChartTitle">{chart.name}</h3>}
+        <div
+          className="nb-report-chart"
+          style={{ height: options.chartHeight || REPORT_CHART_HEIGHT }}
+          data-test="ReportChartBody"
+        >
           <Renderer type={chart.type} data={data} options={chart.options} visualizationName={chart.name} />
         </div>
       </section>
@@ -220,13 +228,20 @@ function ReportOutput({ cell, notebookId, fetchResult, downloadable }) {
   const visible = all ? rows : rows.slice(0, REPORT_ROWS);
   return (
     <section className="nb-fig nb-fig-table" aria-label={`${cell.name} table`} data-test="ReportTable">
-      <div className="nb-table">
+      <div className="nb-table" data-test="ReportTableRows">
         <ResultTable columns={data.columns || []} rows={visible} />
       </div>
-      <div className="nb-fig-foot">
-        <span>{`${visible.length.toLocaleString("en-US")} of ${Number(total).toLocaleString("en-US")} rows`}</span>
+      <div className="nb-fig-foot" data-test="ReportTableFoot">
+        <span data-test="ReportTableCount">{`${visible.length.toLocaleString("en-US")} of ${Number(
+          total
+        ).toLocaleString("en-US")} rows`}</span>
         {rows.length > REPORT_ROWS && (
-          <button type="button" className="nb-linkish nb-foot-push" onClick={() => setAll(!all)}>
+          <button
+            type="button"
+            className="nb-linkish nb-foot-push"
+            onClick={() => setAll(!all)}
+            data-test="ReportShowAll"
+          >
             {all ? "Show fewer" : "Show all"}
           </button>
         )}
@@ -235,6 +250,7 @@ function ReportOutput({ cell, notebookId, fetchResult, downloadable }) {
             className={rows.length > REPORT_ROWS ? null : "nb-foot-push"}
             href={Notebook.downloadUrl(notebookId, cell.id)}
             download
+            data-test="ReportDownload"
           >
             Download CSV
           </a>

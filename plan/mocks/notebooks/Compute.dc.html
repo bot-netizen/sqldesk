@@ -30,34 +30,34 @@ body{margin:0}
 <div style="width: 1040px; height: 860px; box-sizing: border-box; padding: 32px; background: #fbfaf9; font-family: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif; color: #34302b; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start">
 
   <div style="display: flex; flex-direction: column; gap: 10px">
-    <button class="btn" type="button" aria-expanded="true" style="align-self: flex-start; border-color: #0a7c93">
+    <button data-test="ComputeChip" class="btn" type="button" aria-expanded="true" style="align-self: flex-start; border-color: #0a7c93">
       <span class="dot" style="background: #1e7a4c" aria-hidden="true"></span>
-      <span style="font-weight: 600">Local Python</span>
-      <span style="color: #6f6b66">Ready · 410 MB</span>
+      <span data-test="ComputeName" style="font-weight: 600">Local Python</span>
+      <span data-test="ComputeState" data-eval="data" style="color: #6f6b66">Ready · 410 MB</span>
     </button>
-    <div role="dialog" aria-label="Compute for this notebook" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; box-shadow: 0 12px 32px rgba(28,27,26,.14); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 4px">
+    <div data-test="ComputePopover" role="dialog" aria-label="Compute for this notebook" style="background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; box-shadow: 0 12px 32px rgba(28,27,26,.14); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 4px">
       <div style="padding: 0 12px 6px; display: flex; flex-direction: column; gap: 3px">
         <span style="font-size: 15px; font-weight: 700; color: #1c1b1a">Compute for this notebook</span>
         <span class="cd">Where Python and Scala cells run. SQL cells run on their data source either way.</span>
       </div>
       <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
         <legend style="position: absolute; width: 1px; height: 1px; overflow: hidden">Compute</legend>
-        <label class="choice" style="background: #e4f4f7">
+        <label data-test="ComputeChoice" class="choice" style="background: #e4f4f7">
           <input type="radio" name="compute" checked="">
           <span style="display: flex; flex-direction: column; gap: 2px"><span class="ct">Local Python</span><span class="cd">On SQLDesk, with pandas and DuckDB. Starts in a few seconds.</span></span>
         </label>
-        <label class="choice">
+        <label data-test="ComputeChoice" class="choice">
           <input type="radio" name="compute">
           <span style="display: flex; flex-direction: column; gap: 2px"><span class="ct">Analytics cluster <span style="font-weight: 400; color: #6f6b66">· Spark 4.0</span></span><span class="cd">A Spark Connect data source. Python gets <code style="font-family: 'JetBrains Mono', monospace">spark</code>; Scala cells work. Starting takes about 40 s.</span></span>
         </label>
-        <label class="choice" style="cursor: default">
+        <label data-test="ComputeChoice" class="choice" style="cursor: default">
           <input type="radio" name="compute" disabled="">
           <span style="display: flex; flex-direction: column; gap: 2px"><span class="ct" style="color: #6f6b66">ETL cluster <span style="font-weight: 400">· Spark 4.0</span></span><span class="cd">Your groups can't use this one. An admin can add you on its data source page.</span></span>
         </label>
       </fieldset>
       <div style="border-top: 1px solid #f1efec; margin-top: 6px; padding: 10px 12px 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
-        <span class="cd" style="flex: 1 1 200px">Running for 12 min. Stops after 30 min with nothing run, and its variables go with it.</span>
-        <button class="btn" type="button">Stop now</button>
+        <span data-test="ComputeFootNote" data-eval="data mask" class="cd" style="flex: 1 1 200px">Running for 12 min. Stops after 30 min with nothing run, and its variables go with it.</span>
+        <button data-test="StopSession" class="btn" type="button">Stop now</button>
       </div>
     </div>
     <p class="cd" style="margin: 4px 2px 0">Switching compute stops the current session. Cells keep their code and their last results.</p>
