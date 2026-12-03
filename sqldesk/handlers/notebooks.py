@@ -803,21 +803,26 @@ class CellResultResource(BaseResource):
         result = get_object_or_404(models.QueryResult.get_by_id_and_org, cell.latest_result_id, self.current_org)
         if result.data_source is not None:
             require_access(result.data_source, self.current_user, view_only)
-        handed_on = _latest_good_run(cell)
-        return {
-            "id": result.id,
-            "data": result.data,
-            "row_count": result.row_count,
-            "runtime": result.runtime,
-            "retrieved_at": result.retrieved_at,
-            # What the cell handed on, which is the number the slice is a
-            # slice *of* -- so the page can say "first 1,000 of 4.2 million"
-            # rather than implying a thousand was the whole answer.
-            "handed_on": handed_on.rows if handed_on else None,
-            # What the cell printed on its way to this result, so a cell can
-            # show its workings and its table at once.
-            "printed": handed_on.printed if handed_on else None,
-        }
+        return serialize_cell_result(cell, result)
+
+
+def serialize_cell_result(cell, result):
+    """A cell's stored slice, as the page draws it -- signed in or on a public link."""
+    handed_on = _latest_good_run(cell)
+    return {
+        "id": result.id,
+        "data": result.data,
+        "row_count": result.row_count,
+        "runtime": result.runtime,
+        "retrieved_at": result.retrieved_at,
+        # What the cell handed on, which is the number the slice is a
+        # slice *of* -- so the page can say "first 1,000 of 4.2 million"
+        # rather than implying a thousand was the whole answer.
+        "handed_on": handed_on.rows if handed_on else None,
+        # What the cell printed on its way to this result, so a cell can
+        # show its workings and its table at once.
+        "printed": handed_on.printed if handed_on else None,
+    }
 
 
 def _latest_good_run(cell):
@@ -1021,26 +1026,7 @@ class PublicNotebookResource(BaseResource):
     """
 
     def get(self, token):
-        # No `require_feature` here, and that is the point: the feature is
-        # granted to *groups*, and somebody arriving on a public link is in
-        # none. The checks that matter are the two below -- the organisation
-        # still allows public links, and this notebook is still published --
-        # plus the install-wide one, because a notebook cannot exist at all
-        # unless notebooks were switched on to make it.
-        if not features.offered(features.USE_NOTEBOOKS):
-            abort(404, message="No such notebook.")
-        if self.current_org.get_setting("disable_public_urls"):
-            abort(400, message="Public URLs are disabled.")
-
-        if not isinstance(self.current_user, models.ApiUser):
-            api_key = get_object_or_404(models.ApiKey.get_by_api_key, token, self.current_org)
-            notebook = api_key.object
-        else:
-            notebook = self.current_user.object
-
-        if notebook is None or notebook.is_archived or notebook.is_draft:
-            abort(404, message="No such notebook.")
-
+        notebook = _shared_notebook(self, token)
         shown = serialize_notebook(notebook, with_cells=True)
         for private in ("compute", "compute_choices", "session"):
             shown.pop(private, None)
@@ -1052,6 +1038,65 @@ class PublicNotebookResource(BaseResource):
             if cell.get("last_run"):
                 cell["last_run"] = dict(cell["last_run"], user=None, error=None)
         return shown
+
+
+def _shared_notebook(resource, token):
+    """
+    The notebook a public link opens, or the 400/404 saying why not.
+
+    No `require_feature` here, and that is the point: the feature is granted
+    to *groups*, and somebody arriving on a public link is in none. The checks
+    that matter are the two below -- the organisation still allows public
+    links, and this notebook is still published -- plus the install-wide one,
+    because a notebook cannot exist at all unless notebooks were switched on
+    to make it.
+    """
+    if not features.offered(features.USE_NOTEBOOKS):
+        abort(404, message="No such notebook.")
+    if resource.current_org.get_setting("disable_public_urls"):
+        abort(400, message="Public URLs are disabled.")
+
+    if not isinstance(resource.current_user, models.ApiUser):
+        api_key = get_object_or_404(models.ApiKey.get_by_api_key, token, resource.current_org)
+        notebook = api_key.object
+    else:
+        notebook = resource.current_user.object
+
+    if not isinstance(notebook, models.Notebook) or notebook.is_archived or notebook.is_draft:
+        abort(404, message="No such notebook.")
+    return notebook
+
+
+#: What a cell's options say when its author left it out of what others see.
+#: The report leaves these out, so a public link must not serve them either.
+LEFT_OUT = ("leaveOutOfReport", "hideOutput")
+
+
+class PublicCellResultResource(BaseResource):
+    """
+    A cell's stored slice, for a reader on a public link.
+
+    `CellResultResource` cannot serve them: its `require_feature` is a group
+    check, and a reader on a link is an `ApiUser` in no group -- so a shared
+    notebook drew its cells and never a single result.
+
+    **No data source check, deliberately.** `CellResultResource` checks the
+    reader's groups against the warehouse the slice came from; a reader on a
+    link has no groups. Whoever shared the notebook chose to publish what its
+    cells last produced, exactly as a public dashboard publishes its widgets'
+    results. What they left out of the report (`leaveOutOfReport`,
+    `hideOutput`) stays out, and no CSV of the whole handoff is offered here:
+    the link shows the slice, nothing more.
+    """
+
+    def get(self, token, cell_id):
+        notebook = _shared_notebook(self, token)
+        cell = _cell(notebook, cell_id)
+        options = cell.options or {}
+        if cell.is_text or any(options.get(one) for one in LEFT_OUT) or not cell.latest_result_id:
+            abort(404, message="This cell has nothing to show here.")
+        result = get_object_or_404(models.QueryResult.get_by_id_and_org, cell.latest_result_id, notebook.org)
+        return serialize_cell_result(cell, result)
 
 
 class NotebookRunResource(BaseResource):

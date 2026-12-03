@@ -1355,6 +1355,121 @@ class TestSharingANotebook(NotebookApiTestCase):
         self.assertEqual(404, answer.status_code)
 
 
+class TestAPublicReaderSeesTheResults(NotebookApiTestCase):
+    """
+    A cell's result on a public link, read by a real reader: an `ApiUser` in
+    no group, so `features.can` is unpatched to False for every request here.
+
+    The signed-in result endpoint has a `require_feature`, which a reader on a
+    link never passes -- so a shared notebook drew every cell and no output.
+    """
+
+    def setUp(self):
+        super().setUp()
+        nobody = mock.patch("sqldesk.features.can", return_value=False)
+        nobody.start()
+        self.addCleanup(nobody.stop)
+
+    def shared(self, **options):
+        notebook = self.a_notebook()
+        notebook.is_draft = False
+        cell = self.a_cell(notebook, name="orders", data_source=self.factory.data_source, ran=True)
+        cell.options = dict(cell.options or {}, **options)
+        cell.latest_result = models.QueryResult.store_result(
+            self.factory.org.id,
+            self.factory.data_source,
+            "hash",
+            "SELECT 1",
+            {"columns": [{"name": "id"}], "rows": [{"id": 7}]},
+            0.25,
+            db.func.now(),
+        )
+        db.session.add(
+            models.NotebookRun(notebook=notebook, cell=cell, state=models.NotebookRun.OK, rows=4200, printed="hi")
+        )
+        token = models.ApiKey.create_for_object(notebook, self.factory.user)
+        db.session.add_all([notebook, cell, token])
+        db.session.commit()
+        return notebook, cell, token.api_key
+
+    def read(self, token, cell):
+        return self.make_request("get", "/api/notebooks/public/{}/cells/{}/result".format(token, cell.id), user=False)
+
+    def test_it_is_served(self):
+        _, cell, token = self.shared()
+
+        answer = self.read(token, cell)
+
+        self.assertEqual(200, answer.status_code)
+        self.assertEqual(
+            {"id", "data", "row_count", "runtime", "retrieved_at", "handed_on", "printed"}, set(answer.json)
+        )
+        self.assertEqual([{"id": 7}], answer.json["data"]["rows"])
+        self.assertEqual(4200, answer.json["handed_on"])
+        self.assertEqual("hi", answer.json["printed"])
+
+    def test_what_its_author_left_out_is_a_404(self):
+        for left_out in ("leaveOutOfReport", "hideOutput"):
+            with self.subTest(option=left_out):
+                _, cell, token = self.shared(**{left_out: True})
+
+                self.assertEqual(404, self.read(token, cell).status_code)
+
+    def test_a_text_cell_or_one_with_no_result_is_a_404(self):
+        notebook, _, token = self.shared()
+        text = models.NotebookCell(notebook=notebook, kind=models.NotebookCell.TEXT, source="## Why", position=1)
+        unrun = self.a_cell(notebook, name="later", position=2)
+        db.session.add(text)
+        db.session.commit()
+
+        self.assertEqual(404, self.read(token, text).status_code)
+        self.assertEqual(404, self.read(token, unrun).status_code)
+
+    def test_a_cell_of_another_notebook_is_a_404(self):
+        _, _, token = self.shared()
+        _, theirs, _ = self.shared()
+
+        self.assertEqual(404, self.read(token, theirs).status_code)
+
+    def test_a_notebook_turned_back_into_a_draft_is_a_404(self):
+        notebook, cell, token = self.shared()
+        notebook.is_draft = True
+        db.session.add(notebook)
+        db.session.commit()
+
+        self.assertEqual(404, self.read(token, cell).status_code)
+
+    def test_an_archived_one_is_a_404(self):
+        notebook, cell, token = self.shared()
+        notebook.is_archived = True
+        db.session.add(notebook)
+        db.session.commit()
+
+        self.assertEqual(404, self.read(token, cell).status_code)
+
+    def test_it_is_not_served_where_public_urls_are_disabled(self):
+        """
+        A reader on the link gets a 404: with public URLs off, the token no
+        longer signs anybody in (`get_user_from_api_key`), and an API call
+        nobody is signed in for is a 404 -- the same as the notebook itself.
+        Somebody signed in who follows the link is told why, with a 400.
+        """
+        _, cell, token = self.shared()
+        self.factory.org.set_setting("disable_public_urls", True)
+        db.session.commit()
+
+        self.assertEqual(404, self.read(token, cell).status_code)
+        signed_in = self.make_request(
+            "get", "/api/notebooks/public/{}/cells/{}/result".format(token, cell.id), user=self.factory.user
+        )
+        self.assertEqual(400, signed_in.status_code)
+
+    def test_an_unknown_token_is_a_404(self):
+        _, cell, _ = self.shared()
+
+        self.assertEqual(404, self.read("not-a-token", cell).status_code)
+
+
 class TestWhatACellCanRead(NotebookApiTestCase):
     """
     How somebody finds out how to get at a particular cell's data.
