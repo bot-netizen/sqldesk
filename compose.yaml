@@ -123,9 +123,9 @@ services:
       context: .
       dockerfile: Dockerfile.executor
       args:
-        # Point this at a Spark Connect server and Python cells get `spark`.
-        # Off by default; see Dockerfile.executor for why the version has to
-        # match the cluster.
+        # Build with the Spark Connect client, so a notebook on a Spark
+        # Connect data source gets `spark`. Off by default; see
+        # Dockerfile.executor for why the version has to match the cluster.
         WITH_SPARK: "${SQLDESK_EXECUTOR_WITH_SPARK:-false}"
         SPARK_VERSION: "${SQLDESK_SPARK_VERSION:-3.5.3}"
         # 3.11 for Spark 3.5, which is the most that Spark supports; the
@@ -134,7 +134,6 @@ services:
     profiles: ["notebooks"]
     environment:
       EXECUTOR_TOKEN: "dev-executor-token"
-      EXECUTOR_SPARK_REMOTE: "${SQLDESK_SPARK_REMOTE:-}"
     mem_limit: 2g
     networks:
       - sqldesk-executor
@@ -154,9 +153,9 @@ networks:
   # cannot authenticate to. In Kubernetes, use a NetworkPolicy with no egress
   # rule and the exception disappears.
   sqldesk-executor:
-    # **This becomes false the moment Spark is configured.** A Connect client
-    # has to reach the cluster, so an executor with SQLDESK_SPARK_REMOTE set
-    # needs a route to it: put this network on the cluster's, or drop
+    # **This becomes false the moment Spark is used.** A Connect client has to
+    # reach the cluster, so an executor serving a notebook on a Spark Connect
+    # data source needs a route to it: put this network on the cluster's, or drop
     # `internal` and rely on the host's firewall. The guarantee then changes
     # from "cannot reach anything" to "cannot reach anything but the cluster",
     # and it is worth writing down that the second one is only as true as

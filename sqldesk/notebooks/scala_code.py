@@ -1,10 +1,11 @@
 """
 What a Scala cell's code and output look like, whoever runs it.
 
-Two things can run a Scala cell: the executor's Scala interpreter, holding a
-Spark Connect session (`scala_connect`), and a cluster's Livy (`livy`). Both
-are a Scala REPL at the far end, so the code that sends a cell its inputs, and
-the reading of what comes back, are the same for both -- and live here.
+One thing runs a Scala cell: the executor's Scala interpreter, holding a
+Spark Connect session on the notebook's cluster (`scala_connect`). Kept apart
+from it because this is the half that needs no executor -- the code that sends
+a cell its inputs, and the reading of what comes back -- and is tested on its
+own.
 """
 
 import json
@@ -16,9 +17,9 @@ SCHEMA_MARK = "<<SQLDESK-SCHEMA>>"
 ROW_MARK = "<<SQLDESK-ROW>>"
 
 #: How a Scala interpreter reports a value it bound, for the last line that is
-#: a DataFrame. Livy's Spark 3 says `top: org.apache.spark.sql.DataFrame =
-#: [k: string]`; Scala 2.13, which the Spark Connect interpreter is, puts
-#: `val` in front.
+#: a DataFrame. Scala 2.13, which the Spark Connect interpreter is, says `val
+#: top: org.apache.spark.sql.DataFrame = [k: string]`; Scala 2.12's REPL left
+#: the `val` off, and both are read.
 BOUND_FRAME = re.compile(
     r"^(?:(?:lazy\s+)?va[lr]\s+)?(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*:\s*"
     r"org\.apache\.spark\.sql\.(?:connect\.|classic\.)?(?:DataFrame|Dataset\[[^\n=]+\])\s*=",

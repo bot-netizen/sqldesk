@@ -298,12 +298,14 @@ notebooks:
     requests: { cpu: 200m, memory: 512Mi }
     limits: { memory: 2Gi }
   spark:
-    # A Spark Connect endpoint, e.g. sc://spark-connect:15002. Empty means
-    # cells get pandas and no cluster.
-    remote: ""
-    # Egress rules for the interpreter, which has none by default. Setting
-    # `remote` without opening a path to it leaves every Spark cell failing to
-    # connect, so these are written together:
+    # Which Spark cluster a notebook runs on is not set here. An admin adds
+    # each cluster as a Spark Connect data source (Settings > Data Sources),
+    # its groups decide who may use it, and each notebook picks one at the top
+    # of the page. The executor connects for that notebook's session only.
+    #
+    # Egress rules for the interpreter, which has none by default. A Spark
+    # Connect data source the interpreter has no path to leaves every cell on
+    # it failing to connect, so open one per cluster:
     #
     #   egress:
     #     - to:
@@ -316,24 +318,15 @@ notebooks:
     #         - { protocol: UDP, port: 53 }
     #         - { protocol: TCP, port: 53 }
     egress: []
-    # Scala cells, on Spark Connect: run the executor from the Scala image --
-    # Dockerfile.executor-scala, built at your Connect server's Spark version,
-    # 4.0 or later -- with `remote` above set, and Scala cells run there. Each
-    # notebook is a JVM of `heap`, counted in maxSessions, so size
-    # resources.limits.memory for maxSessions of them.
+    # Scala cells, on Spark Connect only: run the executor from the Scala
+    # image -- Dockerfile.executor-scala, built at your clusters' Spark
+    # version, 4.0 or later -- and a notebook on a Spark Connect data source
+    # can have Scala cells. Each notebook is a JVM of `heap`, counted in
+    # maxSessions, so size resources.limits.memory for maxSessions of them.
+    # (Livy is gone as of 0.8: `spark.remote` and `spark.livy` are no longer
+    # read. See the CHANGELOG's upgrade note.)
     scala:
       heap: 512m
-    # Scala cells through the cluster's Livy instead, e.g.
-    # http://livy.spark:8998, for a cluster with Livy and no Connect server
-    # (Spark 3, EMR, YARN). Used only when the executor has no Scala. Scala
-    # runs on the cluster, never in SQLDesk's image, and a cell reads what
-    # the cluster can read. Neither set: the Scala option says it needs a
-    # Spark cluster.
-    livy:
-      url: ""
-      # `user:password` for a Livy behind basic auth, from a Secret you made:
-      #   existingSecret: livy-credentials   (key: auth)
-      existingSecret: ""
 
 # Exactly one. Two schedulers would double-schedule everything, so this is
 # not a number to raise.
