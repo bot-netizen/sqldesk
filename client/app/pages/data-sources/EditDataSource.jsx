@@ -22,6 +22,15 @@ import notification from "@/services/notification";
 import UploadedFilesPanel from "./UploadedFilesPanel";
 import { CostCard, GroupsCard, PoolCard, QueuesCard, costSupport, poolIsOn } from "./DataSourceCards";
 import { AtAGlance, RightNow } from "./DataSourceRail";
+import {
+  SPARK_SECTIONS,
+  SPARK_TYPE,
+  SparkConnectionCard,
+  SparkFilesCard,
+  SparkGroupsCard,
+  SparkTestCard,
+  sparkSummary,
+} from "./SparkSource";
 
 import "./edit-data-source.less";
 
@@ -206,12 +215,14 @@ export function DataSourceLayout({
   settings,
   busy,
   savedAt,
+  tested,
   onSettingsChange,
   onSubmit,
   onTest,
   onPause,
   onResume,
   onDelete,
+  onGroupsChanged,
 }) {
   const { pools, reload } = usePoolOverview(dataSource.id);
   // The shared pools a source can join, and the default size: once, on load.
@@ -231,15 +242,19 @@ export function DataSourceLayout({
 
   const fields = useMemo(() => helper.getFields(type, dataSource, [DESCRIPTION_FIELD(dataSource)]), [type, dataSource]);
   const helpTriggerType = `DS_${toUpper(type.type)}`;
-  const sections = [
-    { id: "ds-connection", label: "Connection" },
-    type.type === "duckdb" && { id: "ds-files", label: "Files" },
-    { id: "ds-access", label: "Who can query" },
-    { id: "ds-queues", label: "Queues" },
-    { id: "ds-pool", label: "Query pool", badge: poolIsOn(settings, pool) ? "On" : "Off" },
-    { id: "ds-cost", label: "Cost and usage" },
-    { id: "ds-danger", label: "Delete this source" },
-  ].filter(Boolean);
+  // A cluster is notebook compute: never queried, so no queues, pool or cost.
+  const spark = type.type === SPARK_TYPE;
+  const sections = spark
+    ? SPARK_SECTIONS
+    : [
+        { id: "ds-connection", label: "Connection" },
+        type.type === "duckdb" && { id: "ds-files", label: "Files" },
+        { id: "ds-access", label: "Who can query" },
+        { id: "ds-queues", label: "Queues" },
+        { id: "ds-pool", label: "Query pool", badge: poolIsOn(settings, pool) ? "On" : "Off" },
+        { id: "ds-cost", label: "Cost and usage" },
+        { id: "ds-danger", label: "Delete this source" },
+      ].filter(Boolean);
 
   return (
     <div className="ds-page" data-test="DataSource">
@@ -248,7 +263,7 @@ export function DataSourceLayout({
         <div className="ds-head__title">
           <h1>{dataSource.name}</h1>
           <span className="kit-hint">
-            {type.name}
+            {spark ? sparkSummary(type, dataSource) : type.name}
             {dataSource.paused && (
               <>
                 {" "}
@@ -266,53 +281,66 @@ export function DataSourceLayout({
           <Button onClick={onTest} loading={busy.testing} data-test="TestConnection" title="Tests the saved settings">
             Test connection
           </Button>
-          {dataSource.paused ? (
-            <Button onClick={onResume} loading={busy.pausing} data-test="ResumeDataSource">
-              Resume
-            </Button>
-          ) : (
-            <Button onClick={onPause} loading={busy.pausing} data-test="PauseDataSource">
-              Pause
-            </Button>
-          )}
+          {!spark &&
+            (dataSource.paused ? (
+              <Button onClick={onResume} loading={busy.pausing} data-test="ResumeDataSource">
+                Resume
+              </Button>
+            ) : (
+              <Button onClick={onPause} loading={busy.pausing} data-test="PauseDataSource">
+                Pause
+              </Button>
+            ))}
           <Button type="primary" htmlType="submit" form={FORM_ID} loading={busy.saving} data-test="SaveDataSource">
             Save changes
           </Button>
         </div>
       </header>
 
-      <div className="ds-body">
+      <div className={spark ? "ds-body ds-body--spark" : "ds-body"}>
         <SectionNav sections={sections} />
 
         <div className="ds-main">
-          <Card title="Connection" id="ds-connection" className="ds-connection">
-            <DynamicForm
-              id={FORM_ID}
-              fields={fields}
-              type={type}
-              hideSubmitButton
-              onSubmit={onSubmit}
-              feedbackIcons
-              defaultShowExtraFields={helper.hasFilledExtraField(type, dataSource)}
-            />
-          </Card>
-          {type.type === "duckdb" && (
-            <Card title="Files" id="ds-files">
-              <UploadedFilesPanel dataSourceId={dataSource.id} />
-            </Card>
+          {spark && (
+            <>
+              <SparkConnectionCard formId={FORM_ID} dataSource={dataSource} onSubmit={onSubmit} />
+              {tested && <SparkTestCard result={tested} />}
+              <SparkFilesCard />
+              <SparkGroupsCard dataSource={dataSource} groupNames={groupNames} onChanged={onGroupsChanged} />
+            </>
           )}
-          <GroupsCard dataSource={dataSource} groupNames={groupNames} />
-          <QueuesCard settings={settings} onChange={onSettingsChange} />
-          <PoolCard
-            dataSourceId={dataSource.id}
-            sharing={{ guarantees: shared.guarantees || [], byPool: shared.by_pool || {} }}
-            settings={settings}
-            pool={pool}
-            shared={shared.pools}
-            defaultSlots={shared.default_slots}
-            onChange={onSettingsChange}
-          />
-          <CostCard dataSource={dataSource} settings={settings} onChange={onSettingsChange} />
+          {!spark && (
+            <>
+              <Card title="Connection" id="ds-connection" className="ds-connection">
+                <DynamicForm
+                  id={FORM_ID}
+                  fields={fields}
+                  type={type}
+                  hideSubmitButton
+                  onSubmit={onSubmit}
+                  feedbackIcons
+                  defaultShowExtraFields={helper.hasFilledExtraField(type, dataSource)}
+                />
+              </Card>
+              {type.type === "duckdb" && (
+                <Card title="Files" id="ds-files">
+                  <UploadedFilesPanel dataSourceId={dataSource.id} />
+                </Card>
+              )}
+              <GroupsCard dataSource={dataSource} groupNames={groupNames} />
+              <QueuesCard settings={settings} onChange={onSettingsChange} />
+              <PoolCard
+                dataSourceId={dataSource.id}
+                sharing={{ guarantees: shared.guarantees || [], byPool: shared.by_pool || {} }}
+                settings={settings}
+                pool={pool}
+                shared={shared.pools}
+                defaultSlots={shared.default_slots}
+                onChange={onSettingsChange}
+              />
+              <CostCard dataSource={dataSource} settings={settings} onChange={onSettingsChange} />
+            </>
+          )}
           <Card title="Delete this source" id="ds-danger" className="ds-danger">
             <div className="ds-danger__row">
               <span className="kit-hint">
@@ -325,10 +353,12 @@ export function DataSourceLayout({
           </Card>
         </div>
 
-        <aside className="ds-rail">
-          <RightNow pool={pool} />
-          <AtAGlance dataSource={dataSource} groupNames={groupNames} />
-        </aside>
+        {!spark && (
+          <aside className="ds-rail">
+            <RightNow pool={pool} />
+            <AtAGlance dataSource={dataSource} groupNames={groupNames} />
+          </aside>
+        )}
       </div>
     </div>
   );
@@ -347,9 +377,11 @@ DataSourceLayout.propTypes = {
   onPause: PropTypes.func.isRequired,
   onResume: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
+  tested: PropTypes.object, // eslint-disable-line react/forbid-prop-types
+  onGroupsChanged: PropTypes.func,
 };
 
-DataSourceLayout.defaultProps = { savedAt: null };
+DataSourceLayout.defaultProps = { savedAt: null, tested: null, onGroupsChanged: () => {} };
 
 class EditDataSource extends React.Component {
   static propTypes = {
@@ -369,6 +401,7 @@ class EditDataSource extends React.Component {
     groupNames: {},
     busy: {},
     savedAt: null,
+    tested: null,
   };
 
   componentDidMount() {
@@ -507,7 +540,11 @@ class EditDataSource extends React.Component {
     const { dataSource } = this.state;
     DataSource.test({ id: dataSource.id })
       .then((httpResponse) => {
-        if (httpResponse.ok) {
+        if (dataSource.type === SPARK_TYPE) {
+          // Check by check, on the page: what a cluster that half works
+          // needs to say does not fit in a toast.
+          this.setState({ tested: httpResponse });
+        } else if (httpResponse.ok) {
           notification.success("Success");
         } else {
           notification.error("Connection Test Failed:", httpResponse.message, { duration: 10 });
@@ -525,7 +562,7 @@ class EditDataSource extends React.Component {
   };
 
   render() {
-    const { loading, dataSource, type, settings, groupNames, busy, savedAt } = this.state;
+    const { loading, dataSource, type, settings, groupNames, busy, savedAt, tested } = this.state;
     if (loading) {
       return <LoadingState className="" />;
     }
@@ -537,12 +574,14 @@ class EditDataSource extends React.Component {
         settings={settings}
         busy={busy}
         savedAt={savedAt}
+        tested={tested}
         onSettingsChange={this.changeSettings}
         onSubmit={this.saveDataSource}
         onTest={this.run("testing", this.testConnection)}
         onPause={this.run("pausing", this.pauseDataSource)}
         onResume={this.run("pausing", this.resumeDataSource)}
         onDelete={this.run("deleting", this.deleteDataSource)}
+        onGroupsChanged={(updated) => this.setState({ dataSource: updated })}
       />
     );
   }

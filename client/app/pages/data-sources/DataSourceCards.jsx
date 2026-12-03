@@ -19,7 +19,6 @@ import { Card, Chip, Info, KIND_COLORS, KIND_DESCRIPTIONS, KIND_NAMES, LabelWith
   connection in one go.
 */
 
-
 function Field({ label, help, info, wide, children }) {
   const id = useUniqueId("ds-field");
   return (

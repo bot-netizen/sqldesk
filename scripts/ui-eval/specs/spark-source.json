@@ -1,0 +1,20 @@
+{
+  "name": "A Spark Connect data source's sections (SparkSource)",
+  "mock": "../../../plan/mocks/notebooks/SparkSource.dc.html",
+  "path": "/data_sources/{spark_ds}",
+  "width": 1440,
+  "ready": "[data-test=SparkConnection]",
+  "roots": [
+    {"mock": "[data-test=SparkConnection]", "app": "[data-test=SparkConnection]"},
+    {"mock": "[data-test=SparkTest]", "app": "[data-test=SparkTest]"},
+    {"mock": "[data-test=SparkFiles]", "app": "[data-test=SparkFiles]"},
+    {"mock": "[data-test=SparkGroups]", "app": "[data-test=SparkGroups]"}
+  ],
+  "actions": [
+    {"click": "[data-test=TestConnection]", "wait": 300},
+    {"wait_for": "[data-test=SparkTest]", "timeout": 120000},
+    {"move": [1430, 990], "wait": 300}
+  ],
+  "tolerance": 1,
+  "pixel_threshold": 0.002
+}

@@ -388,3 +388,304 @@
   align-items: center;
   gap: @sp-3;
 }
+
+/*
+  A Spark Connect source's sections (plan/mocks/notebooks/SparkSource.dc.html):
+  no rail -- nothing in it applies to a cluster -- and the cards as that mock
+  draws them.
+*/
+.ds-body--spark {
+  grid-template-columns: 180px minmax(0, 900px);
+
+  @media (max-width: 1199px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kit-card.ds-spark {
+  padding: 18px 20px;
+  gap: 14px;
+
+  .kit-card__title {
+    font-size: 15px;
+    line-height: normal;
+  }
+
+  code {
+    font-family: @font-mono;
+    font-size: inherit;
+    color: inherit;
+    background: none;
+    padding: 0;
+    border-radius: 0;
+  }
+}
+
+.ds-spark__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ds-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  label {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: normal;
+    color: @n-900;
+  }
+
+  input,
+  textarea {
+    height: 36px;
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid @n-400;
+    border-radius: 7px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 14px;
+    line-height: normal;
+    color: @n-900;
+    background: #fff;
+    outline: 0;
+
+    &:focus {
+      border-color: @ac-600;
+      box-shadow: 0 0 0 3px @ac-100;
+    }
+  }
+
+  textarea {
+    height: 76px;
+    padding: 8px 10px;
+    font-family: @font-mono;
+    font-size: 12.5px;
+    resize: vertical;
+  }
+
+  .ds-field__mono {
+    font-family: @font-mono;
+    font-size: 13px;
+  }
+}
+
+.ds-field__aside {
+  font-weight: 400;
+  color: @n-700;
+}
+
+.ds-help {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: @n-700;
+}
+
+.ds-spark__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+label.ds-spark__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: normal;
+  color: @n-800;
+
+  input {
+    width: 16px;
+    height: 16px;
+    margin: 3px 3px 3px 4px;
+    accent-color: @ac-600;
+  }
+}
+
+.ds-spark__more {
+  summary {
+    display: list-item;
+    font-size: 13px;
+    line-height: normal;
+    color: @ac-700;
+    cursor: pointer;
+  }
+
+  .ds-field {
+    margin-top: 10px;
+  }
+}
+
+.kit-card.ds-spark__test {
+  &.is-ok {
+    border-color: #bfdcc9;
+    background: @wash-good;
+
+    .kit-card__title {
+      color: @status-good;
+    }
+  }
+
+  &.is-failed {
+    border-color: #e7c1b8;
+    background: @wash-critical;
+
+    .kit-card__title {
+      color: @status-critical;
+    }
+  }
+}
+
+.ds-spark__checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 20px;
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ds-spark__checked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: normal;
+  color: @status-good;
+
+  svg {
+    flex: none;
+  }
+
+  &.is-failed {
+    color: @status-critical;
+  }
+}
+
+.ds-spark__lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: @n-800;
+}
+
+.ds-spark__stores {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ds-spark__store {
+  border: 1px solid @n-300;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  span {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: normal;
+    color: @n-900;
+  }
+
+  .kit-card.ds-spark & code {
+    font-size: 12px;
+    line-height: normal;
+    color: @n-800;
+  }
+}
+
+.ds-spark__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 36px;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid @n-200;
+  font-size: 13.5px;
+  line-height: normal;
+  color: @n-800;
+
+  select {
+    height: 32px;
+    border: 1px solid @n-400;
+    border-radius: 7px;
+    font: inherit;
+    font-size: 13px;
+    background: #fff;
+    padding: 0 8px;
+    color: #000;
+  }
+
+  &--add {
+    grid-template-columns: minmax(0, 1fr);
+
+    select {
+      max-width: 240px;
+    }
+  }
+}
+
+.ds-spark__remove {
+  height: 32px;
+  width: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid @n-400;
+  border-radius: 7px;
+  background: #fff;
+  gap: 6px;
+  font: inherit;
+  font-size: 13px;
+  line-height: normal;
+  color: @n-900;
+  cursor: pointer;
+
+  &:hover {
+    border-color: @n-500;
+  }
+}
+
+.ds-spark__add {
+  justify-self: stretch;
+  text-align: start;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  line-height: normal;
+  color: @ac-700;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    color: @ac-800;
+  }
+
+  &:disabled {
+    color: @n-600;
+    cursor: default;
+  }
+}
