@@ -49,6 +49,7 @@ function NotebookPage({ notebookId }) {
   const [view, setView] = useState("edit");
   const [current, setCurrent] = useState(null);
   const [insertAt, setInsertAt] = useState(null);
+  const [computeOpen, setComputeOpen] = useState(false);
   const [session, setSession] = useState(null);
   const [stopped, setStopped] = useState(null);
   const [justAdded, setJustAdded] = useState(null);
@@ -390,6 +391,14 @@ function NotebookPage({ notebookId }) {
       label={`Add a cell between ${cells[index - 1].name || "the text"} and ${cells[index].name || "the text"}`}
       compute={compute}
       onAdd={(kind) => addCell(kind, index)}
+      onChangeCompute={
+        canEdit
+          ? () => {
+              setInsertAt(null);
+              setComputeOpen(true);
+            }
+          : null
+      }
     />
   );
 
@@ -437,6 +446,8 @@ function NotebookPage({ notebookId }) {
               onPublish={publish}
               onCompute={chooseCompute}
               onStopSession={stopSession}
+              computeOpen={computeOpen}
+              onComputeOpen={setComputeOpen}
               onHelp={() => NotebookHelpDialog.showModal({})}
               onDelete={remove}
               getExportTarget={() => cellsRef.current}

@@ -38,28 +38,28 @@ body{margin:0}
     <span style="flex: 1; height: 1px; background: #0a7c93; opacity: .45"></span>
   </div>
 
-  <div role="menu" aria-label="Add a cell between orders and by_region" style="align-self: center; width: 520px; background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; box-shadow: 0 12px 32px rgba(28,27,26,.14); padding: 8px; display: flex; flex-direction: column; gap: 2px">
-    <button class="opt" role="menuitem" type="button" style="background: #f1efec">
-      <span class="badge">SQL</span>
-      <span style="display: flex; flex-direction: column; gap: 2px"><span class="t">SQL</span><span class="d">Query a data source, or the cells above it. Runs on SQLDesk; needs no compute.</span></span>
-      <span class="key">Q</span>
+  <div data-test="AddCellMenu" role="menu" aria-label="Add a cell between orders and by_region" style="align-self: center; width: 520px; background: #fff; border: 1px solid #e8e5e1; border-radius: 12px; box-shadow: 0 12px 32px rgba(28,27,26,.14); padding: 8px; display: flex; flex-direction: column; gap: 2px">
+    <button data-test="AddCellOption-sql" class="opt" role="menuitem" type="button" style="background: #f1efec">
+      <span data-test="AddCellBadge" class="badge">SQL</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span data-test="AddCellTitle" class="t">SQL</span><span data-test="AddCellDesc" class="d">Query a data source, or the cells above it. Runs on SQLDesk; needs no compute.</span></span>
+      <span data-test="AddCellKey" class="key">Q</span>
     </button>
-    <button class="opt" role="menuitem" type="button">
-      <span class="badge">PY</span>
-      <span style="display: flex; flex-direction: column; gap: 2px"><span class="t">Python</span><span class="d">Runs in this notebook's compute. Cells above are DataFrames by name.</span></span>
-      <span class="key">P</span>
+    <button data-test="AddCellOption-python" class="opt" role="menuitem" type="button">
+      <span data-test="AddCellBadge" class="badge">PY</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span data-test="AddCellTitle" class="t">Python</span><span data-test="AddCellDesc" class="d">Runs in this notebook's compute. Cells above are DataFrames by name.</span></span>
+      <span data-test="AddCellKey" class="key">P</span>
     </button>
-    <button class="opt" role="menuitem" type="button" aria-disabled="true" style="cursor: default">
-      <span class="badge" style="background: #f1efec; color: #8a857e">SC</span>
-      <span style="display: flex; flex-direction: column; gap: 2px"><span class="t" style="color: #6f6b66">Scala</span><span class="d">Needs a Spark cluster. This notebook uses Local Python. <a href="#" style="color: #086476">Change compute</a></span></span>
-      <span class="key" style="color: #8a857e">S</span>
+    <button data-test="AddCellOption-scala" class="opt" role="menuitem" type="button" aria-disabled="true" style="cursor: default">
+      <span data-test="AddCellBadge" class="badge" style="background: #f1efec; color: #8a857e">SC</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span data-test="AddCellTitle" class="t" style="color: #6f6b66">Scala</span><span data-test="AddCellDesc" class="d">Needs a Spark cluster. This notebook uses Local Python. <a data-test="ChangeCompute" href="#" style="color: #086476; text-decoration: none">Change compute</a></span></span>
+      <span data-test="AddCellKey" class="key" style="color: #8a857e">S</span>
     </button>
-    <button class="opt" role="menuitem" type="button">
-      <span class="badge">T</span>
-      <span style="display: flex; flex-direction: column; gap: 2px"><span class="t">Text</span><span class="d">Headings, notes and links. Shows in the report.</span></span>
-      <span class="key">T</span>
+    <button data-test="AddCellOption-text" class="opt" role="menuitem" type="button">
+      <span data-test="AddCellBadge" class="badge">T</span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span data-test="AddCellTitle" class="t">Text</span><span data-test="AddCellDesc" class="d">Headings, notes and links. Shows in the report.</span></span>
+      <span data-test="AddCellKey" class="key">T</span>
     </button>
-    <div style="border-top: 1px solid #f1efec; margin: 6px 4px 0; padding: 8px 8px 4px; font-size: 12px; color: #6f6b66; display: flex; gap: 14px; flex-wrap: wrap">
+    <div data-test="AddCellHint" style="border-top: 1px solid #f1efec; margin: 6px 4px 0; padding: 8px 8px 4px; font-size: 12px; color: #6f6b66; display: flex; gap: 14px; flex-wrap: wrap">
       <span>With a cell selected: <span class="key">A</span> adds above, <span class="key">B</span> below, then the letter.</span>
     </div>
   </div>

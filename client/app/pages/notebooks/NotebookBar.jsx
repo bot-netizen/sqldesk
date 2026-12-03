@@ -37,6 +37,8 @@ export default function NotebookBar({
   onPublish,
   onCompute,
   onStopSession,
+  computeOpen,
+  onComputeOpen,
   onHelp,
   onDelete,
   getExportTarget,
@@ -98,6 +100,8 @@ export default function NotebookBar({
             canEdit={canEdit}
             onCompute={onCompute}
             onStopSession={onStopSession}
+            open={computeOpen}
+            onOpen={onComputeOpen}
           />
           <ViewToggle view={view} onView={onView} />
           {canEdit && (
@@ -164,13 +168,15 @@ NotebookBar.propTypes = {
   onPublish: PropTypes.func.isRequired,
   onCompute: PropTypes.func.isRequired,
   onStopSession: PropTypes.func.isRequired,
+  computeOpen: PropTypes.bool,
+  onComputeOpen: PropTypes.func,
   onHelp: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
   getExportTarget: PropTypes.func.isRequired,
   onShared: PropTypes.func.isRequired,
 };
 
-NotebookBar.defaultProps = { session: null, running: null };
+NotebookBar.defaultProps = { session: null, running: null, computeOpen: false, onComputeOpen: null };
 
 /* Edit and Report: the same notebook, written or read. */
 export function ViewToggle({ view, onView }) {
@@ -318,8 +324,12 @@ function SessionDot({ dot }) {
 
 SessionDot.propTypes = { dot: PropTypes.string.isRequired };
 
-export function ComputeChip({ notebook, session, canEdit, onCompute, onStopSession }) {
-  const [open, setOpen] = useState(false);
+export function ComputeChip({ notebook, session, canEdit, onCompute, onStopSession, open: shown, onOpen }) {
+  // Held by the page when it is given (the add menu's "Change compute"
+  // opens it from elsewhere), by the chip when not.
+  const [own, setOwn] = useState(false);
+  const open = onOpen ? !!shown : own;
+  const setOpen = onOpen || setOwn;
   const compute = computeOf(notebook);
   const current = sessionOf(notebook, session);
   const said = describeSession(compute, current);
@@ -380,9 +390,11 @@ ComputeChip.propTypes = {
   canEdit: PropTypes.bool,
   onCompute: PropTypes.func.isRequired,
   onStopSession: PropTypes.func.isRequired,
+  open: PropTypes.bool,
+  onOpen: PropTypes.func,
 };
 
-ComputeChip.defaultProps = { session: null, canEdit: false };
+ComputeChip.defaultProps = { session: null, canEdit: false, open: false, onOpen: null };
 
 function choiceNote(choice) {
   if (!choice.usable) {

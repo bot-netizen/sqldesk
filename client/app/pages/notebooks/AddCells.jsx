@@ -48,16 +48,20 @@ function describeKind(kind, compute, onChangeCompute) {
       <>
         {`Needs a Spark cluster. This notebook uses ${(compute && compute.name) || "Local Python"}. `}
         {onChangeCompute && (
-          <button
-            type="button"
+          // A link, not a button: inside the sentence it wraps with the
+          // words around it, where a button moves whole to the next line.
+          <a
+            href="#compute"
             className="nb-linkish"
             onClick={(e) => {
+              e.preventDefault();
               e.stopPropagation();
               onChangeCompute();
             }}
+            data-test="ChangeCompute"
           >
             Change compute
-          </button>
+          </a>
         )}
       </>
     );
@@ -115,16 +119,24 @@ export function AddMenu({ compute, label, onAdd, onClose, onChangeCompute }) {
             onClick={() => pick(one.kind)}
             data-test={`AddCellOption-${one.kind}`}
           >
-            <span className="nb-add-badge">{one.badge}</span>
-            <span className="nb-add-text">
-              <span className="nb-add-title">{one.title}</span>
-              <span className="nb-add-desc">{describeKind(one.kind, compute, onChangeCompute)}</span>
+            <span className="nb-add-badge" data-test="AddCellBadge">
+              {one.badge}
             </span>
-            <span className="nb-key">{one.key.toUpperCase()}</span>
+            <span className="nb-add-text">
+              <span className="nb-add-title" data-test="AddCellTitle">
+                {one.title}
+              </span>
+              <span className="nb-add-desc" data-test="AddCellDesc">
+                {describeKind(one.kind, compute, onChangeCompute)}
+              </span>
+            </span>
+            <span className="nb-key" data-test="AddCellKey">
+              {one.key.toUpperCase()}
+            </span>
           </button>
         );
       })}
-      <div className="nb-add-hint">
+      <div className="nb-add-hint" data-test="AddCellHint">
         <span>
           With a cell selected: <span className="nb-key">A</span> adds above, <span className="nb-key">B</span> below,
           then the letter.

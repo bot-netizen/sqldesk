@@ -1420,8 +1420,11 @@ table.nb-res {
 }
 
 .nb-add-menu {
+  // 520 inside the padding and border, as the mock draws it: at 520 overall
+  // the Python line wraps.
+  box-sizing: content-box;
   width: 520px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - 50px);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 12px;

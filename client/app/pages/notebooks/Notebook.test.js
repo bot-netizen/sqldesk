@@ -167,6 +167,24 @@ describe("adding a cell", () => {
     expect(page.find('[data-test="InsertCell"]').hostNodes()).toHaveLength(2);
   });
 
+  it("sends somebody who wants Scala on Local Python to the compute chip", async () => {
+    const page = await open();
+
+    await act(async () => {
+      page.find('button[data-test="InsertCellButton"]').at(0).simulate("click");
+    });
+    page.update();
+    expect(page.find('[data-test="AddCellMenu"]').hostNodes()).toHaveLength(1);
+
+    await act(async () => {
+      page.find('a[data-test="ChangeCompute"]').simulate("click");
+    });
+    page.update();
+
+    expect(page.find('button[data-test="ComputeChip"]').prop("aria-expanded")).toBe(true);
+    expect(page.find('[data-test="ComputePopover"]').hostNodes()).toHaveLength(1);
+  });
+
   it("offers a reader no way to add one", async () => {
     const page = await open(fixture({ can_edit: false }));
 
