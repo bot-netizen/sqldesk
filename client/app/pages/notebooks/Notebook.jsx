@@ -216,8 +216,15 @@ function NotebookPage({ notebookId }) {
     const ordered = sortBy(found.cells, "position").filter((cell) => !isText(cell));
     const at = ordered.findIndex((cell) => cellState(cell) === FAILED);
     setStopped(at >= 0 ? { cell: ordered[at].id, below: ordered.length - at - 1 } : null);
+    return at >= 0;
   }, []);
 
+  /*
+    A cell that failed says so itself -- its error, the line, and where Run
+    all stopped -- so a toast repeating it said it twice, and with the
+    whole traceback it covered the cell that was saying it. A toast only
+    when no cell shows what went wrong: the job itself was lost, or refused.
+  */
   const runAll = useCallback(() => {
     setRunning("all");
     setStopped(null);
@@ -226,11 +233,14 @@ function NotebookPage({ notebookId }) {
       .then(() => load())
       .catch((reason) => {
         const message = reason && reason.message ? reason.message : String(reason || "The notebook did not finish.");
-        notification.error(message);
-        return Notebook.get(notebookId).then((found) => {
-          setNotebook(found);
-          markStopped(found);
-        });
+        return Notebook.get(notebookId)
+          .then((found) => {
+            setNotebook(found);
+            if (!markStopped(found)) {
+              notification.error(message);
+            }
+          })
+          .catch(() => notification.error(message));
       })
       .finally(() => {
         setRunning(null);
@@ -260,10 +270,21 @@ function NotebookPage({ notebookId }) {
             ),
           Promise.resolve()
         )
-        .catch((reason) => notification.error((reason && reason.message) || "A cell failed."))
+        .then(
+          () => load(),
+          (reason) =>
+            Notebook.get(notebookId)
+              .then((found) => {
+                setNotebook(found);
+                if (!found.cells.some((cell) => !isText(cell) && cellState(cell) === FAILED)) {
+                  notification.error((reason && reason.message) || "A cell failed.");
+                }
+              })
+              .catch(() => notification.error((reason && reason.message) || "A cell failed."))
+        )
         .finally(() => {
           setRunning(null);
-          load().then(loadHandoffs);
+          loadHandoffs();
         });
     },
     [cells, notebookId, load, loadHandoffs]

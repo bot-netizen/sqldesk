@@ -212,7 +212,11 @@ COLLECT = """
         mask: flag(el.parentElement, root, 'mask'),
         maskSelf: has(el, 'mask'),
         nopos: flag(el, root, 'nopos'),
-        texts: leaf && flag(el, root, 'data') ? textNodes(el).map((t) => t.nodeValue) : null,
+        // As the mock shows them: where its white-space collapses, a run of
+        // spaces is one, so an app that keeps spaces (pre-wrap) gets one too.
+        texts: leaf && flag(el, root, 'data') ? textNodes(el).map((t) =>
+          /^(normal|nowrap)$/.test(getComputedStyle(t.parentElement).whiteSpace)
+            ? t.nodeValue.replace(/[ \\t\\n\\r\\f]+/g, ' ') : t.nodeValue) : null,
         // How the words a leaf holds in unmarked children are set: those are
         // what shows, not the leaf's own (unseen) type.
         inner: leaf && !ownText ? textNodes(el).map((t) => {

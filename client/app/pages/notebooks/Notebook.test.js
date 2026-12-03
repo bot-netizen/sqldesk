@@ -215,6 +215,42 @@ describe("the header's actions", () => {
     expect(Notebook.runCell).not.toHaveBeenCalled();
   });
 
+  it("leaves a failure to the cell that failed, with no toast covering it", async () => {
+    const page = await open();
+    const { fetchDataFromJob } = require("@/services/query-result");
+    const notification = require("@/services/notification");
+    const failed = fixture();
+    failed.cells[2] = {
+      ...failed.cells[2],
+      last_run_at: ago(0),
+      last_run: {
+        state: "failed",
+        error: "Traceback (most recent call last):\n  File \"<cell>\", line 2\nKeyError: 'regoin'",
+      },
+    };
+    fetchDataFromJob.mockRejectedValueOnce(new Error("by_region failed: Traceback (most recent call last): ..."));
+    Notebook.get.mockResolvedValue(failed);
+
+    await act(async () => {
+      page.find('button[data-test="RunAll"]').simulate("click");
+    });
+
+    expect(notification.error).not.toHaveBeenCalled();
+  });
+
+  it("says so when the run was lost and no cell shows why", async () => {
+    const page = await open();
+    const { fetchDataFromJob } = require("@/services/query-result");
+    const notification = require("@/services/notification");
+    fetchDataFromJob.mockRejectedValueOnce(new Error("The job was lost."));
+
+    await act(async () => {
+      page.find('button[data-test="RunAll"]').simulate("click");
+    });
+
+    expect(notification.error).toHaveBeenCalledWith("The job was lost.");
+  });
+
   it("renames the notebook by clicking its name", async () => {
     const page = await open();
 
