@@ -1,9 +1,18 @@
 # Where the project is
 
-Last true on **2026-11-28**. Update this in the same commit as whatever
+Last true on **2026-12-03**. Update this in the same commit as whatever
 changed it.
 
-## In flight (not released): after 0.8.7, on release/0.8
+## In flight: 0.8.8-rc.1 "Compute", on release/0.8
+
+Cut 2026-12-03 on Iqbal's go-ahead, from the build on 5090. Since the list
+below was written: the notebook page was redesigned to its mocks
+(`plan/0.8-notebook-redesign.md`, every artboard checked by
+`scripts/ui-eval`), a Spark cluster is a Spark Connect data source with its
+own page, and **Livy is gone** -- `notebooks.spark.remote` and
+`notebooks.spark.livy` are no longer read. The executor image is still not
+built by CI: the chart's `ghcr.io/bot-netizen/sqldesk-executor` has never
+been published, and the guide tells an administrator to build it.
 
 Started 2026-11-28 from the 0.8 plan's leftovers (Cube stays deferred, by
 Iqbal's choice). Built and committed; verified against a real Trino on a test
@@ -35,8 +44,6 @@ instance in minikube namespace `claude`:
   cell sent and aggregated, map lambdas, compile errors, stop that cancels
   and keeps the session, lost-session recovery. 5090 runs it (spark-connect
   deployment in `default`, notebook 5).
-- **Scala through Livy** stays as the fallback for clusters without Connect:
-  unit-tested against a stand-in Livy only.
 - The executor image is not built by CI; the Scala one would need a workflow
   job (or a documented manual build) before release.
 - Bar tooltip bolding the series above the hovered one (bug-164).

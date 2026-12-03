@@ -1,11 +1,10 @@
 # Changelog
 
-## Unreleased (next 0.8 release)
+## 0.8.8-rc.1
 
-Built on `release/0.8` after 0.8.7 and not yet released or tagged. What a
-query costs, before it runs and after: the engine's own estimate when an
-administrator offers it, and what the engine says the query used, priced
-where an administrator set a price. Notebooks choose their compute, a
+Compute. What a query costs, before it runs and after: the engine's own
+estimate when an administrator offers it, and what the engine says the
+query used, priced where an administrator set a price. Notebooks choose their compute, a
 Spark cluster being a Spark Connect data source; Scala cells run there.
 Query pools set up in the app and shown live. One migration, for text cells
 in notebooks.
