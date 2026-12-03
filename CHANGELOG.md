@@ -4,10 +4,10 @@
 
 Compute. What a query costs, before it runs and after: the engine's own
 estimate when an administrator offers it, and what the engine says the
-query used, priced where an administrator set a price. Notebooks choose their compute, a
-Spark cluster being a Spark Connect data source; Scala cells run there.
-Query pools set up in the app and shown live. One migration, for text cells
-in notebooks.
+query used, priced where an administrator set a price. Notebooks choose
+their compute, a Spark cluster being a Spark Connect data source; Scala
+cells run there. Query pools set up in the app and shown live. One
+migration, for text cells in notebooks.
 
 **Upgrading with Spark.** `notebooks.spark.remote` (`EXECUTOR_SPARK_REMOTE`)
 is no longer read: a cluster is a data source now, not a setting of the
@@ -294,7 +294,9 @@ is unchanged. Python cells that never used `spark` need nothing.
 
 ### Upgrading
 
-- No database migrations.
+- **One database migration**, `8d2c4e6a1b93`: each notebook cell's title
+  becomes a `### Title` text cell above it, and the title itself is kept.
+  The chart's migration Job runs it; on Compose, run `manage db upgrade`.
 - **Check for pools set to 0 before upgrading.** A data source whose *Query
   slots* is `0`, or a `SQLDESK_QUERY_POOLS` entry of `name=0`, used to mean
   unlimited and now stops that source. Clear the field, or remove the entry,
