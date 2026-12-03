@@ -46,7 +46,7 @@ charge you for them.
 - **Permissions** — groups, per-data-source access, view-only roles, shareable public links
 - **Notebooks** (beta) — chains of SQL, Python and Scala cells, named rather than numbered, over the same data
   sources, permissions and scheduler; a Python cell computes on the cells above it and never holds a credential,
-  and a Scala cell runs on your Spark cluster through Spark Connect or Livy
+  and a notebook's Python or Scala runs on a Spark cluster through Spark Connect, chosen per notebook
 - **Query cost** — the engine's own estimate before a run, where an administrator offers it, and what the run
   used afterwards (CPU and data read on Trino, bytes scanned on BigQuery), priced at rates you set; query pools
   cap and weigh what each warehouse is given

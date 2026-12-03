@@ -139,3 +139,41 @@ browser in its own Deployment, and tells the worker where it is. It is off by
 default because it is a browser: several hundred megabytes for one feature.
 An alert's edit page then has an "Attach" row for the dashboards and queries
 to include.
+
+## Notebooks
+
+```bash
+helm upgrade sqldesk ./charts/sqldesk --reuse-values --set notebooks.enabled=true
+```
+
+Runs the executor, where Python and Scala cells run (SQL cells need none of
+it). With `networkPolicy.enabled=true` it gets no egress at all.
+
+**A Spark cluster is not a value here.** An administrator adds each cluster
+as a Spark Connect data source in the app, its groups decide who may run code
+on it, and each notebook chooses its compute. The chart's part is the path:
+one `notebooks.spark.egress` rule per cluster.
+
+```yaml
+notebooks:
+  enabled: true
+  spark:
+    egress:
+      - to:
+          - namespaceSelector: {}
+            podSelector:
+              matchLabels: { app: spark-connect }
+        ports:
+          - { protocol: TCP, port: 15002 }
+      - ports:   # DNS, because a Connect address is a name
+          - { protocol: UDP, port: 53 }
+          - { protocol: TCP, port: 53 }
+```
+
+For Scala cells, set `notebooks.image` to an executor built from
+`Dockerfile.executor-scala` at your clusters' Spark version (4.0 or later).
+
+**Upgrading from a release that set `notebooks.spark.remote` or
+`notebooks.spark.livy`:** neither is read any more. Add a Spark Connect data
+source with the old `sc://` address, give its groups full access, and choose
+it as the compute of the notebooks that used Spark.

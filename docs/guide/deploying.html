@@ -365,18 +365,22 @@ open. It is the rare case where the safe configuration is also the complete one.
 <p>The memory limit is the real per-session ceiling &mdash; an address-space rlimit small enough to be
 useful stops pandas and DuckDB loading at all &mdash; so size it as
 <code>notebooks.maxSessions</code> &times; what one notebook should be allowed.</p>
-<p>For Spark, set <code>notebooks.spark.remote</code> <em>and</em>
-<code>notebooks.spark.egress</code> together: the first without the second leaves every Spark cell
-unable to connect, and the guarantee changes from &ldquo;cannot reach anything&rdquo; to &ldquo;cannot
-reach anything but the cluster&rdquo;. <a href="notebooks.html#spark">The notebooks page</a> has the
-rest.</p>
+<p><strong>A Spark cluster is not a chart value.</strong> An administrator adds each one as a
+<em>Spark Connect</em> data source, in the app; its groups decide who may run code on it, and each
+notebook chooses its compute at the top of the page. What the chart needs is a path to each cluster:
+<code>notebooks.spark.egress</code>. Without one, every cell on that cluster fails to connect &mdash; and
+with one, the guarantee changes from &ldquo;cannot reach anything&rdquo; to &ldquo;cannot reach anything
+but the cluster&rdquo;. <a href="notebooks.html#spark">The notebooks page</a> has the rest.</p>
 <p>For <strong>Scala cells</strong>, run the interpreter from an image built with
-<code>Dockerfile.executor-scala</code> at your Spark Connect server&rsquo;s version. Set
-<code>notebooks.image</code> to it and <code>notebooks.spark.remote</code> to the server, with the same
-egress rule. Each notebook with a Scala session is a JVM of <code>notebooks.spark.scala.heap</code>
-(512m) inside that pod, counted in <code>notebooks.maxSessions</code>, so raise the memory limit to match.
-A cluster with Livy and no Connect server is <code>notebooks.spark.livy.url</code> instead, and needs no
-executor at all. <a href="notebooks.html#scala-cells">The notebooks page</a> has both.</p>
+<code>Dockerfile.executor-scala</code> at your clusters&rsquo; Spark version (4.0 or later), and set
+<code>notebooks.image</code> to it. Each notebook with a Scala session is a JVM of
+<code>notebooks.spark.scala.heap</code> (512m) inside that pod, counted in
+<code>notebooks.maxSessions</code>, so raise the memory limit to match. Scala runs only on a Spark
+Connect cluster. <a href="notebooks.html#scala-cells">The notebooks page</a> has more.</p>
+<p>Upgrading a release that set <code>notebooks.spark.remote</code> or <code>notebooks.spark.livy</code>:
+neither is read any more. Add a Spark Connect data source with the old <code>sc://</code> address and
+choose it as the compute of the notebooks that used it. The
+<a href="https://github.com/bot-netizen/sqldesk/blob/main/CHANGELOG.md">CHANGELOG</a> has the note.</p>
 
 <p>The renderer is a separate optional container (<code>rendering.enabled=true</code> in the chart, or the
 commented-out service in <code>compose.prod.yaml</code>). It reaches the application by the internal
