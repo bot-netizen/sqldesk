@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import PropTypes from "prop-types";
 import Modal from "antd/lib/modal";
+import Button from "antd/lib/button";
 import Select from "antd/lib/select";
 import Input from "antd/lib/input";
 import { filter, map, pick, sortBy } from "lodash";
@@ -76,8 +77,20 @@ function CellVisualizationDialog({ dialog, cell, data }) {
       {...dialog.props}
       wrapClassName="ant-modal-fullscreen"
       title={`Chart for ${cell.name}`}
-      okText="Save"
-      onOk={() => dialog.close({ type, name, options })}
+      // Closing with null takes the chart off the cell, back to its table.
+      footer={[
+        !isNew && (
+          <Button key="remove" danger className="pull-left" onClick={() => dialog.close(null)} data-test="RemoveChart">
+            Remove the chart
+          </Button>
+        ),
+        <Button key="cancel" onClick={dialog.dismiss}>
+          Cancel
+        </Button>,
+        <Button key="save" type="primary" onClick={() => dialog.close({ type, name, options })}>
+          Save
+        </Button>,
+      ]}
       onCancel={dialog.dismiss}
       wrapProps={{ "data-test": "CellVisualizationDialog" }}
     >

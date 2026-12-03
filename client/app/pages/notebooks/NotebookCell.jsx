@@ -19,7 +19,7 @@ import notification from "@/services/notification";
 import CellVisualizationDialog from "./CellVisualizationDialog";
 import CellFigure from "./CellFigure";
 import popupInPage from "./popup";
-import { CellsIcon, ChevronDownIcon, ChevronRightIcon, DatabaseIcon, DotsIcon, PlayIcon, StopIcon } from "./icons";
+import { CellsIcon, ChevronDownIcon, ChevronRightIcon, DatabaseIcon, DotsIcon, PlayIcon } from "./icons";
 import {
   cellMeta,
   cellNotice,
@@ -69,6 +69,10 @@ const ACE_OPTIONS = {
 };
 
 export const PREVIEW_ROWS = 5;
+// A chart's height until somebody drags it: Main.dc.html's, legend to labels.
+export const CHART_HEIGHT = 244;
+// What an out-of-date cell keeps showing, dimmed under its notice.
+export const STALE_ROWS = 3;
 
 export default function NotebookCell({
   cell,
@@ -195,7 +199,13 @@ export default function NotebookCell({
       return;
     }
     CellVisualizationDialog.showModal({ cell, data }).onClose((visualization) =>
-      save({ options: { ...(cell.options || {}), visualization, view: "chart" } })
+      // Removing the chart is in its dialog, beside Save: the cell menu is
+      // the one CellStates.dc.html draws, and has no chart in it.
+      save({
+        options: visualization
+          ? { ...(cell.options || {}), visualization, view: "chart" }
+          : { ...(cell.options || {}), visualization: null, view: "table" },
+      })
     );
   }, [cell, result, save]);
 
@@ -220,6 +230,7 @@ export default function NotebookCell({
   const hideOutput = !!options.hideOutput;
   const left = !!options.leaveOutOfReport;
   const notice = cellNotice(cell, shownState, cells);
+  const isRunning = shownState === RUNNING;
   const missing = cell.missing_inputs || [];
 
   const menu = (
@@ -240,16 +251,6 @@ export default function NotebookCell({
             <span className="nb-check" />
             Download CSV
           </a>
-        </Menu.Item>
-      )}
-      {options.visualization && (
-        <Menu.Item
-          key="chart"
-          onClick={() => setOption({ visualization: null, view: "table" })}
-          data-test="RemoveChart"
-        >
-          <span className="nb-check" />
-          Remove the chart
         </Menu.Item>
       )}
       <Menu.Item key="up" disabled={isFirst} onClick={() => onMove(cell, -1)} data-test="MoveUp">
@@ -280,38 +281,34 @@ export default function NotebookCell({
       onFocus={() => current !== cell.id && onSelect(cell.id)}
     >
       {shownState === RUNNING && <div className="nb-cell-progress" role="presentation" data-test="CellProgress" />}
-      <div className="nb-cell-head" data-test="CellHead">
-        {shownState === RUNNING ? (
-          <button
-            type="button"
-            className="nb-btn nb-btn-quiet nb-icon-btn nb-run"
-            onClick={stop}
-            aria-label={`Stop ${cell.name}`}
-            data-test="StopCell"
-          >
-            <StopIcon />
-          </button>
-        ) : (
-          canEdit && (
-            <Tooltip title={blocked ? cell.cannot_run : null}>
-              <button
-                type="button"
-                className="nb-btn nb-btn-quiet nb-icon-btn nb-run"
-                onClick={run}
-                disabled={!!blocked || !!running}
-                aria-label={`Run ${cell.name}`}
-                data-test="RunCell"
-              >
-                <PlayIcon />
-              </button>
-            </Tooltip>
-          )
+      {/*
+        While it runs the head is what CellStates.dc.html draws: the name, what
+        it is running on and for how long, and Stop. Run, the source and the
+        menu come back when it finishes; none of them can act on a cell that
+        is running.
+      */}
+      <div className={cx("nb-cell-head", { "is-running": isRunning })} data-test="CellHead">
+        {!isRunning && canEdit && (
+          <Tooltip title={blocked ? cell.cannot_run : null}>
+            <button
+              type="button"
+              className="nb-btn nb-btn-quiet nb-icon-btn nb-run"
+              onClick={run}
+              disabled={!!blocked || !!running}
+              aria-label={`Run ${cell.name}`}
+              data-test="RunCell"
+            >
+              <PlayIcon />
+            </button>
+          </Tooltip>
         )}
         <CellHandle cell={cell} canEdit={canEdit} onRename={(name) => save({ name })} />
         <span className="nb-kind" data-test="CellKind">
           {kindLabel(cell, compute)}
         </span>
-        {cell.kind === "sql" && <CellSource cell={cell} dataSources={dataSources} canEdit={canEdit} onChange={save} />}
+        {cell.kind === "sql" && !isRunning && (
+          <CellSource cell={cell} dataSources={dataSources} canEdit={canEdit} onChange={save} />
+        )}
         {hideCode && (
           <span className="nb-pill" data-test="CellPill">
             code hidden
@@ -328,7 +325,12 @@ export default function NotebookCell({
           </span>
         )}
         <CellMeta cell={cell} state={shownState} startedAt={startedAt} dataSources={dataSources} compute={compute} />
-        {canEdit && (
+        {isRunning && (
+          <button type="button" className="nb-btn nb-btn-small nb-stop" onClick={stop} data-test="StopCell">
+            Stop
+          </button>
+        )}
+        {canEdit && !isRunning && (
           <Dropdown overlay={menu} trigger={["click"]} placement="bottomRight" getPopupContainer={popupInPage}>
             <button
               type="button"
@@ -342,7 +344,12 @@ export default function NotebookCell({
         )}
       </div>
 
-      {!hideCode && (
+      {!hideCode && isRunning && (
+        <pre className="nb-code-line" data-test="CellCode">
+          {codeLine(source)}
+        </pre>
+      )}
+      {!hideCode && !isRunning && (
         <div className="nb-code" data-test="CellCode">
           {/*
             Completing against the cells above rather than a schema: type in
@@ -473,6 +480,29 @@ function prepareEditor(editor) {
   // The padding is the box around the editor's, as in the mock.
   editor.renderer.setPadding(0);
   editor.renderer.setScrollMargin(0, 0, 0, 0);
+}
+
+/*
+  A running cell's code, on one line: enough to say which query this is
+  while it runs, as CellStates.dc.html draws it. Whole lines, as many as fit
+  in about a line's width, then "..." if any were left out.
+*/
+export function codeLine(source) {
+  const lines = String(source || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const shown = [];
+  let length = 0;
+  lines.some((line) => {
+    if (shown.length && length + line.length + 1 > 90) {
+      return true;
+    }
+    shown.push(line);
+    length += line.length + 1;
+    return false;
+  });
+  return shown.length < lines.length ? `${shown.join(" ")} ...` : shown.join(" ");
 }
 
 export function kindLabel(cell, compute) {
@@ -961,37 +991,41 @@ export function CellOutput({
         style={expanded ? { maxHeight: options.tableHeight || 420 } : undefined}
         data-test="CellTable"
       >
-        <ResultTable columns={data.columns || []} rows={shownRows} />
+        <ResultTable columns={data.columns || []} rows={stale ? rows.slice(0, STALE_ROWS) : shownRows} />
       </div>
-      <div className="nb-foot" data-test="CellFoot">
-        <span data-test="CellRows">
-          {rowsSentence(shownRows.length, total, cell.name, expanded)}
-          <code>{cell.name}</code>.
-        </span>
-        {rows.length > PREVIEW_ROWS && (
-          <button
-            type="button"
-            className="nb-linkish nb-foot-push"
-            onClick={() => setExpanded(!expanded)}
-            data-test="ShowMoreRows"
+      {!stale && (
+        <div className="nb-foot" data-test="CellFoot">
+          <span data-test="CellRows">
+            {rowsSentence(shownRows.length, total, cell.name, expanded)}
+            <code>{cell.name}</code>.
+          </span>
+          {rows.length > PREVIEW_ROWS && (
+            <button
+              type="button"
+              className="nb-linkish nb-foot-push"
+              onClick={() => setExpanded(!expanded)}
+              data-test="ShowMoreRows"
+            >
+              {expanded ? "Show fewer" : "Show more"}
+            </button>
+          )}
+          <a
+            className={cx({ "nb-foot-push": rows.length <= PREVIEW_ROWS })}
+            href={Notebook.downloadUrl(notebookId, cell.id)}
+            download
+            data-test="DownloadCell"
           >
-            {expanded ? "Show fewer" : "Show more"}
-          </button>
-        )}
-        <a
-          className={cx({ "nb-foot-push": rows.length <= PREVIEW_ROWS })}
-          href={Notebook.downloadUrl(notebookId, cell.id)}
-          download
-          data-test="DownloadCell"
-        >
-          Download CSV
-        </a>
-      </div>
+            Download CSV
+          </a>
+        </div>
+      )}
     </>
   );
 
-  // Out of date: the rows stay, dimmed, under the sentence saying why; there
-  // is no choosing between views of numbers that are about to change.
+  // Out of date: the first few rows stay, dimmed, under the sentence saying
+  // why (Main.dc.html). No foot and no choosing between views: these are
+  // numbers about to change, shown so the cell is recognisable, not to be
+  // read at length or downloaded.
   if (stale) {
     return (
       <>
@@ -1045,7 +1079,7 @@ export function CellOutput({
         (chart ? (
           <Pane
             className="nb-chart"
-            height={options.chartHeight || 300}
+            height={options.chartHeight || CHART_HEIGHT}
             onResize={onResizeChart}
             label="Drag to resize this chart"
             test="CellChart"

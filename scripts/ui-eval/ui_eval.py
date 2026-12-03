@@ -400,7 +400,7 @@ def act(app, steps):
         app.wait_for_timeout(step.get("wait", 300))
 
 
-def report(out, title, line, failures, notes, share):
+def report(out, title, line, failures, notes, share, rects=None):
     lines = [
         "# ui-eval: " + title,
         "",
@@ -419,7 +419,7 @@ def report(out, title, line, failures, notes, share):
         lines += ["", note]
     (out / "report.md").write_text("\n".join(lines) + "\n")
     (out / "report.json").write_text(
-        json.dumps({"failures": failures, "notes": notes, "pixels": share}, indent=1, default=str)
+        json.dumps({"failures": failures, "notes": notes, "pixels": share, "rects": rects or []}, indent=1, default=str)
     )
     print("\n".join(lines))
 
@@ -509,7 +509,16 @@ def run(args):
 
     title = spec.get("name", Path(args.spec).stem)
     line = "Mock `{}` against `{}` at {}×{}.".format(spec["mock"], path, width, height)
-    report(out, title, line, failures, notes, share)
+    # Every pair's boxes, unrounded: a whole page a fraction of a pixel off
+    # passes every box check and still fails on pixels, and this says where
+    # the fraction starts.
+    app_by = {(i["root"], i["key"]): i for i in app_items if not i.get("missing")}
+    rects = [
+        {"key": i["key"], "mock": i["rect"], "app": app_by[(i["root"], i["key"])]["rect"]}
+        for i in mock_items
+        if not i.get("missing") and (i["root"], i["key"]) in app_by
+    ]
+    report(out, title, line, failures, notes, share, rects)
     return 0 if not failures else 1
 
 

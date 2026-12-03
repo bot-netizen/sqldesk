@@ -240,10 +240,11 @@ body.notebook-layout #application-root .application-layout-content {
   flex-wrap: wrap;
 }
 
+// Line heights left at `normal` here and below, as the mock leaves them.
 .nb-page .nb-name {
   margin: 0;
   font-size: 22px;
-  line-height: 30px;
+  line-height: normal;
   font-weight: 700;
   color: var(--color-text);
   min-width: 0;
@@ -273,7 +274,7 @@ body.notebook-layout #application-root .application-layout-content {
 
 .nb-draft {
   font-size: 12px;
-  line-height: 18px;
+  line-height: normal;
   font-weight: 600;
   color: var(--color-text-muted);
   background: @n-200;
@@ -283,7 +284,7 @@ body.notebook-layout #application-root .application-layout-content {
 
 .nb-summary {
   font-size: 12.5px;
-  line-height: 18px;
+  line-height: normal;
   color: var(--color-text-muted);
 }
 
@@ -738,7 +739,6 @@ body.notebook-layout #application-root .application-layout-content {
 
 .nb-text {
   padding: 4px 4px 2px;
-  border-radius: 8px;
 
   &.is-editable {
     cursor: text;
@@ -759,22 +759,22 @@ body.notebook-layout #application-root .application-layout-content {
 
   h1 {
     font-size: 24px;
-    line-height: 32px;
+    line-height: normal;
   }
 
   h2 {
     font-size: 20px;
-    line-height: 28px;
+    line-height: normal;
   }
 
   h3 {
     font-size: 16px;
-    line-height: 24px;
+    line-height: normal;
   }
 
   h4 {
     font-size: 14px;
-    line-height: 22px;
+    line-height: normal;
   }
 
   p,
@@ -898,6 +898,34 @@ body.notebook-layout #application-root .application-layout-content {
   flex-wrap: wrap;
   min-height: 44px;
   box-sizing: border-box;
+}
+
+// Running (CellStates.dc.html): no icon buttons at either end, so the
+// head's padding is even, and Stop is a word, 28px, at the right.
+.nb-cell-head.is-running {
+  padding: 8px 12px;
+}
+
+.nb-stop.nb-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+// A running cell's code, collapsed to its first line or two.
+.nb-page .nb-code-line {
+  font-family: @font-mono;
+  font-size: 12.5px;
+  line-height: 19px;
+  padding: 10px 14px;
+  background: var(--color-canvas);
+  color: var(--color-text-secondary);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .nb-run {
@@ -1069,7 +1097,7 @@ body.notebook-layout #application-root .application-layout-content {
   border-top: 1px solid @n-200;
   font-family: @font-mono;
   font-size: 12px;
-  line-height: 18px;
+  line-height: normal;
   color: var(--color-text-secondary);
   display: flex;
   align-items: center;
@@ -1350,6 +1378,12 @@ table.nb-res {
     border-color: @ac-300;
     border-radius: 14px;
   }
+
+  // Under the selected cell: always out, in its own room (Main's -6px).
+  &.is-here {
+    margin: -6px 0;
+    opacity: 1;
+  }
 }
 
 .nb-insert-line {
@@ -1516,9 +1550,10 @@ table.nb-res {
   color: var(--color-text-muted);
   line-height: 18px;
 
+  // Underlined, as the mock's plain <a> is; `.nb-page a` would take it off.
   .nb-linkish {
     font-size: 12.5px;
-    text-decoration: none;
+    text-decoration: underline;
   }
 }
 
@@ -1559,7 +1594,9 @@ table.nb-res {
     gap: 10px;
     padding: 8px 10px;
     border-radius: 6px;
-    font-size: 13px;
+    // 16px: the mock's `.mi` sets 13 and then `font: inherit`, which puts
+    // it back to the page's 16. That is what CellStates draws.
+    font-size: 16px;
     line-height: normal;
     color: var(--color-text-secondary);
 

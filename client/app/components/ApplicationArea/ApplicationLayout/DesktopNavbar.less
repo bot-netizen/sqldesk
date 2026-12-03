@@ -17,7 +17,9 @@
   display: flex;
   align-items: center;
   gap: @sp-5;
-  height: @navbar-height;
+  // The bar's 56, and its border under that: 57 in all, as every mock in
+  // plan/mocks draws it. Pages are checked against those mocks to the pixel.
+  height: @navbar-height + 1px;
   padding: 0 @sp-5;
   box-sizing: border-box;
   background: var(--color-surface);

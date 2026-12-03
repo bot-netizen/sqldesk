@@ -386,6 +386,8 @@ function NotebookPage({ notebookId }) {
     <InsertCell
       key={`insert-${index}`}
       open={insertAt === index}
+      // Under the selected cell it stays out, where B would add.
+      here={cells[index - 1].id === selected}
       onOpen={() => setInsertAt(index)}
       onClose={() => setInsertAt((was) => (was === index ? null : was))}
       label={`Add a cell between ${cells[index - 1].name || "the text"} and ${cells[index].name || "the text"}`}

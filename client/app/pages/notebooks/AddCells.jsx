@@ -157,12 +157,19 @@ AddMenu.propTypes = {
 AddMenu.defaultProps = { compute: null, label: "Add a cell", onChangeCompute: null };
 
 /*
-  The "+ Add cell" in a gap. Drawn over the gap, not in it (see
-  `.nb-insert`), so it costs no height whether or not it is showing.
+  The "+ Add cell" in a gap. Under the selected cell it is always out and
+  takes its own room, as Main.dc.html draws it: that is where B adds, and
+  where somebody who just ran a cell looks next. Every other gap draws it
+  over the gap, not in it (see `.nb-insert`), shown under the pointer only,
+  so it costs no height and nothing jumps as the pointer crosses the page.
 */
-export function InsertCell({ open, onOpen, onClose, label, compute, onAdd, onChangeCompute }) {
+export function InsertCell({ open, here, onOpen, onClose, label, compute, onAdd, onChangeCompute }) {
   return (
-    <div className={cx("nb-insert", { "is-open": open })} aria-label="Add a cell here" data-test="InsertCell">
+    <div
+      className={cx("nb-insert", { "is-open": open, "is-here": here })}
+      aria-label="Add a cell here"
+      data-test="InsertCell"
+    >
       <span className="nb-insert-line" />
       <Dropdown
         visible={open}
@@ -195,6 +202,7 @@ export function InsertCell({ open, onOpen, onClose, label, compute, onAdd, onCha
 
 InsertCell.propTypes = {
   open: PropTypes.bool,
+  here: PropTypes.bool,
   onOpen: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
   label: PropTypes.string,
@@ -203,7 +211,7 @@ InsertCell.propTypes = {
   onChangeCompute: PropTypes.func,
 };
 
-InsertCell.defaultProps = { open: false, label: "Add a cell here", compute: null, onChangeCompute: null };
+InsertCell.defaultProps = { open: false, here: false, label: "Add a cell here", compute: null, onChangeCompute: null };
 
 /* Under the last cell: every kind, one click each. */
 export function AddBar({ compute, onAdd }) {
