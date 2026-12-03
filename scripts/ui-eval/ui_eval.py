@@ -18,7 +18,8 @@ compares them three ways:
    mock's artboards) and is compared as a screenshot of that element alone.
 
 A spec's `actions` put the app in the state the mock draws before anything
-is measured: click, hover, press, scroll, or wait_for a selector to appear.
+is measured: click, hover, press, scroll, move the pointer, or wait_for a
+selector to appear.
 
 The mock can soften a check where the content is data, not design. Tokens
 combine ("data mask"):
@@ -285,6 +286,10 @@ def same_style(prop, mock, app):
         return abs(a - b) <= 0.5
     if prop == "opacity":
         return abs(float(mock) - float(app)) <= 0.01
+    if prop == "textAlign":
+        # The app's pages are left to right, where these draw the same.
+        same = {"start": "left", "end": "right"}
+        return same.get(mock, mock) == same.get(app, app)
     return mock == app
 
 
@@ -381,6 +386,9 @@ def act(app, steps):
             app.locator(step["hover"]).nth(step.get("nth", 0)).hover()
         elif "press" in step:
             app.keyboard.press(step["press"])
+        elif "move" in step:
+            # The pointer off whatever was clicked, so it is not drawn hovered.
+            app.mouse.move(*step["move"])
         elif "wait_for" in step:
             # Something the page does on its own time, like Run all ending.
             app.wait_for_selector(step["wait_for"], timeout=step.get("timeout", 60000))

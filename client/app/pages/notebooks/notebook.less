@@ -1101,6 +1101,14 @@ body.notebook-layout #application-root .application-layout-content {
   flex-wrap: wrap;
 }
 
+// With the code hidden, what comes first under the head would draw a second
+// line under the head's own.
+.nb-cell-head + .nb-printed,
+.nb-cell-head + .nb-out-bar,
+.nb-cell-head + .nb-notice {
+  border-top: 0;
+}
+
 .nb-out-tabs {
   display: flex;
   gap: 2px;
@@ -1555,6 +1563,17 @@ table.nb-res {
     &:hover {
       background: @n-200;
     }
+  }
+
+  // antd pulls a link in an item out to the item's edges with negative
+  // margins; here the item's own padding already does that.
+  .ant-dropdown-menu-item > a {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: inherit;
   }
 
   .ant-dropdown-menu-item-danger {

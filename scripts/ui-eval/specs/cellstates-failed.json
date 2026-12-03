@@ -1,0 +1,17 @@
+{
+  "name": "A failed cell, where Run all stopped, and a cell with its code hidden (CellStates)",
+  "mock": "../../../plan/mocks/notebooks/CellStates.dc.html",
+  "path": "/notebooks/{states_id}",
+  "width": 1440,
+  "ready": "[data-test=NotebookCells]",
+  "roots": [
+    {"mock": "section[aria-label='Failed cell']", "app": "[data-cell=by_region]"},
+    {"mock": "section[aria-label='Cell with code hidden']", "app": "[data-cell=by_week]"}
+  ],
+  "actions": [
+    {"click": "[data-test=RunAll]", "wait": 300},
+    {"wait_for": "[data-test=RunAllStopped]", "timeout": 120000, "wait": 800}
+  ],
+  "tolerance": 1,
+  "pixel_threshold": 0.002
+}

@@ -1,0 +1,11 @@
+{
+  "name": "A cell while it runs (CellStates)",
+  "mock": "../../../plan/mocks/notebooks/CellStates.dc.html",
+  "path": "/notebooks/{running_id}",
+  "width": 1440,
+  "ready": "[data-test=NotebookCells]",
+  "roots": [{"mock": "section[aria-label='Running cell']", "app": "[data-cell=orders]"}],
+  "actions": [{"click": "[data-cell=orders] [data-test=RunCell]", "wait": 300}, {"move": [1430, 990], "wait": 1200}],
+  "tolerance": 1,
+  "pixel_threshold": 0.002
+}

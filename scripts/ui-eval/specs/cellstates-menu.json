@@ -1,0 +1,11 @@
+{
+  "name": "The cell menu (CellStates)",
+  "mock": "../../../plan/mocks/notebooks/CellStates.dc.html",
+  "path": "/notebooks/{states_id}",
+  "width": 1440,
+  "ready": "[data-test=NotebookCells]",
+  "roots": [{"mock": "[data-test=CellMenuItems]", "app": "[data-test=CellMenuItems]"}],
+  "actions": [{"click": "[data-cell=by_week] [data-test=CellMenu]", "wait": 500}],
+  "tolerance": 1,
+  "pixel_threshold": 0.002
+}

@@ -279,7 +279,7 @@ export default function NotebookCell({
       onMouseDown={() => onSelect(cell.id)}
       onFocus={() => current !== cell.id && onSelect(cell.id)}
     >
-      {shownState === RUNNING && <div className="nb-cell-progress" role="presentation" />}
+      {shownState === RUNNING && <div className="nb-cell-progress" role="presentation" data-test="CellProgress" />}
       <div className="nb-cell-head" data-test="CellHead">
         {shownState === RUNNING ? (
           <button
@@ -312,9 +312,21 @@ export default function NotebookCell({
           {kindLabel(cell, compute)}
         </span>
         {cell.kind === "sql" && <CellSource cell={cell} dataSources={dataSources} canEdit={canEdit} onChange={save} />}
-        {hideCode && <span className="nb-pill">code hidden</span>}
-        {hideOutput && <span className="nb-pill">output hidden</span>}
-        {left && <span className="nb-pill">not in the report</span>}
+        {hideCode && (
+          <span className="nb-pill" data-test="CellPill">
+            code hidden
+          </span>
+        )}
+        {hideOutput && (
+          <span className="nb-pill" data-test="CellPill">
+            output hidden
+          </span>
+        )}
+        {left && (
+          <span className="nb-pill" data-test="CellPill">
+            not in the report
+          </span>
+        )}
         <CellMeta cell={cell} state={shownState} startedAt={startedAt} dataSources={dataSources} compute={compute} />
         {canEdit && (
           <Dropdown overlay={menu} trigger={["click"]} placement="bottomRight" getPopupContainer={popupInPage}>
@@ -748,11 +760,19 @@ export function FailedBlock({ error }) {
   const { headline, trace } = splitError(error);
   return (
     <div className="nb-failed" data-test="CellError">
-      <span className="nb-failed-head">{headline}</span>
+      <span className="nb-failed-head" data-test="CellErrorHead">
+        {headline}
+      </span>
       {trace && open && <pre className="nb-failed-trace">{trace}</pre>}
       {trace && (
         <div className="nb-failed-actions">
-          <button type="button" className="nb-linkish" style={{ fontSize: 12.5 }} onClick={() => setOpen(!open)}>
+          <button
+            type="button"
+            className="nb-linkish"
+            style={{ fontSize: 12.5 }}
+            onClick={() => setOpen(!open)}
+            data-test="ShowTraceback"
+          >
             {open ? "Hide the full traceback" : "Show the full traceback"}
           </button>
         </div>
