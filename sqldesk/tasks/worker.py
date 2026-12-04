@@ -197,8 +197,10 @@ class HardLimitingWorker(BaseWorker):
                 break
             except HorseMonitorTimeoutException:
                 # Horse has not exited yet and is still running.
-                # Send a heartbeat to keep the worker alive.
-                self.set_current_job_working_time((utcnow() - job.started_at).total_seconds())
+                # Send a heartbeat to keep the worker alive. Timed from our own
+                # clock: job.refresh() below reloads started_at from Redis, and
+                # it is empty there until the horse has marked the job started.
+                self.set_current_job_working_time((utcnow() - self.monitor_started).total_seconds())
 
                 job.refresh()
                 # Kill the job from this side if something is really wrong (interpreter lock/etc).

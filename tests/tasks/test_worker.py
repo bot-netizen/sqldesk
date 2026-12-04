@@ -133,3 +133,44 @@ class TestStoppingAWorker(BaseTestCase):
             horse.request_stop_sigrtmin(signal.SIGRTMIN, None)
 
         self.assertTrue(worker.shutting_down())
+
+
+class TestWatchingAWorkHorse(BaseTestCase):
+    """
+    The worker checks on its work horse every few seconds and reloads the job
+    from Redis each time. Until the horse has marked the job started, that
+    reload leaves started_at empty, and the next check subtracted it: a horse
+    slow to start (a Redis answering slowly) killed the worker with a
+    TypeError. Seen on minikube in 0.8.8-rc.1.
+    """
+
+    def test_a_horse_slow_to_mark_its_job_started_does_not_kill_the_worker(self):
+        import os
+
+        from rq.timeouts import HorseMonitorTimeoutException
+
+        from sqldesk.tasks import Job
+
+        worker = Worker(["queries"], connection=rq_redis_connection)
+        # As enqueued and not yet started: Redis holds no started_at for it.
+        job = Job.create(func=print, timeout=300, connection=rq_redis_connection)
+        job.save()
+
+        class NoAlarm:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        # Two checks while the horse runs, then it exits cleanly.
+        horse = [HorseMonitorTimeoutException(), HorseMonitorTimeoutException(), (0, os.EX_OK, None)]
+        with patch.object(worker, "wait_for_horse", side_effect=horse) as waited, patch.object(
+            worker, "death_penalty_class", NoAlarm
+        ):
+            worker.monitor_work_horse(job, Queue("queries", connection=rq_redis_connection))
+
+        self.assertEqual(3, waited.call_count)

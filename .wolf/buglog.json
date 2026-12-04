@@ -3993,6 +3993,26 @@
         "notification",
         "ui-eval"
       ]
+    },
+    {
+      "error_message": "Worker quits with TypeError: unsupported operand type(s) for -: 'datetime.datetime' and 'NoneType' in monitor_work_horse (sqldesk/tasks/worker.py:201)",
+      "file": "sqldesk/tasks/worker.py",
+      "root_cause": "HardLimitingWorker.monitor_work_horse timed the running job from job.started_at, then called job.refresh() each 5 s tick. refresh() reloads started_at from Redis, where it is empty until the work horse has marked the job started, so the next tick subtracted None. A horse slow to start (Redis answering slowly on a loaded minikube) killed the worker process. Upstream RQ's loop has no refresh(); ours added it for the cancel check. Inherited from Tealdash 0.1.0, not a 0.8.8 regression.",
+      "fix": "Time the job from self.monitor_started (our own clock, set with it) instead of job.started_at. tests/tasks/test_worker.py::TestWatchingAWorkHorse drives two monitor ticks over a saved, unstarted job; it fails with the same TypeError on the 0.8.8-rc.1 image and passes with the fix. Not in 0.8.8-rc.1; on release/0.8 for the next build.",
+      "tags": [
+        "worker",
+        "rq",
+        "redis",
+        "inherited",
+        "found-by-smoke-test"
+      ],
+      "status": "fixed",
+      "observed_worktree": "/Users/iqbal.singh/dev_workspace/sqldesk",
+      "id": "bug-229",
+      "timestamp": "2026-12-04T21:00:00.000Z",
+      "last_seen": "2026-12-04T13:56:15.000Z",
+      "occurrences": 1,
+      "related_bugs": []
     }
   ],
   "applied_observations": {
@@ -4132,7 +4152,8 @@
     "56b51509-4d09-4b18-a484-2cf240c959df": true,
     "44131ecf-c5bb-48a3-bb17-014fcdfb8aeb": true,
     "75f1f224-16d1-4088-b087-c93e5edb4790": true,
-    "dec09c76-4528-4b13-a126-d796d07e3f12": true
+    "dec09c76-4528-4b13-a126-d796d07e3f12": true,
+    "a2eebb03-efa3-4489-84ca-1506efea69a7": true
   },
-  "next_id": 229
+  "next_id": 230
 }
