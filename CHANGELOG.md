@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.8-rc.2
+
+Fixes found running 0.8.8-rc.1. No migrations; from rc.1, upgrade in place.
+
+- **A worker no longer quits when Redis answers slowly.** The worker checks on
+  a running job every five seconds; if the job had not yet been marked started,
+  the check failed with a `TypeError` and the worker quit. Inherited.
+- **Test connection says when it could not test.** A test whose job died was
+  reported as "success", and one no worker picked up made the request fail
+  with an error; each now says "Not connected" and why, and the wait ends
+  after 210 seconds. Inherited from Redash.
+- **A Spark cluster that is down says so.** Test connection gave up after 30
+  seconds, before the cluster's own check did, and said only "Task exceeded
+  maximum timeout value". It now waits 90 seconds and says the server did not
+  answer.
+
 ## 0.8.8-rc.1
 
 Compute. What a query costs, before it runs and after: the engine's own
