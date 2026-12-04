@@ -1,9 +1,19 @@
 # Where the project is
 
-Last true on **2026-12-03**. Update this in the same commit as whatever
+Last true on **2026-12-04**. Update this in the same commit as whatever
 changed it.
 
 ## In flight: 0.8.8-rc.1 "Compute", on release/0.8
+
+**Published 2026-12-04** as a GitHub pre-release (tag `v0.8.8-rc.1` on
+`851d96e06`; images `sqldesk:0.8.8-rc.1`, `sqldesk-screenshots:0.8.8-rc.1`),
+not merged to main; 0.8.7 stays Latest. 5090 runs it (Helm rev 71). Waiting
+on Iqbal's check before the final. Since the tag: `94b36007a` fixes a worker
+that quit with a TypeError when Redis answered slowly (bug-229, inherited).
+For the final, consider: the migrate Job's `activeDeadlineSeconds: 900`
+counts the image pull (a slow ghcr pull failed rev 70); the data source Test
+endpoint reports "success" when its job fails or is lost, and waits on it
+with no deadline (inherited from Redash).
 
 Cut 2026-12-03 on Iqbal's go-ahead, from the build on 5090. Since the list
 below was written: the notebook page was redesigned to its mocks

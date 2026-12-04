@@ -70,6 +70,14 @@ budget_tokens: 2000
   spark-connect at 0 unless testing Spark; never roll out with dw-test up;
   stop Scala sessions when done. Recovery without the API: `docker exec
   minikube kill <java pid>` (find them with pgrep java and their cmdline).
+- **[2026-12-04] The spark-source ui-eval needs Spark Connect running**
+  (`kubectl scale deploy/spark-connect --replicas=1`): it clicks Test
+  connection live. With Spark down it fails, and the `data` masking pastes
+  the mock's text over the app's, so the app shot reads "Connected" / "The
+  server answered" in red with one row -- the red and the missing rows are
+  real, the words are not. Read the result from the API, not the shot.
+  The `shot` pod can run on `sqldesk-screenshots:<tag>` (Playwright inside);
+  the key goes in by stdin from `sc/hdr` with the `Authorization: Key ` cut.
 - **[2026-12-03] ui-eval runs in a Playwright pod (claude/shot: copy
   ui_eval.py, the spec, the mocks and a vars file in; `--key-file` for the API
   key) against the webpack dev server on 8080 (API proxied to 5090);

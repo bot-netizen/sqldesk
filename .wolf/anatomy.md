@@ -1,6 +1,6 @@
 # anatomy.md
 
-> Auto-maintained by OpenWolf. Last scanned: 2026-12-03T21:32:54.731Z
+> Auto-maintained by OpenWolf. Last scanned: 2026-12-04T15:01:27.235Z
 > Files: 798 tracked | Anatomy hits: 0 | Misses: 0
 
 > Project structure index. Auto-maintained by OpenWolf hooks and daemon.
@@ -1062,7 +1062,7 @@
 
 - `alerts.py` — notify_subscriptions, should_notify, check_alerts_for_query (~1051 tok)
 - `notebooks.py` — run_cell (~901 tok)
-- `worker.py` — CancellableJob: shutting_down, cancel, is_cancelled, is_lost + 8 more (~2980 tok)
+- `worker.py` — CancellableJob: shutting_down, cancel, is_cancelled, is_lost + 8 more (~3033 tok)
 
 ## sqldesk/tasks/queries/
 

@@ -1,13 +1,13 @@
 {
   "version": 1,
   "meta": {
-    "lastScanned": "2026-12-03T21:32:54.731Z",
+    "lastScanned": "2026-12-04T15:01:27.235Z",
     "fileCount": 798,
     "hits": 0,
     "misses": 0,
-    "renderedHash": "162846db007517ce7a492468228efc408e6041bc1320d793802b27982e4e20e7",
-    "storeUpdatedAt": "2026-12-03T21:32:54.746Z",
-    "rootHash": "ead94bae0efa9204"
+    "renderedHash": "1b79c9dca995d9e39621168e9265efc0bdffc23f8ac3c9df8b25e65bf36b5795",
+    "storeUpdatedAt": "2026-12-04T15:01:27.262Z",
+    "rootHash": "03385fbbeb69ac24"
   },
   "files": {
     ".ci/compose.ci.yaml": {
@@ -20540,11 +20540,11 @@
     },
     "sqldesk/tasks/worker.py": {
       "description": "CancellableJob: shutting_down, cancel, is_cancelled, is_lost + 8 more",
-      "tokens": 2980,
-      "hash": "f8cd6f5fc9c2bef4",
-      "size": 10428,
-      "mtimeMs": 1794663220347.7139,
-      "updatedAt": "2026-11-14T13:33:40.477Z",
+      "tokens": 3033,
+      "hash": "f114fba23f5f23f7",
+      "size": 10613,
+      "mtimeMs": 1796396486889.5762,
+      "updatedAt": "2026-12-04T15:01:27.229Z",
       "source": "hook",
       "symbols": [
         {
@@ -20593,14 +20593,14 @@
           "name": "HardLimitingWorker",
           "kind": "class",
           "startLine": 139,
-          "endLine": 258,
-          "tokens": 1524
+          "endLine": 260,
+          "tokens": 1576
         },
         {
           "name": "SQLDeskWorker",
           "kind": "class",
-          "startLine": 259,
-          "endLine": 266,
+          "startLine": 261,
+          "endLine": 268,
           "tokens": 47
         }
       ]
