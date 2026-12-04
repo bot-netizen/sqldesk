@@ -8,8 +8,9 @@ changed it.
 **Published 2026-12-04** as a GitHub pre-release (tag `v0.8.8-rc.1` on
 `851d96e06`; images `sqldesk:0.8.8-rc.1`, `sqldesk-screenshots:0.8.8-rc.1`),
 not merged to main; 0.8.7 stays Latest. 5090 runs it (Helm rev 71). Waiting
-on Iqbal's check before the final. **rc.2** (cut 2026-12-04, Iqbal: "the one
-with all fixes", to deploy on another machine) adds the fixes rc.1's smoke
+on Iqbal's check before the final. **rc.2 published 2026-12-04** (tag on
+`de47a1ad6`, 5090 on it at Helm rev 72; Iqbal: "the one with all fixes", to
+deploy on another machine) adds the fixes rc.1's smoke
 test found: a worker that quit with a TypeError when Redis answered slowly
 (bug-229), and Test connection reporting "success" for a dead job, a 500 for
 a lost one, and an RQ timeout for a Spark cluster that is down (bug-230).

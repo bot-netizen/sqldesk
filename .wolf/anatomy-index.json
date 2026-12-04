@@ -1,13 +1,13 @@
 {
   "version": 1,
   "meta": {
-    "lastScanned": "2026-12-04T15:01:27.235Z",
-    "fileCount": 798,
+    "lastScanned": "2026-12-04T21:52:21.047Z",
+    "fileCount": 799,
     "hits": 0,
     "misses": 0,
-    "renderedHash": "1b79c9dca995d9e39621168e9265efc0bdffc23f8ac3c9df8b25e65bf36b5795",
-    "storeUpdatedAt": "2026-12-04T15:01:27.262Z",
-    "rootHash": "03385fbbeb69ac24"
+    "renderedHash": "b6ae16aaea92efc9a4659b3ec00802a919b0208cafdc7614bd2c670814355288",
+    "storeUpdatedAt": "2026-12-04T21:52:21.061Z",
+    "rootHash": "386cc4593f0d9a0e"
   },
   "files": {
     ".ci/compose.ci.yaml": {
@@ -22427,6 +22427,136 @@
       "mtimeMs": 1796309388536.6606,
       "updatedAt": "2026-12-03T14:49:48.671Z",
       "source": "hook"
+    },
+    "sqldesk/handlers/data_sources.py": {
+      "description": "DataSourceTypeListResource: get, get, post, delete + 2 more",
+      "tokens": 4998,
+      "hash": "7d663cf3ac8c46c5",
+      "size": 17490,
+      "mtimeMs": 1796421140882.4312,
+      "updatedAt": "2026-12-04T21:52:21.046Z",
+      "source": "hook",
+      "symbols": [
+        {
+          "name": "DataSourceTypeListResource",
+          "kind": "class",
+          "startLine": 33,
+          "endLine": 45,
+          "tokens": 136
+        },
+        {
+          "name": "_queue_problem",
+          "kind": "fn",
+          "startLine": 46,
+          "endLine": 63,
+          "tokens": 188
+        },
+        {
+          "name": "_start_with_the_installs_pool",
+          "kind": "fn",
+          "startLine": 64,
+          "endLine": 84,
+          "tokens": 266
+        },
+        {
+          "name": "_options_problem",
+          "kind": "fn",
+          "startLine": 85,
+          "endLine": 96,
+          "tokens": 120
+        },
+        {
+          "name": "_used_by_notebooks",
+          "kind": "fn",
+          "startLine": 97,
+          "endLine": 110,
+          "tokens": 130
+        },
+        {
+          "name": "_switch",
+          "kind": "fn",
+          "startLine": 111,
+          "endLine": 116,
+          "tokens": 41
+        },
+        {
+          "name": "_name",
+          "kind": "fn",
+          "startLine": 117,
+          "endLine": 120,
+          "tokens": 18
+        },
+        {
+          "name": "_currency",
+          "kind": "fn",
+          "startLine": 121,
+          "endLine": 127,
+          "tokens": 56
+        },
+        {
+          "name": "_number",
+          "kind": "fn",
+          "startLine": 128,
+          "endLine": 150,
+          "tokens": 238
+        },
+        {
+          "name": "_known_pool",
+          "kind": "fn",
+          "startLine": 151,
+          "endLine": 166,
+          "tokens": 183
+        },
+        {
+          "name": "_checked_limits",
+          "kind": "fn",
+          "startLine": 167,
+          "endLine": 189,
+          "tokens": 237
+        },
+        {
+          "name": "DataSourceResource",
+          "kind": "class",
+          "startLine": 190,
+          "endLine": 286,
+          "tokens": 1182
+        },
+        {
+          "name": "DataSourceListResource",
+          "kind": "class",
+          "startLine": 287,
+          "endLine": 366,
+          "tokens": 785
+        },
+        {
+          "name": "DataSourceSchemaResource",
+          "kind": "class",
+          "startLine": 367,
+          "endLine": 383,
+          "tokens": 174
+        },
+        {
+          "name": "DataSourcePauseResource",
+          "kind": "class",
+          "startLine": 384,
+          "endLine": 426,
+          "tokens": 376
+        },
+        {
+          "name": "_waited_for",
+          "kind": "fn",
+          "startLine": 427,
+          "endLine": 446,
+          "tokens": 230
+        },
+        {
+          "name": "DataSourceTestResource",
+          "kind": "class",
+          "startLine": 447,
+          "endLine": 485,
+          "tokens": 414
+        }
+      ]
     }
   },
   "preamble": [

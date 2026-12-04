@@ -1,7 +1,7 @@
 # anatomy.md
 
-> Auto-maintained by OpenWolf. Last scanned: 2026-12-04T15:01:27.235Z
-> Files: 798 tracked | Anatomy hits: 0 | Misses: 0
+> Auto-maintained by OpenWolf. Last scanned: 2026-12-04T21:52:21.047Z
+> Files: 799 tracked | Anatomy hits: 0 | Misses: 0
 
 > Project structure index. Auto-maintained by OpenWolf hooks and daemon.
 > Run `openwolf scan` to generate, or wait for the first Claude Code session.
@@ -1010,6 +1010,7 @@
 - `api.py` — ApiExt: add_org_resource, handle_error, json_representation (~5372 tok)
 - `authentication.py` — get_google_auth_url, render_token_login_page, invite, reset (~5769 tok)
 - `dashboards.py` — DashboardListResource: filter_by_kind, get, post, get + 2 more (~8039 tok)
+- `data_sources.py` — DataSourceTypeListResource: get, get, post, delete + 2 more (~4998 tok)
 - `destinations.py` — DestinationTypeListResource: get, get, post, delete + 2 more (~1539 tok)
 - `notebooks.py` — NotebookListResource: serialize_notebook, serialize_cell, get, post + 5 more (~4498 tok)
 - `queries.py` — QuerySearchResource: filter_by_kind, format_sql_query, require_valid_schedule, get + 7 more (~8402 tok)
