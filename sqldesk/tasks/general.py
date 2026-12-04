@@ -88,7 +88,10 @@ def send_mail(to, subject, html, text):
         logger.exception("Failed sending message: %s", message.subject)
 
 
-@job("queries", timeout=30, ttl=90)
+# Longer than the slowest test a runner bounds itself to (a Spark cluster's,
+# spark_connect.TEST_TIMEOUT): cut off first, a test that would have said
+# "the server did not answer" says only that the task ran out of time.
+@job("queries", timeout=90, ttl=90)
 def test_connection(data_source_id):
     try:
         data_source = models.DataSource.get_by_id(data_source_id)

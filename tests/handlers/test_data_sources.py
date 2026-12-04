@@ -276,3 +276,79 @@ class TestDataSourceDescription(BaseTestCase):
         self._post({"description": ""})
 
         self.assertIsNone(DataSource.query.get(self.factory.data_source.id).description)
+
+
+class _TestJob:
+    """A test_connection job as the handler sees it while it waits."""
+
+    def __init__(self, finished=False, failed=False, result=None, lost=False):
+        self.is_finished = finished
+        self.is_failed = failed
+        self.result = result
+        self.lost = lost
+
+    def refresh(self):
+        if self.lost:
+            from rq.exceptions import NoSuchJobError
+
+            raise NoSuchJobError()
+
+
+class TestDataSourceTestPost(BaseTestCase):
+    """
+    Test connection waits for a job on a worker. A job that died used to be
+    reported as "success" -- it has no result, and only an exception counted
+    as failing -- and one that never ran expired from Redis and made the
+    request a 500.
+    """
+
+    def _test(self, job, clock=None):
+        from unittest import mock
+
+        with mock.patch("sqldesk.handlers.data_sources.test_connection.delay", return_value=job), mock.patch(
+            "sqldesk.handlers.data_sources.time"
+        ) as time:
+            time.monotonic.side_effect = clock or iter(range(0, 10000, 30))
+            return self.make_request(
+                "post",
+                "/api/data_sources/{}/test".format(self.factory.data_source.id),
+                user=self.factory.create_admin(),
+            )
+
+    def test_a_test_that_passes_still_says_success(self):
+        answer = self._test(_TestJob(finished=True, result=True))
+
+        self.assertEqual({"message": "success", "ok": True}, answer.json)
+
+    def test_a_test_whose_job_died_is_not_a_success(self):
+        answer = self._test(_TestJob(failed=True))
+
+        self.assertEqual(200, answer.status_code)
+        self.assertFalse(answer.json["ok"])
+        self.assertIn("did not finish", answer.json["message"])
+
+    def test_a_test_that_never_ran_says_so_rather_than_failing_the_request(self):
+        answer = self._test(_TestJob(lost=True))
+
+        self.assertEqual(200, answer.status_code)
+        self.assertFalse(answer.json["ok"])
+        self.assertIn("never ran", answer.json["message"])
+
+    def test_a_test_that_does_not_end_is_given_up_on(self):
+        answer = self._test(_TestJob())
+
+        self.assertEqual(200, answer.status_code)
+        self.assertFalse(answer.json["ok"])
+        self.assertIn("did not finish within", answer.json["message"])
+
+    def test_the_job_outlasts_the_slowest_test_a_runner_bounds_itself_to(self):
+        from sqldesk.handlers.data_sources import TEST_WAIT_SECONDS
+        from sqldesk.query_runner import spark_connect
+        from sqldesk.tasks.general import test_connection
+
+        job = test_connection.delay(self.factory.data_source.id)
+        try:
+            self.assertGreater(job.timeout, spark_connect.TEST_TIMEOUT)
+            self.assertGreater(TEST_WAIT_SECONDS, job.ttl + job.timeout)
+        finally:
+            job.delete()

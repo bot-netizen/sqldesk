@@ -5,6 +5,7 @@ import time
 from flask import make_response, request
 from flask_restful import abort
 from funcy import project
+from rq.exceptions import NoSuchJobError
 from sqlalchemy.exc import IntegrityError
 
 from sqldesk import models
@@ -418,6 +419,31 @@ class DataSourcePauseResource(BaseResource):
         return data_source.to_dict()
 
 
+# How long Test connection waits for its job: the job's 90 s in the queue,
+# its 90 s run and the worker's 15 s grace, with room to spare.
+TEST_WAIT_SECONDS = 210
+
+
+def _waited_for(job):
+    """
+    None once the job has an answer; otherwise what to say instead. A job that
+    died has no result, and one that never ran expires from Redis -- neither
+    is a success, and neither should make the request fail.
+    """
+    deadline = time.monotonic() + TEST_WAIT_SECONDS
+    try:
+        while not (job.is_finished or job.is_failed):
+            if time.monotonic() > deadline:
+                return "The test did not finish within {} seconds. Try again.".format(TEST_WAIT_SECONDS)
+            time.sleep(1)
+            job.refresh()
+    except NoSuchJobError:
+        return "The test never ran: no worker picked it up in time. Try again."
+    if job.is_failed:
+        return "The test did not finish: the worker running it stopped it. Try again."
+    return None
+
+
 class DataSourceTestResource(BaseResource):
     @require_admin
     def post(self, data_source_id):
@@ -426,11 +452,11 @@ class DataSourceTestResource(BaseResource):
         response = {}
 
         job = test_connection.delay(data_source.id)
-        while not (job.is_finished or job.is_failed):
-            time.sleep(1)
-            job.refresh()
+        unanswered = _waited_for(job)
 
-        if isinstance(job.result, Exception):
+        if unanswered:
+            response = {"message": unanswered, "ok": False}
+        elif isinstance(job.result, Exception):
             response = {"message": str(job.result), "ok": False}
         elif isinstance(job.result, dict):
             # A test that reports what it checked, one line each -- a Spark
