@@ -16,8 +16,12 @@ test found: a worker that quit with a TypeError when Redis answered slowly
 a lost one, and an RQ timeout for a Spark cluster that is down (bug-230).
 For the final, consider: the migrate Job's `activeDeadlineSeconds: 900`
 counts the image pull (a slow ghcr pull failed rev 70; the docs pair it with
-`--timeout 15m`); a job a worker pops while its Redis connection drops is
-lost (RQ hands a job out once) -- a notebook cell then stays queued.
+`--timeout 15m`, but the 900 is fixed in the chart, so a longer `--timeout`
+cannot help -- time the migration commands instead); a job a worker pops
+while its Redis connection drops is lost (our workers take from three queues,
+so RQ 1.16 uses BLPOP, not its single-queue BLMOVE) -- the page is told after
+30 s ("never run ... Run it again", serializers `is_lost`, checked on 5090
+2026-12-05); rerunning a lost job once, automatically, would hide it.
 
 Cut 2026-12-03 on Iqbal's go-ahead, from the build on 5090. Since the list
 below was written: the notebook page was redesigned to its mocks

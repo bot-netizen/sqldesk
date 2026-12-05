@@ -90,6 +90,12 @@ budget_tokens: 2000
 
 ## Do-Not-Repeat
 
+- **[2026-12-05] Judge what the page shows from the endpoint the page polls.**
+  A test script read a cell's saved `last_run` and called a lost job "stuck
+  queued for ever"; the page polls `/api/jobs/<id>`, whose `serialize_job`
+  fails a lost job after 30 s. That wrong claim went into the rc.2 release
+  notes. Reproduce with the page's own request before writing what users see.
+
 - **[2026-12-03] After a failed flush, roll back before touching any ORM
   attribute.** `except: log(cell.id); rollback()` raises again on `cell.id`
   (the session refuses loads until rolled back), so the cleanup after it
